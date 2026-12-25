@@ -1,0 +1,14 @@
+name = "meteo-sans-pub"
+main = "src/index.ts"
+compatibility_date = "2026-12-24"
+# Le cache des Workers ne garde rien sur workers.dev : la mise en ligne exige un domaine.
+workers_dev = false
+
+[assets]
+directory = "./public"
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true

@@ -1,0 +1,123 @@
+// Vraies réponses d'Environnement Canada, lues le 24 décembre 2026. Aucun appel réseau.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { find } from '../public/search.js';
+import { html } from '../src/html.ts';
+import { cityPage } from '../src/pages.ts';
+import { moonAt } from '../src/moon.ts';
+import { placeOf, slugs, zoneOf } from '../src/places.ts';
+import { isOffered, nextTimes, parseRun, parseTimes, tileUrl } from '../src/radar.ts';
+import { airAt, airStation, alertsAt, amountsOf, currentAt, outlook, parseAir, parseAlerts, parseCity } from '../src/weather.ts';
+
+const read = (name) => readFileSync(join(import.meta.dirname, 'fixtures', name), 'utf8');
+const city = parseCity(read('city.json'));
+const now = city.now.t + 600;
+
+test('bulletin : heures, jours et mesure', () => {
+  assert.equal(city.hours.length, 24);
+  assert.ok(city.days.length >= 6);
+  assert.ok(city.days.every(({ day, night }) => (day ?? night).text));
+  assert.equal(city.now.station, 'Aéroport int. Lesage de Québec');
+  assert.ok(city.now.at[0] < -71 && city.now.at[1] > 46);
+});
+
+test('bulletin vide ou cassé : une erreur, jamais une page fausse', () => {
+  assert.throws(() => parseCity('{}'));
+  assert.throws(() => parseAlerts('{}'));
+});
+
+test('maintenant : la mesure proche, sinon la prévision, sinon rien', () => {
+  assert.equal(currentAt(city, placeOf('quebec').at, now).measured, true);
+  assert.equal(currentAt(city, placeOf('gaspe').at, now).measured, false);
+  assert.equal(currentAt(city, placeOf('quebec').at, now + 5 * 86400), null);
+});
+
+test('avis : seulement ceux qui touchent le lieu, et jamais un avis terminé', () => {
+  const raw = JSON.parse(read('alerts.json'));
+  const alerts = parseAlerts(JSON.stringify(raw));
+  assert.equal(alerts.length, raw.features.filter(({ properties }) => properties.status_en !== 'ended').length);
+  const square = (color, x) => ({ name: color, color, expires: now + 60, shape: [[[[x, 0], [x + 2, 0], [x + 2, 2], [x, 2], [x, 0]]]] });
+  const list = [square('yellow', 0), square('red', 0), square('orange', 10)];
+  assert.deepEqual(alertsAt(list, [1, 1], now).map(({ color }) => color), ['red', 'yellow']);
+  assert.deepEqual(alertsAt(list, [1, 1], now + 120), []);
+});
+
+test('lieux : chaque adresse mène à un bulletin proche', () => {
+  assert.ok(slugs().length > 1000);
+  for (const slug of slugs()) assert.ok(placeOf(slug), slug);
+  assert.equal(placeOf('montreal-nord').stationName, 'Montréal');
+  assert.equal(placeOf('constructor'), null);
+  assert.equal(zoneOf(placeOf('les-iles-de-la-madeleine').at), 'America/Halifax');
+  assert.equal(zoneOf(placeOf('blanc-sablon').at), 'America/Blanc-Sablon');
+});
+
+test('recherche : accents, tirets et abréviations', () => {
+  const places = slugs().map(placeOf);
+  assert.equal(find(places, 'quebec', 5)[0].slug, 'quebec');
+  assert.equal(find(places, 'st irenee', 5)[0].slug, 'saint-irenee');
+  assert.equal(find(places, 'éboulements', 5)[0].slug, 'les-eboulements');
+  assert.deepEqual(find(places, '  ', 5), []);
+});
+
+test('radar : heures et tuiles', () => {
+  const times = parseTimes('<Dimension name="time" units="ISO8601">2026-12-24T18:00:00Z/2026-12-24T21:00:00Z/PT6M</Dimension>');
+  assert.equal(times.length, 16);
+  assert.equal(times.at(-1), Date.parse('2026-12-24T21:00:00Z') / 1000);
+  assert.match(tileUrl(times[0], 0, 0), /bbox=-9000000,6400000,-8300000,7100000/);
+  assert.throws(() => parseTimes('<x/>'));
+});
+
+test('page : textes échappés, et une panne des avis est dite', () => {
+  assert.equal(html`<b>${'<script>'}</b>`.text, '<b>&lt;script&gt;</b>');
+  const copy = { data: city, at: now, failing: false };
+  assert.match(cityPage('https://x', placeOf('quebec'), copy, null, now), /Impossible de vérifier les avis/);
+  assert.match(cityPage('https://x', placeOf('quebec'), copy, { data: [], at: now, failing: false }, now), /Aucun avis officiel en vigueur/);
+  assert.match(cityPage('https://x', placeOf('quebec'), null, null, now), /Température indisponible/);
+});
+
+test('quantités : la fourchette officielle, et rien quand la phrase est nuancée', () => {
+  const field = (kind, value, unit) => ({ name: { fr: kind }, amount: { value: { fr: value }, units: { fr: unit } } });
+  assert.deepEqual(amountsOf('Pluie. Hauteur prévue de 10 à 20 mm. Maximum 4.', field('pluie', 15, 'mm')), ['10 à 20 mm de pluie']);
+  assert.deepEqual(amountsOf('Neige. Accumulation de 2 cm par endroits.', field('neige', 2, 'cm')), ['2 cm de neige par endroits']);
+  assert.deepEqual(amountsOf('Pluie. Accumulation de neige de 2 à 4 cm.', field('pluie', 5, 'mm')), ['environ 5 mm de pluie', '2 à 4 cm de neige']);
+  assert.deepEqual(amountsOf('Hauteur prévue de 15 mm sauf 40 mm sur le secteur sud.', field('pluie', 15, 'mm')), []);
+  assert.deepEqual(amountsOf('Ensoleillé.', undefined), []);
+});
+
+test('prochaines heures : début, fin et changement de type', () => {
+  const hours = (...list) => list.map(([condition, chance], i) => ({ t: i * 3600, condition, chance }));
+  assert.deepEqual(outlook(hours(['Nuageux', 0], ['Faible neige', 80], ['Nuageux', 10])), { wet: true, kind: 'neige', from: 3600, then: null, change: 7200 });
+  assert.deepEqual(outlook(hours(['Pluie', 100], ['Neige', 100])), { wet: true, kind: 'pluie', from: null, then: 'neige', change: 3600 });
+  assert.deepEqual(outlook(hours(['Nuageux', 0], ['Possibilité d’averses', 40])), { wet: false, until: 3600 });
+  assert.equal(outlook(hours(['Averses de neige', 70]))?.kind, 'neige');
+  assert.equal(outlook(hours(['Nuageux', null])), null);
+  assert.equal(outlook([]), null);
+});
+
+test('air : la publication la plus récente, et seulement près d’une ville couverte', () => {
+  const row = (publication_datetime, forecast_datetime, aqhi) => ({ properties: { location_name_fr: 'Montréal', publication_datetime, forecast_datetime, aqhi } });
+  const air = parseAir(JSON.stringify({ features: [row('2026-12-24T11:00:00Z', '2026-12-25T00:00:00Z', 5), row('2026-12-24T22:00:00Z', '2026-12-25T00:00:00Z', 2), { properties: { location_name_fr: 'Montréal' } }] }));
+  assert.equal(airAt(air, Date.parse('2026-12-25T00:10:00Z') / 1000)?.value, 2);
+  assert.equal(airAt(air, Date.parse('2026-12-26T00:10:00Z') / 1000), null);
+  assert.equal(airStation(placeOf('laval').at), 'EHHUN');
+  assert.equal(airStation(placeOf('gaspe').at), null);
+});
+
+test('lune : phases connues', () => {
+  const at = (iso) => moonAt(Date.parse(iso) / 1000);
+  assert.equal(at('2024-04-08T18:21:00Z').name, 'Nouvelle lune'); // éclipse totale de soleil
+  assert.equal(at('2025-03-14T06:55:00Z').name, 'Pleine lune'); // éclipse totale de lune
+  assert.ok(Math.abs(at('2025-03-14T06:55:00Z').age - 180) < 1);
+  assert.equal(at('2025-03-10T12:00:00Z').name, 'Gibbeuse croissante');
+});
+
+test('radar prévu : seuls les calculs récents sont offerts', () => {
+  const run = Date.parse('2026-12-25T03:36:00Z') / 1000;
+  assert.equal(parseRun('<Dimension name="reference_time" units="ISO8601" default="2026-12-25T03:36:00Z" x="0">'), run);
+  assert.equal(nextTimes(run).at(-1), run + 4320);
+  assert.ok(isOffered(run, run - 360, nextTimes(run - 360)[0]));
+  assert.ok(!isOffered(run, run - 3600, nextTimes(run - 3600)[0]) && !isOffered(run, run, run + 60) && !isOffered(run, run + 360, run + 1080));
+  assert.match(tileUrl(run + 720, 0, 0, run), /Extrapolation.*dim_reference_time=2026-12-25T03:36:00Z/);
+});

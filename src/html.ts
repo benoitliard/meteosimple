@@ -1,0 +1,38 @@
+// Gabarit HTML : tout texte est échappé, sauf un fragment déjà passé par `html`.
+export class Html { readonly text: string; constructor(text: string) { this.text = text; } }
+type Value = Html | string | number | null | undefined | false | Value[];
+
+const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const show = (value: Value): string => {
+  if (value === null || value === undefined || value === false) return '';
+  if (Array.isArray(value)) return value.map(show).join('');
+  return value instanceof Html ? value.text : String(value).replace(/[&<>"']/g, (c) => ESCAPES[c] ?? c);
+};
+export const html = (parts: TemplateStringsArray, ...values: Value[]): Html => new Html(parts.reduce((out, part, i) => out + show(values[i - 1]) + part));
+
+// Tracés de Lucide (https://lucide.dev), licence ISC, © Lucide Icons and Contributors.
+const CLOUD = 'M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242';
+const SUN = 'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41';
+const WIND = 'M12.8 19.6A2 2 0 1 0 14 16H2M17.5 8a2.5 2.5 0 1 1 2 4H2M9.8 4.4A2 2 0 1 1 11 8H2';
+const ICONS: Record<string, string> = {
+  sunny: SUN, windy: WIND, wind: WIND,
+  partly: 'M12 2v2M4.93 4.93l1.41 1.41M20 12h2M19.07 4.93l-1.41 1.41M15.947 12.65a4 4 0 0 0-5.925-4.128M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6',
+  cloudy: 'M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9',
+  rain: `${CLOUD}M16 14v6M8 14v6M12 16v6`,
+  snow: `${CLOUD}M8 15h.01M8 19h.01M12 17h.01M12 21h.01M16 15h.01M16 19h.01`,
+  mix: `${CLOUD}M8 14v6M16 14v6M12 17h.01M12 21h.01`,
+  fog: `${CLOUD}M16 17H7M17 21H9`,
+  storm: 'M6 16.326A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 .5 8.973M13 12l-3 5h4l-3 5',
+  night: 'M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401',
+  partlyNight: 'M13 16a3 3 0 0 1 0 6H7a5 5 0 1 1 4.9-6zM18.376 14.512a6 6 0 0 0 3.461-4.127c.148-.625-.659-.97-1.248-.714a4 4 0 0 1-5.259-5.26c.255-.589-.09-1.395-.716-1.248a6 6 0 0 0-4.594 5.36',
+  humidity: 'M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05M12.56 6.6A11 11 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97',
+  pressure: 'M12 14l4-4M3.34 19a10 10 0 1 1 17.32 0',
+  sun: 'M16 17a4 4 0 0 0-8 0M19.07 9.93l-1.41 1.41M2 17h2M20 17h2M4.93 9.93l1.41 1.41M12 3v6M9 6l3-3 3 3M22 21H2',
+  air: 'M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12',
+  uv: SUN,
+  search: 'M21 21l-4.34-4.34M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
+  locate: 'M2 12h3M19 12h3M12 2v3M12 19v3M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0',
+  star: 'M12 2.5l2.95 5.97 6.59.96-4.77 4.65 1.13 6.56L12 17.54l-5.9 3.1 1.13-6.56-4.77-4.65 6.59-.96z',
+};
+/** Icône décorative : le texte voisin porte toujours l'information. */
+export const icon = (name: string | null): Html => new Html(`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name ?? ''] ?? ''}"/></svg>`);
