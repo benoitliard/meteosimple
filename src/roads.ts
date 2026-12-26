@@ -3,6 +3,7 @@
 import { distance } from './places.ts';
 import type { Point } from './places.ts';
 import type { Copy } from './source.ts';
+import type { Official } from './weather.ts';
 
 export const NEAR = 25; // km autour du lieu
 const LIFE = 2 * 3600; // s : lu il y a plus longtemps, un état est inconnu
@@ -63,22 +64,25 @@ const reader = <T extends Traced>(read: (p: Properties, path: Point[]) => T | nu
   });
 };
 
-export const parseSegments = reader<Segment>((p, path) => ({
-  route: clean(p.NumeroRoute), from: clean(p.LocalisationDebutFR), to: clean(p.LocalisationFinFR), region: clean(p.NomRegion),
-  code: clean(p.CodeEtatChaussee), surface: clean(p.DescriptionEtatChausseeFR), sightCode: clean(p.CodeVisibilite), sight: clean(p.DescriptionVisibiliteFR),
+/** Champ dans la langue demandée ; s'il manque, le français. */
+const said = (p: Properties, french: string, english: string, official: Official) => (official === 'en' && clean(p[english])) || clean(p[french]);
+export const parseSegments = (body: string, drawn = false, official: Official = 'fr') => reader<Segment>((p, path) => ({
+  route: clean(p.NumeroRoute), from: said(p, 'LocalisationDebutFR', 'LocalisationDebutEN', official), to: said(p, 'LocalisationFinFR', 'LocalisationFinEN', official), region: clean(p.NomRegion),
+  code: clean(p.CodeEtatChaussee), surface: said(p, 'DescriptionEtatChausseeFR', 'DescriptionEtatChausseeEN', official), sightCode: clean(p.CodeVisibilite), sight: said(p, 'DescriptionVisibiliteFR', 'DescriptionVisibiliteEN', official),
   drifts: p.IndicateurPresenceLamesNeige === 'O', since: quebecTime(p.EnVigueurDepuis), path,
-}));
+}))(body, drawn);
+/** Québec 511 publie les fermetures et les avertissements en français seulement. */
 export const parseEvents = reader<RoadEvent>((p, path) => {
   const [what, where] = [inline(p.entrave), [inline(p.localisation), inline(p.municipalite)].filter(Boolean).join(', ')];
   // Parfois, seul le texte dit que la route ou le pont est fermé.
   const closed = what ? /^fermeture$/i.test(what) : /(^|[^\p{L}])fermée?s?([^\p{L}]|$)/u.test(where);
   return what || where ? { route: clean(p.numeroRoute), region: clean(p.regions), what: what || (closed ? 'Fermeture' : ''), closed, where, cause: inline(p.cause), detour: inline(p.detour), since: quebecTime(p.enVigueurDepuis), path } : null;
 });
-export const parseWorks = reader<Work>((p, path) => ({ route: clean(p.routeAutoroute), text: clean(p.descriptionFrancais), from: quebecTime(p.debut), to: quebecTime(p.fin), path }));
-export const parseCameras = reader<Camera>((p, path) => {
+export const parseWorks = (body: string, drawn = false, official: Official = 'fr') => reader<Work>((p, path) => ({ route: clean(p.routeAutoroute), text: said(p, 'descriptionFrancais', 'descriptionAnglais', official), from: quebecTime(p.debut), to: quebecTime(p.fin), path }))(body, drawn);
+export const parseCameras = (body: string, drawn = false, official: Official = 'fr') => reader<Camera>((p, path) => {
   const id = /^\d{1,8}$/.exec(clean(p.IDEcamera))?.[0]; // il entre dans un lien
-  return id ? { id, name: clean(p.DescriptionLocalisationFr), path } : null;
-});
+  return id ? { id, name: said(p, 'DescriptionLocalisationFr', 'DescriptionLocalisationEn', official), path } : null;
+})(body, drawn);
 
 /** Rien à signaler : seulement si tout est connu. Un code nouveau n'est jamais une route dégagée. */
 export const isGood = ({ code, sightCode, drifts }: Segment) => (code === 'Ds' || code === 'Dm') && sightCode === 'B' && !drifts;

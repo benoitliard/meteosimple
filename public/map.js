@@ -2,6 +2,7 @@
 // Tout se charge au besoin : la bibliothèque quand la carte approche de l'écran, chaque couche à l'ouverture de son onglet.
 import { cameraPage, openCamera } from './camera.js';
 import { DRAWN_WEST, LAND, latOf, lonOf, xOf, yOf } from './geo.js';
+import { base, lang, locale, shown, tr } from './lang.js';
 import { tint, typesOf } from './nextradar.js';
 import { GRID_BYTES, SCALE, fromOf, windAt, windColors } from './wind.js';
 
@@ -21,7 +22,7 @@ const LEGENDS = {
   water: [['normal', 'water-normal'], ['en surveillance', 'water-watch'], ['inondation mineure', 'water-minor'], ['moyenne', 'water-medium'], ['majeure', 'water-major'], ['état inconnu', 'water-unknown']],
 };
 const BIG = ['montreal', 'quebec', 'gatineau', 'sherbrooke', 'trois-rivieres', 'saguenay', 'rimouski', 'gaspe', 'sept-iles', 'rouyn-noranda', 'val-d-or', 'baie-comeau', 'riviere-du-loup', 'la-tuque', 'mont-laurier', 'chibougamau', 'matane', 'drummondville', 'saint-georges', 'roberval', 'la-malbaie', 'mont-tremblant', 'victoriaville', 'granby', 'montmagny', 'amos', 'havre-saint-pierre', 'laval', 'longueuil', 'levis', 'saint-jerome', 'joliette', 'saint-hyacinthe', 'sorel-tracy', 'thetford-mines', 'magog', 'alma', 'shawinigan', 'baie-saint-paul', 'saint-jean-sur-richelieu', 'salaberry-de-valleyfield'];
-const DIRECTIONS = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest'];
+const DIRECTIONS = ['du nord', 'du nord-est', 'de l’est', 'du sud-est', 'du sud', 'du sud-ouest', 'de l’ouest', 'du nord-ouest'];
 const PLAY = 'M6 4.5v15l13-7.5z';
 const PAUSED = 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z';
 
@@ -144,22 +145,22 @@ function windPicture(grid) {
 /** Fenêtre par-dessus la page : ce qui a été touché. Plusieurs éléments peuvent être au même endroit. */
 function openSheet(marks) {
   const cameras = [];
-  const rows = marks.slice(0, 8).map(({ kind, id, state, label, url, head, text, more }) => {
-    const row = node('li', {}, node('strong', {}, ...(kind === 'road' ? [node('i', { class: `road-${state}` })] : kind === 'station' ? [node('i', { class: `water-${state}` })] : []), head));
+  const rows = marks.slice(0, 8).map(({ kind, id, state, label, url, head, text, more, of, headOf }) => {
+    const row = node('li', {}, node('strong', {}, ...(kind === 'road' ? [node('i', { class: `road-${state}` })] : kind === 'station' ? [node('i', { class: `water-${state}` })] : []), headOf ? node('bdi', { lang: headOf }, head) : head));
     if (label) row.append(node('p', {}, label));
-    if (text) row.append(node('p', {}, text));
+    if (text) row.append(node('p', of ? { lang: of, dir: 'ltr' } : {}, text));
     if (kind === 'camera') {
       const camera = openCamera(id, head);
       cameras.push(camera);
       row.append(...camera.nodes);
     }
     if (more) row.append(node('p', { class: 'soft' }, more));
-    const link = kind === 'camera' ? [cameraPage(id), 'Voir chez Québec 511'] : url ? [url, 'Voir sur Vigilance'] : null;
+    const link = kind === 'camera' ? [cameraPage(id), tr('Voir chez Québec 511')] : url ? [url, tr('Voir sur Vigilance')] : null;
     if (link) row.append(node('p', {}, node('a', { href: link[0], rel: 'noopener' }, link[1])));
     return row;
   });
-  const dialog = node('dialog', { class: 'sheet', 'aria-label': 'Détails' });
-  dialog.append(button('M18 6 6 18M6 6l12 12', 'Fermer', () => dialog.close()), node('ul', {}, ...rows));
+  const dialog = node('dialog', { class: 'sheet', 'aria-label': tr('Détails') });
+  dialog.append(button('M18 6 6 18M6 6l12 12', tr('Fermer'), () => dialog.close()), node('ul', {}, ...rows));
   dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
   dialog.addEventListener('close', () => { for (const camera of cameras) camera.stop(); dialog.remove(); });
   document.body.append(dialog);
@@ -171,7 +172,7 @@ export function start(section) {
   const { slug, name, zone: timeZone } = section.dataset;
   const [lon, lat] = [Number(section.dataset.lon), Number(section.dataset.lat)];
   if (lon < LAND.west || lon > LAND.east || lat > LAND.north - 1) {
-    section.replaceChildren(node('p', {}, 'La carte ne va pas encore jusqu’ici.'));
+    section.replaceChildren(node('p', {}, tr('La carte ne va pas encore jusqu’ici.')));
     return () => {};
   }
   const [x, y] = [xOf(lon), yOf(lat)];
@@ -202,33 +203,33 @@ export function start(section) {
   const status = node('p', { class: 'soft', role: 'status' });
   const canvas = node('div', { class: 'map' });
   const spinner = node('div', { class: 'spinner', 'aria-hidden': 'true' });
-  const player = button(PLAY, 'Animer', () => (timer ? pause() : play()));
+  const player = button(PLAY, tr('Animer'), () => (timer ? pause() : play()));
   player.className = 'play';
-  const zoomIn = button('M5 12h14M12 5v14', 'Agrandir la carte', () => basemap?.map.zoomIn());
-  const zoomOut = button('M5 12h14', 'Voir plus large', () => basemap?.map.zoomOut());
-  const home = button('M2 12h3M19 12h3M12 2v3M12 19v3M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0', `Revenir à ${name}`, () => { point = [lon, lat]; fit(true); update(); });
+  const zoomIn = button('M5 12h14M12 5v14', tr('Agrandir la carte'), () => basemap?.map.zoomIn());
+  const zoomOut = button('M5 12h14', tr('Voir plus large'), () => basemap?.map.zoomOut());
+  const home = button('M2 12h3M19 12h3M12 2v3M12 19v3M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0', tr('Revenir à {name}', { name }), () => { point = [lon, lat]; fit(true); update(); });
   const slider = node('input', { type: 'range', min: 0, max: 1, value: 0, step: 1 });
   slider.disabled = true; // jusqu'à ce que les heures soient connues
   const legend = node('div', { class: 'map-legend' });
   const group = `couche-${slug}`;
-  const tabs = node('fieldset', { class: 'layers' }, node('legend', { class: 'sr' }, 'Couche de la carte'), ...LAYERS.map(([key, text]) => {
+  const tabs = node('fieldset', { class: 'layers' }, node('legend', { class: 'sr' }, tr('Couche de la carte')), ...LAYERS.map(([key, text]) => {
     const input = node('input', { class: 'sr', type: 'radio', name: group, value: key });
     input.checked = key === mode;
     input.addEventListener('change', () => change(key));
-    return node('label', {}, input, node('span', {}, text));
+    return node('label', {}, input, node('span', {}, tr(text)));
   }));
   section.replaceChildren(here, tabs, time, status, node('div', { class: 'map-box' }, canvas, spinner, player, node('div', { class: 'zoom' }, zoomIn, zoomOut, home)), node('div', { class: 'controls' }, slider), legend);
 
-  const clockOf = (t) => new Date(t * 1000).toLocaleTimeString('fr-CA', { timeZone, hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }).replaceAll(' ', '\u00a0');
+  const clockOf = (t) => new Date(t * 1000).toLocaleTimeString(locale, { timeZone, hour: 'numeric', minute: '2-digit', ...(lang === 'en' ? { hour12: true } : { hourCycle: 'h23' }) }).replace(/([ap])\.m\./, '$1m').replaceAll(' ', '\u00a0');
   const dateOf = (t) => new Date(t * 1000).toLocaleDateString('fr-CA', { timeZone });
-  const dayOf = (t) => (dateOf(t) === dateOf(seconds()) ? '' : `${new Date(t * 1000).toLocaleDateString('fr-CA', { timeZone, weekday: 'long' })}, `);
+  const dayOf = (t) => (dateOf(t) === dateOf(seconds()) ? '' : `${new Date(t * 1000).toLocaleDateString(locale, { timeZone, weekday: 'long' })}${tr(', ')}`);
   const wait = async (work) => { busy += 1; spinner.hidden = false; try { return await work; } finally { busy -= 1; spinner.hidden = busy > 0 ? false : true; } };
 
   // Couches animées : les mêmes gestes pour le radar et pour le vent. `at` : rang de l'heure affichée.
   const grids = new Map();
   const lines = {
     radar: {
-      at: null, times: [], failure: 'Cette image radar ne se charge pas. La carte ne dit rien des précipitations.',
+      at: null, times: [], failure: tr('Cette image radar ne se charge pas. La carte ne dit rien des précipitations.'),
       async open() {
         const { times, latest } = await radar.list();
         const t = this.times[this.at];
@@ -241,13 +242,13 @@ export function start(section) {
         basemap.setRadar(frame, timer ? FADE : 0);
         const ahead = this.at > this.latest;
         const age = Math.round((seconds() - t) / 60);
-        status.textContent = ahead ? `Prévu ${age < 0 ? `dans ${-age} min` : 'pour maintenant'}, d’après le mouvement des échos`
-          : `Image prise il y a ${Math.max(0, age)} min${this.at === this.latest && age > 30 ? ' : le radar est en retard' : ''}`;
-        return `Carte radar autour de ${name}`;
+        status.textContent = ahead ? (age < 0 ? tr('Prévu dans {n} min, d’après le mouvement des échos', { n: -age }) : tr('Prévu pour maintenant, d’après le mouvement des échos'))
+          : tr(this.at === this.latest && age > 30 ? 'Image prise il y a {n} min : le radar est en retard' : 'Image prise il y a {n} min', { n: Math.max(0, age) });
+        return tr('Carte radar autour de {name}', { name });
       },
     },
     wind: {
-      at: null, times: [], run: null, failure: 'La prévision du vent ne se charge pas.',
+      at: null, times: [], run: null, failure: tr('La prévision du vent ne se charge pas.'),
       async open() {
         const { run, times } = await readWinds();
         const coming = times.filter((t) => t > seconds() - HOUR / 2);
@@ -271,16 +272,16 @@ export function start(section) {
         const speeds = windAt(grid, ...point);
         const speed = Math.round(Math.hypot(...speeds));
         const chosen = point[0] !== lon || point[1] !== lat;
-        const from = DIRECTIONS[Math.round(fromOf(speeds) / 45) % 8];
-        status.textContent = `Vent prévu ${chosen ? 'au point choisi' : `à ${name}`} : ${speed < 1 ? 'calme' : `${speed} km/h, du ${from}`.replace('du est', 'de l’est').replace('du ouest', 'de l’ouest')}`;
-        pin.getElement().textContent = `${speed} km/h`;
+        const wind = speed < 1 ? tr('calme') : tr('{n} km/h, {from}', { n: speed, from: tr(DIRECTIONS[Math.round(fromOf(speeds) / 45) % 8]) });
+        status.textContent = chosen ? tr('Vent prévu au point choisi : {wind}', { wind }) : tr('Vent prévu à {name} : {wind}', { name, wind });
+        pin.getElement().textContent = shown(`${speed} km/h`);
         pin.setLngLat(point).addTo(basemap.map);
-        return `Carte du vent prévu autour de ${name}`;
+        return tr('Carte du vent prévu autour de {name}', { name });
       },
     },
   };
-  const readRoads = lasting(() => get('/api/routes'));
-  const readWater = lasting(() => get('/api/eau'));
+  const readRoads = lasting(() => get(`${base}/api/routes`));
+  const readWater = lasting(() => get(`${base}/api/eau`));
   const readWinds = lasting(() => get('/api/vent'));
 
   function setTime(text) { time.textContent = text; slider.setAttribute('aria-valuetext', text); }
@@ -315,38 +316,38 @@ export function start(section) {
         const t = line.times[line.at];
         slider.max = line.times.length - 1;
         slider.value = line.at;
-        slider.setAttribute('aria-label', mode === 'radar' ? 'Heure de l’image' : 'Heure de la prévision');
+        slider.setAttribute('aria-label', mode === 'radar' ? tr('Heure de l’image') : tr('Heure de la prévision'));
         const data = await wait(line.read(t));
         if (mine !== turn || ended) return false;
         setTime(capital(`${dayOf(t)}${clockOf(t)}`));
-        basemap.map.getCanvas().setAttribute('aria-label', `${line.show(t, data)}, ${time.textContent}`);
+        basemap.map.getCanvas().setAttribute('aria-label', `${line.show(t, data)}${tr(', ')}${time.textContent}`);
         return true;
       }
       const data = await wait(mode === 'roads' ? readRoads() : readWater());
       if (mine !== turn || ended) return false;
       if (mode === 'roads') {
         basemap.setMarks(data.data);
-        time.textContent = data.at ? capital(`${dayOf(data.at)}lu à ${clockOf(data.at)}`) : 'État des routes inconnu';
-        status.textContent = [data.at && !data.season && 'Québec 511 publie l’état des routes en hiver seulement.', !data.sure && 'Certaines fermetures sont peut-être absentes.', 'Touche une route, une caméra ou un avertissement.'].filter(Boolean).join(' ');
+        time.textContent = data.at ? capital(tr('{day}lu à {time}', { day: dayOf(data.at), time: clockOf(data.at) })) : tr('État des routes inconnu');
+        status.textContent = [data.at && !data.season && tr('Québec 511 publie l’état des routes en hiver seulement.'), !data.sure && tr('Certaines fermetures sont peut-être absentes.'), tr('Touche une route, une caméra ou un avertissement.')].filter(Boolean).join(' ');
       } else {
         const { features } = data.data;
         basemap.setMarks(data.data);
         const known = features.filter(({ properties: { state } }) => state !== 'unknown').length;
         const over = features.filter(({ properties: { state } }) => ['minor', 'medium', 'major'].includes(state)).length;
-        time.textContent = over ? `${over} ${over > 1 ? 'stations' : 'station'} en inondation au Québec` : known ? 'Aucune inondation signalée' : 'État des cours d’eau inconnu';
-        status.textContent = `${data.failing ? `Vigilance ne répond pas. Dernière lecture ${dayOf(data.at)}` : 'Lu à '}${clockOf(data.at)}. État connu à ${known} stations sur ${features.length}. Touche un point pour le détail.`;
+        time.textContent = over ? tr(over > 1 ? '{n} stations en inondation au Québec' : '{n} station en inondation au Québec', { n: over }) : known ? tr('Aucune inondation signalée') : tr('État des cours d’eau inconnu');
+        status.textContent = `${data.failing ? tr('Vigilance ne répond pas. Dernière lecture : {when}.', { when: `${dayOf(data.at)}${clockOf(data.at)}` }) : tr('Lu à {time}.', { time: clockOf(data.at) })} ${tr('État connu à {n} stations sur {all}. Touche un point pour le détail.', { n: known, all: features.length })}`;
       }
-      basemap.map.getCanvas().setAttribute('aria-label', mode === 'roads' ? `Carte des routes autour de ${name}` : `Carte des cours d’eau autour de ${name}`);
+      basemap.map.getCanvas().setAttribute('aria-label', tr(mode === 'roads' ? 'Carte des routes autour de {name}' : 'Carte des cours d’eau autour de {name}', { name }));
       return true;
     } catch (error) {
-      if (mine === turn && !ended) failed(error, line?.failure ?? (mode === 'roads' ? 'L’état des routes ne se charge pas.' : 'Les cours d’eau ne se chargent pas.'));
+      if (mine === turn && !ended) failed(error, line?.failure ?? (mode === 'roads' ? tr('L’état des routes ne se charge pas.') : tr('Les cours d’eau ne se chargent pas.')));
       return false;
     }
   }
   const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
   function setPlayer(on) {
-    const label = on ? 'Pause' : 'Animer';
+    const label = tr(on ? 'Pause' : 'Animer');
     player.replaceChildren(drawing(on ? PAUSED : PLAY));
     player.setAttribute('aria-label', label);
     player.title = label;
@@ -390,15 +391,15 @@ export function start(section) {
       const bar = node('div', { class: 'bar' });
       const top = SCALE.at(-1)[0];
       bar.style.background = `linear-gradient(to right, ${SCALE.map(([speed, color]) => `rgb(${color}) ${speed / top * 100}%`).join(', ')})`;
-      legend.replaceChildren(bar, node('div', { class: 'ends' }, ...[0, 20, 40, 60, 80, '100 km/h'].map((speed) => node('span', {}, String(speed)))), node('p', { class: 'soft small' }, 'Touche la carte pour lire le vent à un autre endroit.'));
+      legend.replaceChildren(bar, node('div', { class: 'ends' }, ...[0, 20, 40, 60, 80, shown('100 km/h')].map((speed) => node('span', {}, String(speed)))), node('p', { class: 'soft small' }, tr('Touche la carte pour lire le vent à un autre endroit.')));
       return;
     }
     const notes = {
-      radar: ['Sans couleur, le radar ne détecte rien, ou la zone est hors de sa portée.'],
-      roads: ['Données de Québec 511. Approche-toi pour voir toutes les caméras. Avant de partir, vérifie sur ', node('a', { href: 'https://www.quebec511.info/fr/', rel: 'noopener' }, 'Québec 511'), '.'],
-      water: ['Un état inconnu ne veut pas dire normal. Source : Vigilance, sécurité publique du Québec.'],
+      radar: [tr('Sans couleur, le radar ne détecte rien, ou la zone est hors de sa portée.')],
+      roads: [`${tr('Données de Québec 511. Approche-toi pour voir toutes les caméras. Avant de partir, vérifie sur le site officiel :')} `, node('a', { href: `https://www.quebec511.info/${lang === 'fr' ? 'fr' : 'en'}/`, rel: 'noopener' }, 'Québec 511'), '.'],
+      water: [tr('Un état inconnu ne veut pas dire normal. Source : Vigilance, sécurité publique du Québec.')],
     };
-    legend.replaceChildren(node('ul', { class: 'legend' }, ...LEGENDS[mode].map(([text, kind]) => node('li', {}, node('i', { class: kind }), text))), node('p', { class: 'soft small' }, ...notes[mode], ...(lon < DRAWN_WEST + 2 ? [' Les lacs de l’Ontario ne sont pas dessinés.'] : [])));
+    legend.replaceChildren(node('ul', { class: 'legend' }, ...LEGENDS[mode].map(([text, kind]) => node('li', {}, node('i', { class: kind }), tr(text)))), node('p', { class: 'soft small' }, ...notes[mode], ...(lon < DRAWN_WEST + 2 ? [` ${tr('Les lacs de l’Ontario ne sont pas dessinés.')}`] : [])));
   }
   function change(next) {
     pause();
@@ -414,7 +415,7 @@ export function start(section) {
   async function tellHere() {
     const [{ times, latest }, covered] = await Promise.all([radar.list(), radar.covered()]);
     if (ended) return;
-    if (!covered) { here.textContent = `${name} est hors de portée du radar : une carte vide ne veut pas dire un temps sec.`; here.hidden = false; return; }
+    if (!covered) { here.textContent = tr('{name} est hors de portée du radar : une carte vide ne veut pas dire un temps sec.', { name }); here.hidden = false; return; }
     if (times.length - 1 === latest || seconds() - times[latest] > 1800) { here.hidden = true; return; } // sans prochaine heure, ou radar en retard : rien n'est annoncé
     const wet = [];
     for (const t of times.slice(latest)) wet.push(await radar.wet(t));
@@ -422,8 +423,8 @@ export function start(section) {
     const turned = wet.findIndex((value) => value !== wet[0]);
     const when = turned > 0 && clockOf(times[latest + turned]);
     const end = clockOf(times.at(-1));
-    here.textContent = wet[0] ? (when ? `Les précipitations cessent ici vers ${when}, selon le radar.` : `Les précipitations continuent ici au moins jusqu’à ${end}, selon le radar.`)
-      : when ? `Des précipitations arrivent ici vers ${when}, selon le radar.` : `Le radar ne voit rien venir ici d’ici ${end}.`;
+    here.textContent = tr(wet[0] ? (when ? 'Les précipitations cessent ici vers {when}, selon le radar.' : 'Les précipitations continuent ici au moins jusqu’à {end}, selon le radar.')
+      : when ? 'Des précipitations arrivent ici vers {when}, selon le radar.' : 'Le radar ne voit rien venir ici d’ici {end}.', { when, end }).replace(/\blas (1:\d)/, 'la $1');
     here.hidden = false;
   }
 
@@ -441,13 +442,13 @@ export function start(section) {
   document.addEventListener('visibilitychange', hide);
   setLegend();
   (async () => {
-    status.textContent = 'Chargement de la carte…';
+    status.textContent = tr('Chargement de la carte…');
     try {
       const [{ createMap }, { createParticles }, { places }] = await wait(Promise.all([import('./basemap.js'), import('./particles.js'), readPlaces(), document.fonts.load('700 15px Barlow')]));
       if (ended) return;
       const inside = places.filter(([, , , px, py]) => px > limits[0] && px < limits[2] && py > limits[1] && py < limits[3]);
       const made = await wait(createMap(canvas, {
-        box: radar.box, limits, bounds: around(WIDE), label: `Carte autour de ${name}`,
+        box: radar.box, limits, bounds: around(WIDE), label: tr('Carte autour de {name}', { name }),
         places: inside.map(([other, label, , px, py]) => ({ name: label, at: [px, py], rank: other === slug ? 0 : BIG.includes(other) ? BIG.indexOf(other) + 1 : 100 })),
       }));
       if (ended) { made.remove(); return; }
@@ -468,7 +469,7 @@ export function start(section) {
     } catch (error) {
       console.warn('Carte :', error);
       spinner.hidden = true;
-      status.textContent = 'Cet appareil ne peut pas afficher la carte.';
+      status.textContent = tr('Cet appareil ne peut pas afficher la carte.');
       canvas.parentElement.hidden = tabs.hidden = legend.hidden = slider.hidden = true;
     }
     if (!navigator.connection?.saveData) await announce();

@@ -1,6 +1,7 @@
 // Réponses du ministère des Transports, réduites, lues le 25 décembre 2026. Aucun appel réseau.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { SAY } from '../src/lang.ts';
 import { cityPage } from '../src/pages.ts';
 import { placeOf } from '../src/places.ts';
 import { isGood, parseCameras, parseEvents, parseSegments, parseWorks, quebecTime, roadsAt } from '../src/roads.ts';
@@ -16,7 +17,7 @@ const sources = (more = {}) => ({
   segments: copy(parseSegments(collection([segment(), NEAR]))), events: copy([]), works: copy([]), cameras: copy([]), ...more,
 });
 const place = placeOf('baie-saint-paul');
-const shown = (from, now = NOW) => cityPage('', place, null, null, now, null, roadsAt(from, place.at, now));
+const shown = (from, now = NOW) => cityPage(SAY.fr, '', place, null, null, now, null, roadsAt(from, place.at, now));
 
 test('heure du Québec, hiver, été et valeur absente', () => {
   assert.equal(quebecTime('2026-12-25T04:17:53'), at('2026-12-25T09:17:00Z'));

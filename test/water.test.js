@@ -1,6 +1,7 @@
 // Cours d'eau, marées, météo maritime, lune et vent. Valeurs réduites ; aucun appel réseau.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { SAY } from '../src/lang.ts';
 import { GRID_BYTES, fromOf, windAt } from '../public/wind.js';
 import { roadsMap, waterMap } from '../src/map.ts';
 import { moonAltitude, moonAt, moonEvents, nextFull } from '../src/moon.ts';
@@ -31,7 +32,7 @@ test('stations : une par cours d’eau, récentes et proches', () => {
   const [x, y] = SHERBROOKE;
   const all = read(station({}, [x, y + 0.1]), station({ station: '2' }), station({ station: '3', plan_deau: 'Lac', dern_date_prise_valeur_utc: '2026/12/20 11:45:00' }), station({ station: '4', plan_deau: 'Loin' }, [x, y + 1]));
   assert.deepEqual(stationsNear(all, SHERBROOKE, NOW).map(({ id }) => id), ['2']);
-  assert.equal(waterMap({ data: all, at: NOW, failing: false }, NOW).data.features.length, 3); // la mesure de six jours est absente
+  assert.equal(waterMap(SAY.fr, { data: all, at: NOW, failing: false }, NOW).data.features.length, 3); // la mesure de six jours est absente
 });
 
 test('stations : une station normale plus proche ne cache pas une alerte', () => {
@@ -42,20 +43,20 @@ test('stations : une station normale plus proche ne cache pas une alerte', () =>
 
 test('eau : une source en panne se dit sur la page', () => {
   const water = { stations: [], zone: null, port: null, marine: true, stationsAt: null, marineAt: null };
-  const shown = (more) => cityPage('', placeOf('rimouski'), null, null, NOW, null, null, { ...water, ...more });
+  const shown = (more) => cityPage(SAY.fr, '', placeOf('rimouski'), null, null, NOW, null, null, { ...water, ...more });
   assert.doesNotMatch(shown({}), /class="water"/);
   assert.match(shown({ marine: false }), /Impossible de vérifier la météo maritime/);
   assert.match(shown({ stations: null }), /inconnu pour le moment/);
   assert.match(shown({ stationsAt: NOW - HOUR, port: 'rimouski' }), /Vigilance ne répond pas/);
   const sea = { t: NOW, water: null, waves: null, ice: 0 };
-  assert.match(tideBlock('rimouski', null, sea, NOW).text, /pas de glace/);
-  assert.doesNotMatch(tideBlock('rimouski', null, { ...sea, t: NOW - 5 * HOUR }, NOW).text, /pas de glace/);
+  assert.match(tideBlock(SAY.fr, 'rimouski', null, sea, NOW).text, /pas de glace/);
+  assert.doesNotMatch(tideBlock(SAY.fr, 'rimouski', null, { ...sea, t: NOW - 5 * HOUR }, NOW).text, /pas de glace/);
 });
 
 test('avis : une lecture en panne ou trop vieille n’est pas une vérification', () => {
   assert.equal(isChecked({ data: [], at: NOW - 60, failing: false }, NOW), true);
   for (const copy of [null, { data: [], at: NOW - 60, failing: true }, { data: [], at: NOW - HOUR, failing: false }]) assert.equal(isChecked(copy, NOW), false);
-  assert.match(homePage('', [], false, null), /unchecked">Impossible/);
+  assert.match(homePage(SAY.fr, '', [], false, null), /unchecked">Impossible/);
 });
 
 test('radar : hors de portée, aucun objet n’est rendu', () => {
@@ -106,10 +107,10 @@ test('vent : le navigateur relit ce que le serveur écrit', () => {
 test('carte des routes : une source absente se dit', () => {
   const copy = (data) => ({ data, at: NOW, failing: false });
   const all = { segments: copy([]), events: copy([]), works: copy([]), cameras: copy([]) };
-  assert.equal(roadsMap(all, NOW).sure, true);
-  assert.equal(roadsMap({ ...all, events: null }, NOW).sure, false);
-  assert.equal(roadsMap({ ...all, works: { ...copy([]), failing: true } }, NOW).sure, false);
-  assert.equal(roadsMap({ ...all, events: { ...copy([]), at: NOW - 600 } }, NOW).at, NOW - 600);
-  assert.equal(roadsMap({ ...all, events: { ...copy([]), at: NOW - 10 * HOUR } }, NOW).at, NOW); // avis trop vieux, donc écartés
-  assert.equal(roadsMap({ ...all, segments: null }, NOW).at, null);
+  assert.equal(roadsMap(SAY.fr, all, NOW).sure, true);
+  assert.equal(roadsMap(SAY.fr, { ...all, events: null }, NOW).sure, false);
+  assert.equal(roadsMap(SAY.fr, { ...all, works: { ...copy([]), failing: true } }, NOW).sure, false);
+  assert.equal(roadsMap(SAY.fr, { ...all, events: { ...copy([]), at: NOW - 600 } }, NOW).at, NOW - 600);
+  assert.equal(roadsMap(SAY.fr, { ...all, events: { ...copy([]), at: NOW - 10 * HOUR } }, NOW).at, NOW); // avis trop vieux, donc écartés
+  assert.equal(roadsMap(SAY.fr, { ...all, segments: null }, NOW).at, null);
 });

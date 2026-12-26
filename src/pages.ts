@@ -2,6 +2,10 @@
 import { bars, lines, moonDisc, span } from './chart.ts';
 import { Html, html, icon } from './html.ts';
 import { moonAt, moonEvents, nextFull } from './moon.ts';
+import { LANGS } from '../public/words.js';
+import type { Lang } from '../public/words.js';
+import { SAY, clock } from './lang.ts';
+import type { Clock, Say } from './lang.ts';
 import { zoneOf } from './places.ts';
 import type { Place } from './places.ts';
 import { NEAR, isGood } from './roads.ts';
@@ -13,33 +17,32 @@ import { NEAR_WATER, PORTS } from './water.ts';
 import type { Station, Turn, Zone } from './water.ts';
 
 export const SITE = 'Météo simple';
-const LICENCE = 'https://eccc-msc.github.io/open-data/fr/licence/';
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-const number = (v: number, decimals = 0) => v.toLocaleString('fr-CA', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).replace(/^-(0(,0)?)$/, '$1').replace('-', '−');
-export const degrees = (v: number | null | undefined) => (v === null || v === undefined ? '–' : `${number(v)}°`);
+const link = (href: string, text: string) => html`<a href="${href}" rel="noopener">${text}</a>`;
 
-function clock(zone: string, now: number) {
-  const format = (options: Intl.DateTimeFormatOptions) => { const f = new Intl.DateTimeFormat('fr-CA', { timeZone: zone, ...options }); return (t: number) => f.format(t * 1000); };
-  const [day, long, time, hour] = [format({ dateStyle: 'short' }), format({ weekday: 'long' }), format({ hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }), format({ hour: 'numeric', hourCycle: 'h23' })];
-  const tomorrow = new Date(`${day(now)}T12:00:00Z`).getTime() / 1000 + 86400;
-  const next = new Date(tomorrow * 1000).toISOString().slice(0, 10);
-  return { time, soon: (t: number) => (day(t) === day(now) ? time(t) : `${day(t) === next ? 'demain' : long(t)} à ${time(t)}`), weekday: long, hour: (t: number) => `${Number.parseInt(hour(t), 10)} h`, when: (t: number) => `${day(t) === day(now) ? '' : `${long(t)} `}à ${time(t)}` };
-}
-type Clock = ReturnType<typeof clock>;
+const NAMES: Record<Lang, string> = { fr: 'Français', en: 'English', es: 'Español', ar: 'العربية' };
+/** Adresse d'une page dans une langue. L'accueil anglais est « /en », sans barre à la fin. */
+const urlIn = (say: Say, path: string) => (path === '/' ? say.base || '/' : `${say.base}${path}`);
 
-function layout({ title, description, path, origin, body, index = true }: { title: string; description: string; path: string; origin: string; body: Html; index?: boolean }): string {
+type Anchor = [id: string, title: string];
+interface Page { title: string; description: string; path: string; origin: string; body: Html; index?: boolean; query?: string; parts?: Anchor[] }
+function layout(say: Say, { title, description, path, origin, body, index = true, query = '', parts = [] }: Page): string {
+  // Sans réponse d'une source, sa section manque : le menu ne mène qu'à ce qui est sur la page.
+  const shown = parts.filter(([id]) => body.text.includes(` id="${id}"`));
   return html`<!DOCTYPE html>
-<html lang="fr-CA">
+<html lang="${say.lang === 'ar' ? 'ar' : say.locale}"${say.lang === 'ar' && html` dir="rtl"`}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${title}</title>
 <meta name="description" content="${description}">
-${index ? html`<link rel="canonical" href="${origin}${path}">` : html`<meta name="robots" content="noindex">`}
+${index ? html`<link rel="canonical" href="${origin}${urlIn(say, path)}">
+${LANGS.map((lang) => html`<link rel="alternate" hreflang="${lang}" href="${origin}${urlIn(SAY[lang], path)}">
+`)}<link rel="alternate" hreflang="x-default" href="${origin}${path}">` : html`<meta name="robots" content="noindex">`}
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${description}">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f161c" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#edf1f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1116" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -49,296 +52,331 @@ ${index ? html`<link rel="canonical" href="${origin}${path}">` : html`<meta name
 <script type="module" src="/app.js"></script>
 </head>
 <body>
-<header class="top"><a class="brand" href="/">${SITE}</a></header>
+<header class="top"><a class="brand" href="${urlIn(say, '/')}">${SITE}</a><button class="burger" type="button" popovertarget="menu" aria-label="${say('Menu')}">${icon('menu')}</button></header>
+<nav id="menu" popover aria-label="${say('Menu')}">
+<ul class="langs" aria-label="${say('Langue')}">${LANGS.map((lang) => html`<li><a data-lang="${lang}" href="${urlIn(SAY[lang], path)}${query}" lang="${lang}" hreflang="${lang}"${lang === say.lang && html` aria-current="true"`}>${NAMES[lang]}${lang === say.lang && icon('check')}</a></li>`)}</ul>
+<ul>${path !== '/' && html`<li><a href="${urlIn(say, '/')}">${say('Accueil')}</a></li>`}${shown.map(([id, name]) => html`<li><a href="#${id}">${name}</a></li>`)}<li><a href="#sources">${say('Sources et vie privée')}</a></li></ul>
+</nav>
 ${body}
-<footer>
-<p>Données : <a href="${LICENCE}" rel="noopener">Environnement et Changement climatique Canada</a>. Noms de lieux : Ressources naturelles Canada, <a href="https://ouvert.canada.ca/fr/licence-du-gouvernement-ouvert-canada" rel="noopener">licence du gouvernement ouvert</a>. Routes : ministère des Transports et de la Mobilité durable du Québec, données simplifiées, <a href="https://creativecommons.org/licenses/by/4.0/deed.fr" rel="noopener">licence CC-BY 4.0</a>. Cours d’eau : <a href="https://www.donneesquebec.ca/recherche/dataset/station-et-bassin-debit-niveau-grand-public" rel="noopener">Vigilance</a>, ministère de la Sécurité publique du Québec, données simplifiées, licence CC-BY 4.0. Fond de carte : Natural Earth.</p>
-<p>Aucun compte, aucun témoin. L’accueil estime ta ville selon ta connexion Internet. Ta position exacte ne quitte pas ton appareil. Tes lieux et ta dernière ville y sont gardés : le serveur reçoit seulement leur nom, pour lire leur météo. La vidéo d’une caméra vient directement de Québec 511.</p>
+<footer id="sources">
+<p>${say.rich('Données : {canada}. Noms de lieux : Ressources naturelles Canada, {open}. Routes : ministère des Transports et de la Mobilité durable du Québec, données simplifiées, {cc}. Cours d’eau : {vigilance}, ministère de la Sécurité publique du Québec, données simplifiées, licence CC-BY 4.0. Fond de carte : Natural Earth.', {
+    canada: link(`https://eccc-msc.github.io/open-data/${say.official}/licence/`, say('Environnement et Changement climatique Canada')),
+    open: link(say.official === 'fr' ? 'https://ouvert.canada.ca/fr/licence-du-gouvernement-ouvert-canada' : 'https://open.canada.ca/en/open-government-licence-canada', say('licence du gouvernement ouvert')),
+    cc: link(`https://creativecommons.org/licenses/by/4.0/deed.${say.lang}`, say('licence CC-BY 4.0')),
+    vigilance: link('https://www.donneesquebec.ca/recherche/dataset/station-et-bassin-debit-niveau-grand-public', 'Vigilance'),
+  })}</p>
+${say.lang !== 'fr' && html`<p>${say('Environnement Canada publie en français et en anglais. Québec 511 et Vigilance publient certains textes en français seulement. Ces textes officiels ne sont pas traduits ici.')}</p>`}
+<p>${say('Aucun compte, aucun témoin. L’accueil estime ta ville selon ta connexion Internet. Ta position exacte ne quitte pas ton appareil. Tes lieux, ta langue et ta dernière ville y sont gardés : le serveur reçoit seulement le nom des lieux, pour lire leur météo. La vidéo d’une caméra vient directement de Québec 511.')}</p>
 </footer>
 </body>
 </html>`.text;
 }
 
-const search = (value = '') => html`<form class="search" action="/recherche" role="search">
-<label class="sr" for="q">Ville ou village</label>
-<div class="field">${icon('search')}<input id="q" name="q" type="search" value="${value}" placeholder="Ville ou village" autocomplete="off" autocapitalize="words" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list" required>
-<button id="locate" type="button" hidden>${icon('locate')}<span>Ma position</span></button></div>
-<ul id="results" role="listbox" aria-label="Lieux trouvés" hidden></ul>
+const search = (say: Say, value = '') => html`<form class="search" action="${say.base}/recherche" role="search">
+<label class="sr" for="q">${say('Ville ou village')}</label>
+<div class="field">${icon('search')}<input id="q" name="q" type="search" value="${value}" placeholder="${say('Ville ou village')}" autocomplete="off" autocapitalize="words" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list" required>
+<button id="locate" type="button" hidden>${icon('locate')}<span>${say('Ma position')}</span></button></div>
+<ul id="results" role="listbox" aria-label="${say('Lieux trouvés')}" hidden></ul>
 <p id="search-state" class="soft" role="status"></p>
 </form>`;
 
-export interface Brief { slug: string; name: string; temp: number | null; sky: string | null; condition: string | null; alert: string | null }
+/** Nom officiel d'un avis. S'il manque, l'avis est montré quand même. */
+export const alertName = (say: Say, { name }: Alert) => (name ? say.quote(capital(name)) : say('Avis officiel'));
+
+export interface Brief { slug: string; name: string; temp: number | null; sky: string | null; condition: string | null; alert: Html | string | null }
 
 /** Une ligne de la liste. public/app.js reçoit ce même fragment pour les favoris. */
-export const briefRow = ({ slug, name, temp, sky, condition, alert }: Brief) => html`<li><a href="/${slug}">${icon(sky)}<span class="name">${name}${alert && html`<span class="flag">${capital(alert)}</span>`}</span><span class="soft">${condition}</span><b>${degrees(temp)}</b></a></li>`;
+export const briefRow = (say: Say, { slug, name, temp, sky, condition, alert }: Brief) => html`<li><a data-slug="${slug}" href="${say.base}/${slug}">${icon(sky)}<span class="name">${name}${alert !== null && html`<span class="flag">${alert}</span>`}</span><span class="soft">${condition && say.label(condition)}</span><b>${say.degrees(temp)}</b></a></li>`;
+
+const failing = (say: Say, city: Copy<City> | null, time: Clock) => city?.failing && html`<p class="warn">${say('Environnement Canada ne répond pas. Dernière lecture {when}.', { when: time.when(city.at) })}</p>`;
+const noTemperature = (say: Say) => html`<p class="blind">${say('Température indisponible pour le moment.')}</p>`;
 
 /** Météo du lieu du visiteur, à l'accueil. public/app.js reçoit ce même fragment pour la position de l'appareil. */
-export function hereBlock(place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number): Html {
-  const time = clock(zoneOf(place.at), now);
+export function hereBlock(say: Say, place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number): Html {
+  const time = clock(say, zoneOf(place.at), now);
   const current = city && currentAt(city.data, place.at, now);
-  return html`<h2><a href="/${place.slug}">${place.name}</a></h2>
-<p class="soft"><span id="here-how">Endroit estimé selon ta connexion Internet.</span> <button id="here-exact" type="button" hidden>Utiliser ma position</button></p>
-${alertBlock(place, alerts, now, time)}
-${city && current ? nowBlock(place, city.data, current, now, time, null) : html`<p class="blind">Température indisponible pour le moment.</p>`}
-${city?.failing && html`<p class="warn">Environnement Canada ne répond pas. Dernière lecture ${time.when(city.at)}.</p>`}
-<p><a class="more" href="/${place.slug}">Prévisions, routes et cours d’eau</a></p>
-${mapBlock(place)}`;
+  return html`<div class="intro"><h2><a href="${say.base}/${place.slug}">${place.name}</a></h2>
+<p class="soft"><span id="here-how">${say('Endroit estimé selon ta connexion Internet.')}</span> <button id="here-exact" type="button" hidden>${say('Utiliser ma position')}</button></p></div>
+${alertBlock(say, place, alerts, now, time)}
+${city && current ? nowBlock(say, place, city.data, current, now, time, null) : noTemperature(say)}
+${failing(say, city, time)}
+<p><a class="more" href="${say.base}/${place.slug}">${say('Prévisions, routes et cours d’eau')}</a></p>
+${mapBlock(say, place)}`;
 }
 
 /** La carte se remplit dans le navigateur, quand elle approche de l'écran : public/map.js. */
-const mapBlock = (place: Place) => html`<section id="carte" data-slug="${place.slug}" data-name="${place.name}" data-lon="${place.at[0]}" data-lat="${place.at[1]}" data-zone="${zoneOf(place.at)}"><noscript>La carte a besoin de JavaScript.</noscript></section>`;
+const mapBlock = (say: Say, place: Place) => html`<section class="panel"><h2>${say('Carte')}</h2>
+<div id="carte" data-slug="${place.slug}" data-name="${place.name}" data-lon="${place.at[0]}" data-lat="${place.at[1]}" data-zone="${zoneOf(place.at)}"><noscript>${say('La carte a besoin de JavaScript.')}</noscript></div></section>`;
 
-const unchecked = (hidden: boolean) => html`<p class="warn unchecked"${hidden && ' hidden'}>Impossible de vérifier les avis officiels pour ces lieux.</p>`;
-export const homePage = (origin: string, cities: Brief[], sure: boolean, here: { slug: string; block: Html } | null) => layout({
-  origin, path: '/', title: `${SITE} : la météo du Québec, sans détour`,
-  description: 'Prévisions, avis officiels et radar pour toutes les municipalités du Québec. Sans compte.',
+const unchecked = (say: Say, hidden: boolean) => html`<p class="warn unchecked"${hidden && ' hidden'}>${say('Impossible de vérifier les avis officiels pour ces lieux.')}</p>`;
+export const homePage = (say: Say, origin: string, cities: Brief[], sure: boolean, here: { slug: string; block: Html } | null) => layout(say, {
+  origin, path: '/', title: `${SITE} – ${say('la météo du Québec, sans détour')}`,
+  description: say('Prévisions, avis officiels et radar pour toutes les municipalités du Québec. Sans compte.'), parts: [['carte', say('Carte')]],
   body: html`<main>
-<h1 class="lead">La météo du Québec, sans détour</h1>
-<section id="favourites" hidden><div class="head"><h2>Tes lieux</h2><button id="arrange" class="link" type="button" aria-pressed="false">Modifier</button></div>${unchecked(true)}<ul class="cities"></ul></section>
-${search()}
-<p id="hint" class="soft" hidden>Ouvre un lieu et touche « Garder » : il t’attendra ici à ta prochaine visite.</p>
+<h1 class="lead">${capital(say('la météo du Québec, sans détour'))}</h1>
+<section id="favourites" class="panel" hidden><div class="head"><h2>${say('Tes lieux')}</h2><button id="arrange" class="link" type="button" aria-pressed="false">${say('Modifier')}</button></div>${unchecked(say, true)}<ul class="cities"></ul></section>
+${search(say)}
+<p id="hint" class="soft" hidden>${say('Ouvre un lieu et touche « Garder » : il t’attendra ici à ta prochaine visite.')}</p>
 <section id="here" data-slug="${here?.slug ?? ''}"${here ? '' : html` hidden`}>${here?.block}</section>
-<section><h2>Ailleurs au Québec</h2>${!sure && unchecked(false)}<ul class="cities">${cities.map(briefRow)}</ul></section>
+<section class="panel"><h2>${say('Ailleurs au Québec')}</h2>${!sure && unchecked(say, false)}<ul class="cities">${cities.map((city) => briefRow(say, city))}</ul></section>
 </main>`,
 });
 
-export const searchPage = (origin: string, query: string, found: Place[]) => layout({
-  origin, path: '/recherche', index: false, title: `Recherche – ${SITE}`, description: 'Recherche d’un lieu au Québec.',
-  body: html`<main><h1 class="lead">Recherche</h1>${search(query)}
-${found.length ? html`<ul class="cities plain">${found.map(({ slug, name, region }) => html`<li><a href="/${slug}"><span class="name">${name}</span><span class="soft">${region}</span></a></li>`)}</ul>`
-    : html`<p>Aucun lieu trouvé pour « ${query} ».</p>`}</main>`,
+export const searchPage = (say: Say, origin: string, query: string, found: Place[]) => layout(say, {
+  origin, path: '/recherche', query: `?${new URLSearchParams({ q: query })}`, index: false, title: `${say('Recherche')} – ${SITE}`, description: say('Recherche d’un lieu au Québec.'),
+  body: html`<main><h1 class="lead">${say('Recherche')}</h1>${search(say, query)}
+${found.length ? html`<ul class="cities plain panel">${found.map(({ slug, name, region }) => html`<li><a href="${say.base}/${slug}"><span class="name">${name}</span><span class="soft">${region}</span></a></li>`)}</ul>`
+    : html`<p>${say('Aucun lieu trouvé pour « {query} ».', { query })}</p>`}</main>`,
 });
 
-export const messagePage = (origin: string, title: string, text: string) => layout({
+export const messagePage = (say: Say, origin: string, title: string, text: string) => layout(say, {
   origin, path: '/', index: false, title: `${title} – ${SITE}`, description: text,
-  body: html`<main><h1 class="lead">${title}</h1><p>${text}</p>${search()}</main>`,
+  body: html`<main><h1 class="lead">${title}</h1><p>${text}</p>${search(say)}</main>`,
 });
 
 const ALERT_CHECK = 15 * 60; // s : au-delà, l'absence d'avis n'est plus sûre
 export const isChecked = (alerts: Copy<Alert[]> | null, now: number): boolean => Boolean(alerts && !alerts.failing && now - alerts.at < ALERT_CHECK);
-export const official = ({ at: [lon, lat] }: Place) => `https://meteo.gc.ca/fr/location/index.html?coords=${lat},${lon}`;
+const officialPage = (say: Say, { at: [lon, lat] }: Place, text: string) => link(`https://${say.official === 'fr' ? 'meteo.gc.ca/fr' : 'weather.gc.ca/en'}/location/index.html?coords=${lat},${lon}`, text);
+const seeOfficial = (say: Say, place: Place) => officialPage(say, place, say('Voir le site officiel'));
 
-export function cityPage(origin: string, place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number, air: Air[] | null = null, roads: Roads | null = null, water: Water | null = null): string {
-  const time = clock(zoneOf(place.at), now);
+export function cityPage(say: Say, origin: string, place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number, air: Air[] | null = null, roads: Roads | null = null, water: Water | null = null): string {
+  const time = clock(say, zoneOf(place.at), now);
   const data = city?.data ?? null;
   const recent = data && isRecent(data, now) ? data : null;
   const current = data && currentAt(data, place.at, now);
-  return layout({
-    origin, path: `/${place.slug}`, title: `Météo ${place.name} : prévisions, avis et radar – ${SITE}`,
-    description: `La météo à ${place.name} : température, prochaines heures, 7 jours, avis officiels et radar.`,
-    body: html`<main data-slug="${place.slug}" data-name="${place.name}">
-${search()}
-<div class="title"><h1>${place.name}</h1><button id="star" type="button" aria-pressed="false" hidden>${icon('star')}<span>Garder</span></button></div>
-${place.region && html`<p class="soft">${place.region}</p>`}
-${alertBlock(place, alerts, now, time)}
-${data && current ? nowBlock(place, data, current, now, time, air) : html`<p class="blind">Température indisponible pour le moment.</p>`}
-${city?.failing && html`<p class="warn">Environnement Canada ne répond pas. Dernière lecture ${time.when(city.at)}.</p>`}
-${recent ? forecastBlock(place, recent, now, time) : html`<h2>Prévisions</h2><p>Aucune prévision récente. <a href="${official(place)}" rel="noopener">Voir meteo.gc.ca</a></p>`}
-<h2>Carte</h2>
-${mapBlock(place)}
-${roads && roadsBlock(roads, now, time)}
-${water && waterBlock(water, time)}
+  const { name } = place;
+  return layout(say, {
+    origin, path: `/${place.slug}`, title: `${say('Météo {name} : prévisions, avis et radar', { name })} – ${SITE}`,
+    description: say('La météo à {name} : température, prochaines heures, 7 jours, avis officiels et radar.', { name }),
+    parts: [['heures', say('Prochaines heures')], ['jours', say('Prochains jours')], ['carte', say('Carte')], ['routes', say('Routes')], ['eau', say('Cours d’eau')]],
+    body: html`<main class="place" data-slug="${place.slug}" data-name="${name}">
+<div class="whole">${search(say)}
+<div class="title"><div><h1>${name}</h1>${place.region && html`<p class="soft">${place.region}</p>`}</div><button id="star" type="button" aria-pressed="false" hidden>${icon('star')}<span>${say('Garder')}</span></button></div>
+${alertBlock(say, place, alerts, now, time)}</div>
+<div class="side">${data && current ? nowBlock(say, place, data, current, now, time, air) : noTemperature(say)}
+${failing(say, city, time)}
+${recent ? forecastBlock(say, place, recent, now, time) : html`<section class="panel"><h2>${say('Prévisions')}</h2><p>${say('Aucune prévision récente.')} ${seeOfficial(say, place)}</p></section>`}</div>
+<div class="side">${mapBlock(say, place)}
+${roads && roadsBlock(say, roads, now, time)}
+${water && waterBlock(say, water, time)}</div>
 </main>`,
   });
 }
 
-function alertBlock(place: Place, alerts: Copy<Alert[]> | null, now: number, time: Clock): Html {
+function alertBlock(say: Say, place: Place, alerts: Copy<Alert[]> | null, now: number, time: Clock): Html {
   const active = alerts ? alertsAt(alerts.data, place.at, now) : [];
   const sure = isChecked(alerts, now);
-  return html`<div class="alerts">${active.map((alert) => html`<details class="band ${alert.color}"><summary><strong>${capital(alert.name)}</strong>
-<span class="tier">${[alert.colorName && `Niveau ${alert.colorName}`, alert.issued && `émis ${time.when(alert.issued)}`].filter(Boolean).join(', ')} <u>Lire l’avis</u></span></summary>
-<p class="text">${alert.text ?? 'Le texte de cet avis manque. Lis-le sur meteo.gc.ca.'}</p><p class="tier">Avis d’Environnement Canada${alert.area && `, ${alert.area}`}</p></details>`)}</div>
-${sure ? !active.length && html`<p class="soft">Aucun avis officiel en vigueur, vérifié ${time.when((alerts as Copy<Alert[]>).at)}.</p>`
-    : html`<p class="warn">Impossible de vérifier les avis officiels. <a href="${official(place)}" rel="noopener">Voir meteo.gc.ca</a></p>`}`;
+  return html`<div class="alerts">${active.map((alert) => html`<details class="band ${alert.color}"><summary><strong>${alertName(say, alert)}</strong>
+<span class="tier">${[alert.colorName && say('Niveau {color}', { color: say.label(alert.colorName) }), alert.issued && say('émis {when}', { when: time.when(alert.issued) })].filter(Boolean).join(', ')} <u>${say('Lire l’avis')}</u></span></summary>
+${alert.text ? html`<p class="text"${say.foreign}>${alert.text}</p>` : html`<p class="text">${say('Le texte de cet avis manque.')} ${seeOfficial(say, place)}</p>`}<p class="tier">${say('Avis d’Environnement Canada')}${alert.area && html`${say(', ')}${say.quote(alert.area)}`}</p></details>`)}</div>
+${sure ? !active.length && html`<p class="soft">${say('Aucun avis officiel en vigueur, vérifié {when}.', { when: time.when((alerts as Copy<Alert[]>).at) })}</p>`
+    : html`<p class="warn">${say('Impossible de vérifier les avis officiels.')} ${seeOfficial(say, place)}</p>`}`;
 }
 
-function nowBlock(place: Place, city: City, current: NonNullable<ReturnType<typeof currentAt>>, now: number, time: Clock, air: Air[] | null): Html {
-  const { temp, sky, condition, wind, direction } = current.measured ? current.now : current.hour;
+function nowBlock(say: Say, place: Place, city: City, current: NonNullable<ReturnType<typeof currentAt>>, now: number, time: Clock, air: Air[] | null): Html {
+  const { temp, wind, direction } = current.measured ? current.now : current.hour;
   const measured = current.measured ? current.now : null;
   const tile = (name: string | Html, label: string, value: Html | string, more: Html | string | null = null) => html`<div>${name instanceof Html ? name : icon(name)}<dt>${label}</dt><dd><b>${value}</b>${more && html` <span>${more}</span>`}</dd></div>`;
   // L'icône manque souvent la nuit ou sans observateur : la prévision de l'heure la remplace.
   const near = city.hours[0] ?? null;
+  const shown = current.measured ? current.now : current.hour;
+  const [sky, condition] = [shown.sky ?? near?.sky ?? null, shown.condition ?? near?.condition ?? null];
   const ahead = isRecent(city, now) ? outlook(city.hours.filter(({ t }) => t > now)) : null;
   const quality = air && airAt(air, now);
   const uv = isRecent(city, now) ? city.days[0]?.day?.uv : null;
   const moon = moonAt(now);
   const rises = moonEvents(now, place.at);
-  const date = new Intl.DateTimeFormat('fr-CA', { timeZone: zoneOf(place.at), day: 'numeric', month: 'long' });
-  return html`<div class="now"><p class="temp">${degrees(temp)}</p>${icon(sky ?? near?.sky ?? null)}</div>
-<p class="say">${condition ?? near?.condition}${measured?.feels != null && html`<span>Ressenti ${degrees(measured.feels)}</span>`}</p>
-${ahead && html`<p class="ahead">${aheadText(ahead, now, time)}</p>`}
-<p class="soft">${current.measured
-    ? `Mesuré ${time.when(current.now.t)}, station ${current.now.station}${current.away >= 2 ? `, à ${number(current.away)} km` : ''}`
-    : 'Prévision pour cette heure : aucune mesure récente à moins de 25 km'}</p>
-<dl class="tiles">
-${wind !== null && tile('wind', 'Vent', wind ? `${number(wind)} km/h${direction ? ` ${direction}` : ''}` : 'Calme', measured?.gust ? `rafales ${number(measured.gust)}` : null)}
-${measured?.humidity != null && tile('humidity', 'Humidité', `${number(measured.humidity)} %`)}
-${measured?.pressure != null && tile('pressure', 'Pression', `${number(measured.pressure, 1)} kPa`, measured.tendency)}
-${city.sunrise && city.sunset && tile('sun', 'Soleil', html`<span class="times">${time.time(city.sunrise)}</span> <span class="times">à ${time.time(city.sunset)}</span>`)}
-${uv && tile('uv', 'Indice UV', uv.split(', ')[0] ?? uv, uv.split(', ')[1] ?? null)}
-${quality && tile('air', place.name === quality.station ? 'Qualité de l’air' : `Air, prévu à ${quality.station}`, quality.value > 10 ? '10+' : number(quality.value), `risque ${airRisk(quality.value)}`)}
-${tile(moonDisc(moon.age), 'Lune', moon.name, html`${number(moon.lit * 100)} %${moon.name !== 'Pleine lune' && html` <span class="times">pleine le ${date.format(nextFull(now) * 1000)}</span>`}`)}
-${rises.length > 0 && tile('moonrise', 'Lune : lever et coucher', html`${rises.map(({ t, rises: up }, i) => html`${i > 0 && ' '}<span class="times">${i ? (up ? 'lever' : 'coucher') : (up ? 'Lever' : 'Coucher')} ${time.soon(t)}</span>`)}`)}
+  const date = new Intl.DateTimeFormat(say.locale, { timeZone: zoneOf(place.at), day: 'numeric', month: 'long' });
+  const station = current.measured ? { when: time.when(current.now.t), station: say.quote(current.now.station), km: say.number(current.away) } : null;
+  const speed = (v: number) => say('{v} km/h', { v: say.number(v) });
+  return html`<section class="panel now" data-sky="${sky}"><div class="big"><p class="temp">${say.degrees(temp)}</p>${icon(sky)}</div>
+<p class="say">${condition && say.label(condition)}${measured?.feels != null && html` <span>${say('Ressenti {v}', { v: say.degrees(measured.feels) })}</span>`}</p>
+${ahead && html`<p class="ahead">${aheadText(say, ahead, time)}</p>`}
+<p class="soft">${station ? say.rich((current as { away: number }).away >= 2 ? 'Mesuré {when}, station {station}, à {km} km' : 'Mesuré {when}, station {station}', station)
+    : say('Prévision pour cette heure : aucune mesure récente à moins de 25 km')}</p></section>
+<dl class="tiles panel">
+${wind !== null && tile('wind', say('Vent'), wind ? [speed(wind), say.direction(direction)].filter(Boolean).join(' ') : say('Calme'), measured?.gust ? say('rafales {v}', { v: say.number(measured.gust) }) : null)}
+${measured?.humidity != null && tile('humidity', say('Humidité'), say.percent(measured.humidity))}
+${measured?.pressure != null && tile('pressure', say('Pression'), say('{v} kPa', { v: say.number(measured.pressure, 1) }), measured.tendency && say.label(measured.tendency))}
+${city.sunrise && city.sunset && tile('sun', say('Soleil'), html`<span class="times">${time.time(city.sunrise)}</span> <span class="times">${say('à {end}', { end: time.time(city.sunset) })}</span>`)}
+${uv && tile('uv', say('Indice UV'), uv.split(', ')[0] ?? uv, say.label(uv.split(', ')[1] ?? ''))}
+${quality && tile('air', place.name === quality.station ? say('Qualité de l’air') : say('Air, prévu à {name}', { name: quality.station }), quality.value > 10 ? '10+' : say.number(quality.value), say(`risque ${airRisk(quality.value)}`))}
+${tile(moonDisc(moon.age), say('Lune'), say(moon.name), html`${say.percent(moon.lit * 100)}${moon.name !== 'Pleine lune' && html`${say(', ')}<span class="times">${say('pleine le {date}', { date: date.format(nextFull(now) * 1000) })}</span>`}`)}
+${rises.length > 0 && tile('moonrise', say('Lune : lever et coucher'), html`${rises.map(({ t, rises: up }, i) => { const text = say(up ? 'lever {when}' : 'coucher {when}', { when: time.soon(t) }); return html`${i > 0 && ' '}<span class="times">${i ? text : capital(text)}</span>`; })}`)}
 </dl>`;
 }
 
-function aheadText(ahead: NonNullable<ReturnType<typeof outlook>>, now: number, time: Clock): string {
-  // Au-delà de 12 h, l'heure seule serait ambiguë : à 22 h 45, « vers 22 h » veut dire demain.
-  const near = (t: number) => `${t - now > 12 * 3600 ? `${time.weekday(t)} ` : ''}vers ${time.hour(t).replace(/^0 h$/, 'minuit').replace(/^12 h$/, 'midi')}`;
-  if (!ahead.wet) return `Pas de précipitations probables d’ici ${near(ahead.until).replace('vers ', '')}.`;
-  const { kind, from, then, change } = ahead;
-  const start = from === null ? capital(kind) : `${capital(kind)} probable${/s$/.test(kind) ? 's' : ''} ${near(from)}`;
-  if (change === null) return from === null ? `${start} pour les 24 prochaines heures.` : `${start}.`;
-  return then ? `${start}, puis ${then} ${near(change)}.` : `${start}, ${/^vers/.test(near(change)) ? 'jusque' : 'jusqu’à'} ${near(change)}.`;
+function aheadText(say: Say, ahead: NonNullable<ReturnType<typeof outlook>>, time: Clock): string {
+  if (!ahead.wet) return say('Pas de précipitations probables {before}.', { before: time.before(ahead.until) });
+  const { from, then, change } = ahead;
+  const kind = capital(say(ahead.kind));
+  const start = from === null ? kind : say(/s$/.test(ahead.kind) ? '{kind} probables {around}' : '{kind} probable {around}', { kind, around: time.around(from) });
+  if (change === null) return from === null ? say('{start} pour les 24 prochaines heures.', { start }) : `${start}.`;
+  return then ? say('{start}, puis {then} {around}.', { start, then: say(then), around: time.around(change) }) : say('{start}, {until}.', { start, until: time.until(change) });
 }
 
 const VIEWS = [['temp', 'Température'], ['rain', 'Précipitations'], ['wind', 'Vent']] as const;
-/** Une seule mesure à la fois. Le choix se fait en CSS : il marche sans JavaScript. */
-function hoursBlock(hours: Hour[], time: Clock): Html {
-  const plain = (v: number) => number(v);
+/** Une seule mesure à la fois. Le choix se fait en CSS : il marche sans JavaScript. Le temps va de gauche à droite dans toutes les langues. */
+function hoursBlock(say: Say, hours: Hour[], time: Clock): Html {
+  const plain = (v: number) => say.number(v);
   const feels = hours.some(({ feels: v }) => v !== null);
   const gusts = hours.some(({ gust }) => gust !== null);
   const words = ({ condition, temp, feels: felt, chance, wind, gust, direction }: Hour) => [
-    condition, `${number(temp)} degré${Math.abs(temp) >= 2 ? "s" : ""}`, felt !== null && `ressenti ${number(felt)}`, chance !== null && `${number(chance)} % de probabilité de précipitations`,
-    wind !== null && `vent ${number(wind)} km/h ${direction ?? ''}`.trim(), gust !== null && `rafales ${number(gust)}`,
-  ].filter(Boolean).join(', ');
-  return html`<section class="hourly"><h2>Prochaines heures</h2>
-<fieldset class="views"><legend class="sr">Mesure affichée</legend>${VIEWS.map(([id, name], i) => html`<label><input class="sr" type="radio" name="mesure" value="${id}"${i === 0 && ' checked'}><span>${name}</span></label>`)}</fieldset>
-<div class="hours" tabindex="0" role="region" aria-label="Prochaines heures"><ul>${hours.map((hour) => html`<li><span class="soft">${time.hour(hour.t)}</span>${icon(hour.sky)}<span class="sr">${words(hour)}</span><span class="from" aria-hidden="true">${hour.direction}</span></li>`)}</ul>
-${lines('temp', hours.map(({ temp }) => temp), hours.map((hour) => hour.feels), degrees)}
-${bars('rain', hours.map(({ chance }) => chance), (v) => `${number(v)} %`)}
+    condition && say.label(condition), say(Math.abs(temp) >= 2 ? '{v} degrés' : '{v} degré', { v: plain(temp) }), felt !== null && say('ressenti {v}', { v: plain(felt) }), chance !== null && say('{v} de probabilité de précipitations', { v: say.percent(chance) }),
+    wind !== null && `${say('vent {v} km/h', { v: plain(wind) })} ${say.direction(direction)}`.trim(), gust !== null && say('rafales {v}', { v: plain(gust) }),
+  ].filter(Boolean).join(say(', '));
+  return html`<section id="heures" class="hourly panel"><h2>${say('Prochaines heures')}</h2>
+<fieldset class="views"><legend class="sr">${say('Mesure affichée')}</legend>${VIEWS.map(([id, name], i) => html`<label><input class="sr" type="radio" name="mesure" value="${id}"${i === 0 && ' checked'}><span>${say(name)}</span></label>`)}</fieldset>
+<div class="hours" dir="ltr" tabindex="0" role="region" aria-label="${say('Prochaines heures')}"><ul>${hours.map((hour) => html`<li><span class="soft">${time.hour(hour.t)}</span>${icon(hour.sky)}<span class="sr">${words(hour)}</span><span class="from" aria-hidden="true">${say.direction(hour.direction)}</span></li>`)}</ul>
+${lines('temp', hours.map(({ temp }) => temp), hours.map((hour) => hour.feels), say.degrees)}
+${bars('rain', hours.map(({ chance }) => chance), say.percent)}
 ${lines('wind', hours.map(({ wind }) => wind), hours.map(({ gust }) => gust), plain, 0)}</div>
-<p class="key soft small of-temp">${feels ? 'En pointillé : température ressentie.' : 'Température de l’air.'}</p>
-<p class="key soft small of-rain">Probabilité de précipitations.</p>
-<p class="key soft small of-wind">Vent en km/h${gusts && '. En pointillé : rafales'}.</p></section>`;
+<p class="key soft small of-temp">${say(feels ? 'En pointillé : température ressentie.' : 'Température de l’air.')}</p>
+<p class="key soft small of-rain">${say('Probabilité de précipitations.')}</p>
+<p class="key soft small of-wind">${say(gusts ? 'Vent en km/h. En pointillé : rafales.' : 'Vent en km/h.')}</p></section>`;
 }
 
-function forecastBlock(place: Place, city: City, now: number, time: Clock): Html {
+function forecastBlock(say: Say, place: Place, city: City, now: number, time: Clock): Html {
   const hours = city.hours.filter(({ t }) => t > now);
   const temps = city.days.flatMap(({ day, night }) => [day?.temp ?? null, night?.temp ?? null]).filter((v) => v !== null);
   const [low, high] = [Math.min(...temps), Math.max(...temps)];
   const row = ({ day, night }: { day?: Part; night?: Part }) => {
     const main = (day ?? night) as Part;
     const [a, b] = [day?.temp ?? null, night?.temp ?? null];
-    const amounts = main.amounts.length ? main.amounts : (night?.amounts ?? []).map((amount) => `${amount} la nuit`);
-    return html`<details><summary><span class="name">${capital(main.name)}</span>${icon(main.sky)}<span class="mid"><span class="soft">${main.short}</span>${amounts.length > 0 && html`<span class="amount">${capital(amounts.join(', '))}</span>`}${a !== null && b !== null && span(Math.min(a, b), Math.max(a, b), low, high)}</span><b>${degrees(main.temp)}</b><span class="soft low">${day && night && html`<span class="sr">nuit </span>${degrees(night.temp)}`}</span></summary>
-<p>${main.text}</p>${day && night && html`<p><strong>${capital(night.name)} : </strong>${night.text}</p>`}</details>`;
+    const amounts = main.amounts.length ? main.amounts.map(say.amount) : (night?.amounts ?? []).map((amount) => say('{v} la nuit', { v: say.amount(amount) }));
+    return html`<details><summary><span class="name">${capital(say.label(main.name))}</span>${icon(main.sky)}<span class="mid"><span class="soft">${main.short && say.label(main.short)}</span>${amounts.length > 0 && html`<span class="amount">${capital(amounts.join(say(', ')))}</span>`}${a !== null && b !== null && span(Math.min(a, b), Math.max(a, b), low, high)}</span><b>${say.degrees(main.temp)}</b><span class="soft low">${day && night && html`<span class="sr">${say('nuit')} </span>${say.degrees(night.temp)}`}</span></summary>
+<p${say.foreign}>${main.text}</p>${day && night && html`<p${say.foreign}><strong>${capital(night.name)}${say.official === 'fr' ? '\u00a0' : ''}:</strong> ${night.text}</p>`}</details>`;
   };
-  return html`${hours.length > 0 && hoursBlock(hours, time)}
-<h2>Prochains jours</h2>
+  const near = place.stationDistance < 5 && place.stationName === place.name;
+  const issued = { name: place.stationName, km: say.number(place.stationDistance), when: time.when(city.issued) };
+  return html`${hours.length > 0 && hoursBlock(say, hours, time)}
+<section id="jours" class="panel"><h2>${say('Prochains jours')}</h2>
 <div class="days">${city.days.map(row)}</div>
-<p class="soft">${city.normals && html`Normales de saison : ${degrees(city.normals.high)} le jour, ${degrees(city.normals.low)} la nuit. `}Bulletin officiel${place.stationDistance >= 5 || place.stationName !== place.name ? ` de ${place.stationName}, à ${number(place.stationDistance)} km` : ''}, émis ${time.when(city.issued)}.</p>`;
+<p class="soft">${city.normals && `${say('Normales de saison : {high} le jour, {low} la nuit.', { high: say.degrees(city.normals.high), low: say.degrees(city.normals.low) })} `}${say(near ? 'Bulletin officiel, émis {when}.' : 'Bulletin officiel de {name}, à {km} km, émis {when}.', issued)}</p></section>`;
 }
 
 const MOST_ROADS = 5; // lignes visibles d'abord
 const CAMERAS = 6;
-/** Au Québec, les routes vont de 100 à 399. Le reste est une autoroute. */
-const roadName = (route: string) => (/^[1-3]\d\d$/.test(route) ? `route ${route}` : /^\d+$/.test(route) ? `autoroute ${route}` : route);
-const plural = (n: number, one: string, many: string) => (n > 1 ? many : one);
+/** Au Québec, les routes vont de 100 à 399. Le reste est une autoroute, sauf un numéro interne du ministère, qui ne dit rien à personne. */
+const roadName = (say: Say, n: string) => (/^[1-3]\d\d$/.test(n) ? say('route {n}', { n }) : /^\d+$/.test(n) ? (n.length > 3 ? '' : say('autoroute {n}', { n })) : n);
 
-function roadsText({ segments, events, season }: Roads): string {
+function roadsText(say: Say, { segments, events, season }: Roads): string {
   const closed = events?.filter((event) => event.closed).length ?? 0;
   const bad = segments?.filter((segment) => !isGood(segment)).length ?? 0;
-  const care = `Prudence sur ${bad} ${plural(bad, 'tronçon', 'tronçons')} sur ${segments?.length ?? 0}.`;
-  if (closed) return `${closed} ${plural(closed, 'fermeture', 'fermetures')} à moins de ${NEAR} km.${bad ? ` ${care}` : ''}`;
-  if (!segments) return 'État des routes inconnu pour le moment.';
-  if (!segments.length) return season ? `Québec 511 ne suit aucune route à moins de ${NEAR} km.` : 'Québec 511 publie l’état des routes en hiver seulement.';
-  if (!bad) return 'Chaussée dégagée et bonne visibilité.';
-  return bad === segments.length ? 'Prudence sur toutes les routes suivies.' : care;
+  const care = say(bad > 1 ? 'Prudence sur {n} tronçons sur {all}.' : 'Prudence sur {n} tronçon sur {all}.', { n: bad, all: segments?.length ?? 0 });
+  if (closed) return `${say(closed > 1 ? '{n} fermetures à moins de {km} km.' : '{n} fermeture à moins de {km} km.', { n: closed, km: NEAR })}${bad ? ` ${care}` : ''}`;
+  if (!segments) return say('État des routes inconnu pour le moment.');
+  if (!segments.length) return season ? say('Québec 511 ne suit aucune route à moins de {km} km.', { km: NEAR }) : say('Québec 511 publie l’état des routes en hiver seulement.');
+  if (!bad) return say('Chaussée dégagée et bonne visibilité.');
+  return bad === segments.length ? say('Prudence sur toutes les routes suivies.') : care;
 }
 
-export type Text = [head: string, text: string, more: string];
+/** `of` et `headOf` : langue du texte et du titre, quand ce n'est pas celle de la page. */
+export interface Text { head: string; text: string; more: string; of?: string | undefined; headOf?: string | undefined }
+const KNOWN = ['Fermeture', 'Circulation en alternance', 'Circulation interdite aux véhicules lourds', 'Circulation à contresens'];
 /** Textes d'une route, d'un avertissement ou de travaux : les mêmes dans la liste et sur la carte. */
-export function roadTexts(now: number, time: Clock = clock('America/Toronto', now)) {
+export function roadTexts(say: Say, now: number, time: Clock = clock(say, 'America/Toronto', now)) {
   // Loin dans le temps, le jour de la semaine ne suffit plus.
-  const date = new Intl.DateTimeFormat('fr-CA', { timeZone: 'America/Toronto', dateStyle: 'long' });
-  const when = (t: number) => (Math.abs(t - now) < 6 * 86400 ? time.when(t) : `le ${date.format(t * 1000)}`);
+  const date = new Intl.DateTimeFormat(say.locale, { timeZone: 'America/Toronto', dateStyle: 'long' });
+  const near = (t: number) => Math.abs(t - now) < 6 * 86400;
+  const when = (t: number) => (near(t) ? time.when(t) : say('le {date}', { date: date.format(t * 1000) }));
+  const bare = (t: number) => (near(t) ? time.bare(t) : date.format(t * 1000));
+  const join = (parts: unknown[], by = say(', ')) => parts.filter(Boolean).join(by);
+  const foreign = say.official === say.lang ? undefined : say.official;
   return {
-    segment: ({ route, from, to, surface, sightCode, sight, drifts, since }: Segment): Text => [
-      [surface || 'État inconnu', sightCode !== 'B' && `visibilité ${sight.toLowerCase() || 'inconnue'}`, drifts && 'lames de neige'].filter(Boolean).join(', '),
-      `${capital(roadName(route))}, ${from} – ${to}`, since ? `Mis à jour ${when(since)}` : ''],
-    event: ({ route, what, where, cause, detour, since }: RoadEvent): Text => [
-      [what || 'Avertissement', roadName(route)].filter(Boolean).join(', '), where,
-      [cause, detour && `Détour : ${detour}`, since && `Depuis ${when(since).replace(/^à /, '')}`].filter(Boolean).join('. ')],
-    work: ({ route, text, from, to }: Work): Text => [
-      [from && from > now ? 'Travaux à venir' : 'Travaux', roadName(route)].filter(Boolean).join(', '), text,
-      [from && from > now && `À partir de : ${when(from)}`, to && `Fin prévue ${when(to)}`].filter(Boolean).join('. ')],
+    segment: ({ route, from, to, surface, sightCode, sight, drifts, since }: Segment): Text => ({
+      head: join([surface ? capital(say.label(surface)) : say('État inconnu'), sightCode !== 'B' && (sight ? say('visibilité {sight}', { sight: say.label(sight).toLowerCase() }) : say('visibilité inconnue')), drifts && say('lames de neige')]),
+      text: join([capital(roadName(say, route)), `${from} – ${to}`]), more: since ? say('Mis à jour {when}', { when: when(since) }) : '' }),
+    event({ route, what, where, cause, detour, since }: RoadEvent): Text {
+      const lanes = /^Fermeture de (\d+) voies? sur (\d+)$/.exec(what);
+      const known = !what || lanes || KNOWN.includes(what);
+      const head = join([!what ? say('Avertissement') : lanes ? say('Fermeture de {n} voie sur {all}', { n: lanes[1], all: lanes[2] }) : say(what), roadName(say, route)]);
+      const from = since && say('Depuis : {when}', { when: bare(since) });
+      if (say.lang === 'fr') return { head, text: where, more: join([cause, detour && `Détour : ${detour}`, from], '. ') };
+      // Publié en français seulement : les mots de Québec 511 restent ensemble, à part des nôtres.
+      return { head, text: join([where, cause, detour && `Détour : ${detour}`], '\n'), more: from || '', of: 'fr', headOf: known ? undefined : 'fr' };
+    },
+    work: ({ route, text, from, to }: Work): Text => ({
+      head: join([say(from && from > now ? 'Travaux à venir' : 'Travaux'), roadName(say, route)]), text, of: foreign,
+      more: join([from && from > now && say('À partir de : {when}', { when: bare(from) }), to && say('Fin prévue : {when}', { when: bare(to) })], '. ') }),
   };
 }
+const inLang = (lang: string | undefined) => lang && html` lang="${lang}" dir="ltr"`;
 
-function roadsBlock(roads: Roads, now: number, time: Clock): Html {
+function roadsBlock(say: Say, roads: Roads, now: number, time: Clock): Html {
   const { segments, events, works, cameras } = roads;
-  const row = ([head, text, more]: Text) => html`<li><strong>${head}</strong><p>${text}</p>${more && html`<p class="soft">${more}</p>`}</li>`;
-  const texts = roadTexts(now, time);
+  const row = ({ head, text, more, of, headOf }: Text) => html`<li><strong${headOf && html` lang="${headOf}"`}>${head}</strong><p${inLang(of)}>${text}</p>${more && html`<p class="soft">${more}</p>`}</li>`;
+  const texts = roadTexts(say, now, time);
   const [segment, event, work] = [(one: Segment) => row(texts.segment(one)), (one: RoadEvent) => row(texts.event(one)), (one: Work) => row(texts.work(one))];
   const first = [...(events ?? []).filter(({ closed }) => closed).map(event), ...(segments ?? []).filter((one) => !isGood(one)).map(segment)];
   const notes = [...(events ?? []).filter(({ closed }) => !closed).map(event), ...(works ?? []).map(work)];
   const good = (segments ?? []).filter(isGood).map(segment);
-  const fold = (title: string, rows: Html[]) => rows.length > 0 && html`<details><summary>${title} <span class="soft">${rows.length}</span></summary><ul>${rows}</ul></details>`;
-  return html`<h2>Routes</h2>
-<section class="roads"><p class="ahead">${roadsText(roads)}</p>
-${!roads.sure && html`<p class="warn">Certaines fermetures ou certains travaux manquent peut-être pour le moment.</p>`}
+  const fold = (title: string, rows: Html[]) => rows.length > 0 && html`<details><summary>${say(title)} <span class="soft">${rows.length}</span></summary><ul>${rows}</ul></details>`;
+  return html`<section id="routes" class="roads panel"><h2>${say('Routes')}</h2>
+<p class="ahead">${roadsText(say, roads)}</p>
+${!roads.sure && html`<p class="warn">${say('Certaines fermetures ou certains travaux manquent peut-être pour le moment.')}</p>`}
 ${first.length > 0 && html`<ul>${first.slice(0, MOST_ROADS)}</ul>`}
 ${fold('Autres tronçons à surveiller', first.slice(MOST_ROADS))}
 ${fold('Tronçons dégagés', good)}
 ${fold('Travaux et avertissements', notes)}
-${fold('Caméras de circulation', cameras.slice(0, CAMERAS).map(({ id, name }) => html`<li><a data-camera="${id}" href="https://www.quebec511.info/Carte/Fenetres/FenetreVideo.html?id=${id}" rel="noopener">${name}</a></li>`))}
-<p class="soft">À moins de ${NEAR} km${roads.at !== null && `, lu ${time.when(roads.at)}`}. Avant de partir, vérifie sur <a href="https://www.quebec511.info/fr/" rel="noopener">Québec 511</a>.</p></section>`;
+${fold('Caméras de circulation', cameras.slice(0, CAMERAS).map(({ id, name }) => html`<li><a data-camera="${id}" href="https://www.quebec511.info/Carte/Fenetres/FenetreVideo.html?id=${id}" rel="noopener">${say.quote(name)}</a></li>`))}
+<p class="soft">${say('À moins de {km} km', { km: NEAR })}${roads.at !== null && say(', lu {when}', { when: time.when(roads.at) })}. ${say.rich('Avant de partir, vérifie sur {link}.', { link: link(`https://www.quebec511.info/${say.official}/`, 'Québec 511') })}</p></section>`;
 }
 
 export interface Water { stations: (Station & { away: number })[] | null; zone: Zone | null; port: string | null;
   marine: boolean; // faux : le bulletin maritime n'a pas pu être lu
   stationsAt: number | null; marineAt: number | null } // heure de la dernière copie, si la source ne répond plus
 
-const measured = ({ level, flow }: Station) => [flow !== null && `débit ${number(flow, flow < 10 ? 1 : 0)} m³/s`, level !== null && `niveau ${number(level, 2)} m`].filter(Boolean).join(', ');
-export const stationText = (station: Station, now: number): Text => {
-  const time = clock('America/Toronto', now);
-  return [station.name || 'Cours d’eau', station.where, `${capital(measured(station))}, mesuré ${time.when(station.t)}${station.by ? `. Mesure : ${station.by}` : ''}`];
+const measured = (say: Say, { level, flow }: Station) => capital([flow !== null && say('débit {v} m³/s', { v: say.number(flow, flow < 10 ? 1 : 0) }), level !== null && say('niveau {v} m', { v: say.number(level, 2) })].filter(Boolean).join(say(', ')));
+export const stationText = (say: Say, station: Station, now: number): Text => {
+  const time = clock(say, 'America/Toronto', now);
+  return { head: station.name || say('Cours d’eau'), text: station.where, of: say.lang === 'fr' ? undefined : 'fr',
+    more: `${say('{measure}, mesuré {when}', { measure: measured(say, station), when: time.when(station.t) })}${station.by ? `. ${say('Mesure : {by}', { by: station.by })}` : ''}` };
 };
 
-function waterBlock({ stations, zone, port, marine, stationsAt, marineAt }: Water, time: Clock): Html | false {
+function waterBlock(say: Say, { stations, zone, port, marine, stationsAt, marineAt }: Water, time: Clock): Html | false {
   if (stations && !stations.length && !zone && !port && marine) return false;
   const flooding = stations?.filter(({ state }) => ['minor', 'medium', 'major'].includes(state)) ?? [];
   const watched = stations?.filter(({ state }) => state === 'watch') ?? [];
   const normal = stations?.filter(({ state }) => state === 'normal') ?? [];
-  const names = (list: Station[]) => list.map(({ name, label }) => `${name} : ${label.toLowerCase()}`).join('. ');
+  const names = (list: Station[]) => `${list.map(({ name, label }) => say('{name} : {text}', { name, text: say(label).toLowerCase() })).join('. ')}.`;
   // Un état inconnu ne devient jamais « normal ».
-  const lead = !stations ? 'Niveau des cours d’eau inconnu pour le moment.' : flooding.length ? `${names(flooding)}.` : watched.length ? `${names(watched)}.`
-    : normal.length ? 'Niveaux normaux là où l’état est connu.' : null;
-  return html`<h2>${zone || port ? 'Fleuve et cours d’eau' : 'Cours d’eau'}</h2>
-<section class="water">${lead && html`<p class="ahead">${lead}</p>`}
-${stationsAt !== null && html`<p class="warn">Vigilance ne répond pas. Dernière lecture ${time.when(stationsAt)}.</p>`}
-${stations && stations.length > 0 && html`<ul>${stations.map((station) => html`<li><strong><i class="water-${station.state}"></i>${station.name}</strong> <span class="soft">${station.label}</span><p>${capital(measured(station))}</p>
-<p class="soft">${station.where}, à ${station.away < 1 ? 'moins de 1' : number(station.away)} km. Mesuré ${time.when(station.t)}.${station.url && html` <a href="${station.url}" rel="noopener">Voir sur Vigilance</a>`}</p></li>`)}</ul>
-<p class="soft">Une station par cours d’eau, la plus préoccupante d’abord, à moins de ${NEAR_WATER} km.</p>`}
-${port && html`<h3>Marée</h3><div id="tide" data-port="${port}"><p class="soft">Calcul de la marée…</p></div>`}
-${!marine && html`<p class="warn">Impossible de vérifier la météo maritime et ses avertissements.</p>`}
-${zone && marineBlock(zone, marineAt, time)}</section>`;
+  const lead = !stations ? say('Niveau des cours d’eau inconnu pour le moment.') : flooding.length ? names(flooding) : watched.length ? names(watched)
+    : normal.length ? say('Niveaux normaux là où l’état est connu.') : null;
+  return html`<section id="eau" class="water panel"><h2>${say(zone || port ? 'Fleuve et cours d’eau' : 'Cours d’eau')}</h2>
+${lead && html`<p class="ahead">${lead}</p>`}
+${stationsAt !== null && html`<p class="warn">${say('Vigilance ne répond pas. Dernière lecture {when}.', { when: time.when(stationsAt) })}</p>`}
+${stations && stations.length > 0 && html`<ul>${stations.map((station) => html`<li><strong><i class="water-${station.state}"></i>${station.name}</strong> <span class="soft">${say(station.label)}</span><p>${measured(say, station)}</p>
+<p class="soft">${say.french(station.where)}${say(', ')}${station.away < 1 ? say('à moins de 1 km') : say('à {km} km', { km: say.number(station.away) })}. ${say('Mesuré {when}.', { when: time.when(station.t) })}${station.url && html` ${link(station.url, say('Voir sur Vigilance'))}`}</p></li>`)}</ul>
+<p class="soft">${say('Une station par cours d’eau, la plus préoccupante d’abord, à moins de {km} km.', { km: NEAR_WATER })}</p>`}
+${port && html`<h3>${say('Marée')}</h3><div id="tide" data-port="${port}"><p class="soft">${say('Calcul de la marée…')}</p></div>`}
+${!marine && html`<p class="warn">${say('Impossible de vérifier la météo maritime et ses avertissements.')}</p>`}
+${zone && marineBlock(say, zone, marineAt, time)}</section>`;
 }
 
-const marineBlock = (zone: Zone, old: number | null, time: Clock) => html`<h3>Météo maritime</h3>
-${old !== null && html`<p class="warn">Environnement Canada ne répond pas. Un avertissement récent manque peut-être. Dernière lecture ${time.when(old)}.</p>`}
-${zone.warnings === null ? html`<p class="warn">Impossible de vérifier les avertissements maritimes.</p>` : zone.warnings.map((name) => html`<p class="warn">⚠︎ ${name}</p>`)}
-<p>${zone.wind || 'Le bulletin ne donne pas le vent.'}</p>
-<details><summary>Temps, température et jours suivants</summary>
-${zone.weather && html`<p>${zone.weather}</p>`}${zone.air && html`<p>${zone.air}</p>`}
-${zone.next.map(({ name, text }) => html`<p><strong>${name} : </strong>${text}</p>`)}</details>
-<p class="soft">Bulletin officiel de la zone ${zone.name}${zone.issued && `, émis ${time.when(zone.issued)}`}${zone.period && `. Période : ${zone.period.replace(/\.$/, '').toLowerCase()}`}. Un nœud vaut 1,85 km/h.</p>`;
+const marineBlock = (say: Say, zone: Zone, old: number | null, time: Clock) => html`<h3>${say('Météo maritime')}</h3>
+${old !== null && html`<p class="warn">${say('Environnement Canada ne répond pas. Un avertissement récent manque peut-être. Dernière lecture {when}.', { when: time.when(old) })}</p>`}
+${zone.warnings === null ? html`<p class="warn">${say('Impossible de vérifier les avertissements maritimes.')}</p>` : zone.warnings.map((name) => html`<p class="warn">⚠︎ ${say.quote(name)}</p>`)}
+${zone.wind ? html`<p${say.foreign}>${zone.wind}</p>` : html`<p>${say('Le bulletin ne donne pas le vent.')}</p>`}
+<details><summary>${say('Temps, température et jours suivants')}</summary>
+${zone.weather && html`<p${say.foreign}>${zone.weather}</p>`}${zone.air && html`<p${say.foreign}>${zone.air}</p>`}
+${zone.next.map(({ name, text }) => html`<p${say.foreign}><strong>${name}${say.official === 'fr' ? '\u00a0' : ''}:</strong> ${text}</p>`)}</details>
+<p class="soft">${say.rich('Bulletin officiel de la zone {name}', { name: say.quote(zone.name) })}${zone.issued && say(', émis {when}', { when: time.when(zone.issued) })}${zone.period && html`. ${say.rich('Période : {period}', { period: say.quote(zone.period.replace(/\.$/, '').toLowerCase()) })}`}. ${say('Un nœud vaut 1,85 km/h.')}</p>`;
 
 /** Fragment lu par public/app.js après la page : le calcul d'une marée prend quelques secondes. */
-export function tideBlock(port: string, turns: Turn[] | null, sea: { t: number; water: number | null; waves: number | null; ice: number | null } | null, now: number): Html {
+export function tideBlock(say: Say, port: string, turns: Turn[] | null, sea: { t: number; water: number | null; waves: number | null; ice: number | null } | null, now: number): Html {
   const [name, lon, lat] = PORTS[port] as [string, number, number];
-  const time = clock(zoneOf([lon, lat]), now);
+  const time = clock(say, zoneOf([lon, lat]), now);
   const coming = turns?.findIndex(({ t }) => t > now) ?? -1;
   const next = turns && coming >= 0 ? turns.slice(coming, coming + 3) : [];
   const round = (t: number) => Math.round(t / 600) * 600; // aux 10 min : l'heure est une estimation
   const rows = next.map((turn, i) => {
     const before = turns?.[coming + i - 1];
-    return html`<li><strong>${turn.high ? 'Pleine mer' : 'Basse mer'}</strong> vers ${time.when(round(turn.t)).replace(/^à /, '').replace(' à ', ', ')}${before && html` <span class="soft">${turn.high ? 'monte' : 'baisse'} de ${number(Math.abs(turn.height - before.height), 1)} m</span>`}</li>`;
+    return html`<li><strong>${say(turn.high ? 'Pleine mer' : 'Basse mer')}</strong> ${say('vers {time}', { time: time.bare(round(turn.t)) })}${before && html` <span class="soft">${say(turn.high ? 'monte de {v} m' : 'baisse de {v} m', { v: say.number(Math.abs(turn.height - before.height), 1) })}</span>`}</li>`;
   });
   // Un état de la mer de plus de 2 h n'est plus « maintenant ».
-  const state = sea && Math.abs(now - sea.t) < 2 * 3600 && [sea.water !== null && `eau à ${number(sea.water)} °C`, sea.waves !== null && `vagues de ${number(sea.waves, 1)} m`, sea.ice !== null && (sea.ice < 0.05 ? 'pas de glace' : `glace sur ${number(sea.ice * 100)} % de la surface`)].filter(Boolean).join(', ');
-  return html`${next[0] ? html`<p class="ahead">La mer ${next[0].high ? 'monte' : 'baisse'}.</p><ul>${rows}</ul>` : html`<p>Marée indisponible pour le moment.</p>`}
-${state && html`<p>Au large, prévu maintenant : ${state}.</p>`}
-<p class="soft">${name}. Heures estimées à environ 30 min près, d’après un modèle d’Environnement Canada. Ne sert pas à la navigation.</p>`;
+  const state = sea && Math.abs(now - sea.t) < 2 * 3600 && [sea.water !== null && say('eau à {v} °C', { v: say.number(sea.water) }), sea.waves !== null && say('vagues de {v} m', { v: say.number(sea.waves, 1) }), sea.ice !== null && (sea.ice < 0.05 ? say('pas de glace') : say('glace sur {v} de la surface', { v: say.percent(sea.ice * 100) }))].filter(Boolean).join(say(', '));
+  return html`${next[0] ? html`<p class="ahead">${say(next[0].high ? 'La mer monte.' : 'La mer baisse.')}</p><ul>${rows}</ul>` : html`<p>${say('Marée indisponible pour le moment.')}</p>`}
+${state && html`<p>${say('Au large, prévu maintenant : {state}.', { state })}</p>`}
+<p class="soft">${name}. ${say('Heures estimées à environ 30 min près, d’après un modèle d’Environnement Canada. Ne sert pas à la navigation.')}</p>`;
 }

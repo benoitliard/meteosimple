@@ -2,22 +2,30 @@
 import { distance } from './places.ts';
 import type { Point } from './places.ts';
 
+/** Les sources publient en français et en anglais seulement. */
+export type Official = 'fr' | 'en';
+
 const API = 'https://api.weather.gc.ca/collections';
 export const cityUrl = (station: string) => `${API}/citypageweather-realtime/items/${station}?f=json`;
 export const ALERTS_URL = `${API}/weather-alerts/items?f=json&limit=1000&province=QC`;
 const HOUR = 3600;
 
 export interface Now { t: number; temp: number; feels: number | null; sky: string | null; condition: string | null; wind: number | null; gust: number | null; direction: string | null; humidity: number | null; pressure: number | null; tendency: string | null; station: string; at: Point | null }
-export interface Hour { t: number; temp: number; sky: string | null; condition: string | null; chance: number | null; wind: number | null; gust: number | null; feels: number | null; direction: string | null }
-export interface Part { name: string; amounts: string[]; uv: string | null; temp: number | null; sky: string | null; short: string | null; text: string }
+/** `kind` : précipitation, lue dans la version française. */
+export interface Hour { kind: string; t: number; temp: number; sky: string | null; condition: string | null; chance: number | null; wind: number | null; gust: number | null; feels: number | null; direction: string | null }
+/** `size` : « 10 à 20 ». `about` : quantité calculée. `spread` : par endroits. */
+export interface Amount { kind: string; size: string; unit: string; about: boolean; spread: boolean }
+export interface Part { name: string; amounts: Amount[]; uv: string | null; temp: number | null; sky: string | null; short: string | null; text: string }
 export interface City { issued: number; now: Now | null; hours: Hour[]; days: { day?: Part; night?: Part }[]; sunrise: number | null; sunset: number | null; normals: { high: number; low: number } | null }
 export interface Air { station: string; t: number; value: number }
-export interface Alert { name: string; text: string | null; color: string | null; colorName: string | null; area: string | null; issued: number | null; expires: number | null; shape: Point[][][] }
+export interface Alert { name: string | null; text: string | null; color: string | null; colorName: string | null; area: string | null; issued: number | null; expires: number | null; shape: Point[][][] }
 
 /* La source est lue sans confiance : chaque champ peut manquer. */
 type Raw = { [key: string]: Raw } | undefined;
 const fr = (value: unknown): unknown => (value as { fr?: unknown } | null | undefined)?.fr ?? null;
 const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null);
+/** Texte dans la langue demandée ; s'il manque, le français. */
+const saidIn = (official: Official) => (value: unknown): string | null => text((value as { en?: unknown } | null | undefined)?.[official as 'en']) ?? text(fr(value));
 const finite = (value: unknown): number | null => {
   const n = typeof value === 'string' && value.trim() ? Number(value) : value;
   return typeof n === 'number' && Number.isFinite(n) ? n : null;
@@ -38,41 +46,42 @@ function degrees(value: unknown): number | null {
   return size ? Number(size) * (/[SOW]/.test(side ?? '') ? -1 : 1) : null;
 }
 
-const AMOUNT = /^(?:Hauteur|Accumulation)(?: de (pluie|neige))?(?: prévue)? de (\d+(?:,\d+)?(?: à \d+(?:,\d+)?)? (mm|cm))( par endroits)?\.$/;
+const AMOUNT = /^(?:Hauteur|Accumulation)(?: de (pluie|neige))?(?: prévue)? de (\d+(?:,\d+)?(?: à \d+(?:,\d+)?)?) (mm|cm)( par endroits)?\.$/;
 /**
  * Quantités du bulletin. La phrase officielle passe d'abord : elle donne la fourchette.
  * Une phrase plus nuancée (« sauf 40 mm sur le secteur sud ») n'est pas résumée : le texte complet la montre.
  */
-export function amountsOf(full: string, accumulation: Raw): string[] {
+export function amountsOf(full: string, accumulation: Raw): Amount[] {
   const sentences = full.split(/(?<=\.)\s+/).filter((sentence) => /\d (?:mm|cm)\b/.test(sentence));
   const matches = sentences.map((sentence) => AMOUNT.exec(sentence));
   if (matches.includes(null)) return [];
-  const amounts = matches.flatMap((match) => (match ? [{ kind: match[1] ?? (match[3] === 'mm' ? 'pluie' : 'neige'), text: match[2], where: match[4] ?? '' }] : []));
+  const amounts = matches.flatMap((match): Amount[] => (match ? [{ kind: match[1] ?? (match[3] === 'mm' ? 'pluie' : 'neige'), size: match[2] as string, unit: match[3] as string, about: false, spread: Boolean(match[4]) }] : []));
   const [kind, value, unit] = [text(fr(accumulation?.name)), finite(fr(accumulation?.amount?.value)), text(fr(accumulation?.amount?.units))];
-  if (kind && value && unit && !amounts.some((amount) => amount.kind === kind)) amounts.unshift({ kind, text: `environ ${value} ${unit}`, where: '' });
-  return amounts.map((amount) => `${amount.text} de ${amount.kind}${amount.where}`);
+  if (kind && value && unit && !amounts.some((amount) => amount.kind === kind)) amounts.unshift({ kind, size: String(value).replace('.', ','), unit, about: true, spread: false });
+  return amounts;
 }
 
-export function parseCity(body: string): City {
+export function parseCity(body: string, official: Official = 'fr'): City {
+  const said = saidIn(official);
   const p = (JSON.parse(body) as Raw)?.properties;
   const group = p?.forecastGroup;
   const issued = seconds(fr(group?.timestamp));
   if (issued === null) throw new Error("heure d'émission absente");
   const days: City['days'] = [];
   for (const forecast of array(group?.forecasts)) {
-    const name = text(fr(forecast.period?.textForecastName));
-    const full = text(fr(forecast.textSummary));
+    const name = said(forecast.period?.textForecastName);
+    const full = said(forecast.textSummary);
     if (!name || !full) continue;
     const part: Part = {
-      name, text: full, amounts: amountsOf(full, forecast.precipitation?.accumulation),
-      uv: text(fr(forecast.uv?.index)) && [text(fr(forecast.uv?.index)), text(fr(forecast.uv?.category))].filter(Boolean).join(', '),
+      name, text: full, amounts: amountsOf(text(fr(forecast.textSummary)) ?? '', forecast.precipitation?.accumulation),
+      uv: text(fr(forecast.uv?.index)) && [text(fr(forecast.uv?.index)), said(forecast.uv?.category)].filter(Boolean).join(', '),
       temp: finite(fr(array(forecast.temperatures?.temperature)[0]?.value)),
       sky: skyOf(forecast.abbreviatedForecast?.icon?.value),
-      short: text(fr(forecast.abbreviatedForecast?.textSummary)),
+      short: said(forecast.abbreviatedForecast?.textSummary),
     };
     const last = days.at(-1);
     // La nuit complète le jour qui la précède ; en soirée, le bulletin commence par une nuit seule.
-    if (!/soir|nuit/i.test(name)) days.push({ day: part });
+    if (!/soir|nuit/i.test(text(fr(forecast.period?.textForecastName)) ?? '')) days.push({ day: part });
     else if (last && !last.night) last.night = part;
     else days.push({ night: part });
   }
@@ -82,37 +91,37 @@ export function parseCity(body: string): City {
     const temp = finite(fr(hour.temperature?.value));
     if (t === null || temp === null) return [];
     return [{
-      t, temp, sky: skyOf(hour.iconCode?.value), condition: text(fr(hour.condition)), chance: finite(fr(hour.lop?.value)),
+      t, temp, sky: skyOf(hour.iconCode?.value), condition: said(hour.condition), kind: kindOf(text(fr(hour.condition))), chance: finite(fr(hour.lop?.value)),
       wind: finite(fr(hour.wind?.speed?.value)), gust: finite(fr(hour.wind?.gust?.value)),
-      feels: finite(fr(hour.windChill?.value)) ?? finite(fr(hour.humidex?.value)), direction: text(fr(hour.wind?.direction?.value)),
+      feels: finite(fr(hour.windChill?.value)) ?? finite(fr(hour.humidex?.value)), direction: said(hour.wind?.direction?.value),
     }];
   });
   const normal = (kind: string) => finite(fr(array(group?.regionalNormals?.temperature).find((entry) => fr(entry.class) === kind)?.value));
   const [high, low] = [normal('high'), normal('low')];
   return {
     normals: high === null || low === null ? null : { high, low },
-    issued, days, hours, now: parseNow(p?.currentConditions),
+    issued, days, hours, now: parseNow(p?.currentConditions, said),
     sunrise: seconds(fr(p?.riseSet?.sunrise)), sunset: seconds(fr(p?.riseSet?.sunset)),
   };
 }
 
-function parseNow(c: Raw): Now | null {
+function parseNow(c: Raw, said: ReturnType<typeof saidIn>): Now | null {
   const t = seconds(fr(c?.timestamp));
   const temp = finite(fr(c?.temperature?.value));
-  const station = text(fr(c?.station?.value));
+  const station = said(c?.station?.value);
   if (!c || t === null || temp === null || !station) return null;
   const [lat, lon] = [degrees(fr(c.station?.lat)), degrees(fr(c.station?.lon))];
   return {
     t, temp, station, at: lat === null || lon === null ? null : [lon, lat],
     feels: finite(fr(c.windChill?.value)) ?? finite(fr(c.humidex?.value)),
-    sky: skyOf(c.iconCode?.value), condition: text(fr(c.condition)),
-    wind: finite(fr(c.wind?.speed?.value)), gust: finite(fr(c.wind?.gust?.value)), direction: text(fr(c.wind?.direction?.value)),
-    humidity: finite(fr(c.relativeHumidity?.value)), pressure: finite(fr(c.pressure?.value)), tendency: text(fr(c.pressure?.tendency)),
+    sky: skyOf(c.iconCode?.value), condition: said(c.condition),
+    wind: finite(fr(c.wind?.speed?.value)), gust: finite(fr(c.wind?.gust?.value)), direction: said(c.wind?.direction?.value),
+    humidity: finite(fr(c.relativeHumidity?.value)), pressure: finite(fr(c.pressure?.value)), tendency: said(c.pressure?.tendency),
   };
 }
 
 /** Avis en vigueur. Le texte officiel est gardé tel quel. Un avis incomplet reste montré : le taire ferait croire qu'il n'y en a pas. */
-export function parseAlerts(body: string): Alert[] {
+export function parseAlerts(body: string, official: Official = 'fr'): Alert[] {
   const { features, numberMatched } = JSON.parse(body) as { features?: unknown; numberMatched?: number };
   if (!Array.isArray(features)) throw new Error('réponse inattendue');
   if ((numberMatched ?? 0) > 1000) throw new Error('liste d’avis incomplète');
@@ -120,8 +129,8 @@ export function parseAlerts(body: string): Alert[] {
     const p = (feature.properties ?? {}) as Record<string, unknown>;
     const { type, coordinates } = (feature.geometry ?? {}) as { type?: string; coordinates?: unknown };
     return {
-      name: text(p.alert_name_fr) ?? text(p.alert_short_name_fr) ?? 'avis officiel',
-      text: text(p.alert_text_fr), color: text(p.risk_colour_en), colorName: text(p.risk_colour_fr), area: text(p.feature_name_fr),
+      name: text(p[`alert_name_${official}`]) ?? text(p[`alert_short_name_${official}`]),
+      text: text(p[`alert_text_${official}`]), color: text(p.risk_colour_en), colorName: text(p[`risk_colour_${official}`]), area: text(p[`feature_name_${official}`]),
       issued: seconds(p.publication_datetime), expires: seconds(p.expiration_datetime),
       shape: (type === 'Polygon' ? [coordinates] : type === 'MultiPolygon' ? coordinates : []) as Point[][][],
     };
@@ -169,9 +178,9 @@ export const airStation = (at: Point): string | null => AIR.find((station) => di
 export const airUrl = (id: string) => `${API}/aqhi-forecasts-realtime/items?f=json&location_id=${id}&limit=1000`;
 
 /** Prévisions horaires de la publication la plus récente. */
-export function parseAir(body: string): Air[] {
+export function parseAir(body: string, official: Official = 'fr'): Air[] {
   const rows = array((JSON.parse(body) as { features?: unknown }).features).flatMap(({ properties: p }) => {
-    const [t, issued, value, station] = [seconds(p?.forecast_datetime), seconds(p?.publication_datetime), finite(p?.aqhi), text(p?.location_name_fr)];
+    const [t, issued, value, station] = [seconds(p?.forecast_datetime), seconds(p?.publication_datetime), finite(p?.aqhi), text(p?.[`location_name_${official}`])];
     return t !== null && issued !== null && value !== null && station ? [{ t, issued, value, station }] : [];
   });
   if (!rows.length) throw new Error('aucune cote air santé');
@@ -182,7 +191,7 @@ export const airAt = (air: Air[], now: number): Air | null => air.find(({ t }) =
 export const airRisk = (value: number): string => (value <= 3 ? 'faible' : value <= 6 ? 'modéré' : value <= 10 ? 'élevé' : 'très élevé');
 
 const LIKELY = 60; // % : à partir de là, la prévision parle de précipitations plutôt que d'une possibilité
-function kindOf({ condition }: Hour): string {
+export function kindOf(condition: string | null): string {
   const name = (condition ?? '').split(/\. Risque/)[0] ?? ''; // un risque n'est pas la prévision principale
   if (/verglaç/i.test(name)) return 'pluie verglaçante';
   if (/grésil/i.test(name)) return 'grésil';
@@ -199,7 +208,7 @@ export function outlook(hours: Hour[]): Outlook | null {
   const start = hours.findIndex(wet);
   const first = hours[start];
   if (!first) return { wet: false, until: last.t };
-  const kind = kindOf(first);
-  const next = hours.slice(start).find((hour) => !wet(hour) || kindOf(hour) !== kind);
-  return { wet: true, kind, from: start ? first.t : null, then: next && wet(next) ? kindOf(next) : null, change: next?.t ?? null };
+  const { kind } = first;
+  const next = hours.slice(start).find((hour) => !wet(hour) || hour.kind !== kind);
+  return { wet: true, kind, from: start ? first.t : null, then: next && wet(next) ? next.kind : null, change: next?.t ?? null };
 }

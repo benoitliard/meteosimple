@@ -1,6 +1,7 @@
 // Carte MapLibre GL JS (https://maplibre.org, licence BSD-3-Clause : maplibre-LICENSE.txt), servie par ce site. Repris du projet acurite.
 // Rivage, lacs, rivières et limites : Natural Earth 1:10m (https://www.naturalearthdata.com), domaine public.
 import { cornersOf } from './geo.js';
+import { tr } from './lang.js';
 import { WIND_BOX } from './wind.js';
 
 const MAX_ZOOM = 11.5; // plus près, le rivage devient grossier
@@ -97,7 +98,7 @@ export async function createMap(container, { places, box, limits, bounds, label 
     dragRotate: false, pitchWithRotate: false, touchPitch: false, rollEnabled: false, renderWorldCopies: false,
     cooperativeGestures: true, // un doigt ou la molette font défiler la page ; deux doigts déplacent la carte
     attributionControl: false, localIdeographFontFamily: 'Barlow, sans-serif',
-    locale: { 'Map.Title': label, 'CooperativeGesturesHandler.MobileHelpText': 'Déplace la carte avec deux doigts', 'CooperativeGesturesHandler.WindowsHelpText': 'Ctrl et la molette changent le zoom', 'CooperativeGesturesHandler.MacHelpText': '⌘ et la molette changent le zoom' },
+    locale: { 'Map.Title': label, 'CooperativeGesturesHandler.MobileHelpText': tr('Déplace la carte avec deux doigts'), 'CooperativeGesturesHandler.WindowsHelpText': tr('Ctrl et la molette changent le zoom'), 'CooperativeGesturesHandler.MacHelpText': tr('⌘ et la molette changent le zoom') },
   });
   map.touchZoomRotate.disableRotation();
   map.keyboard.disableRotation();

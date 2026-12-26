@@ -1,5 +1,7 @@
 import { roadsMap, waterMap } from './map.ts';
-import { briefRow, cityPage, hereBlock, homePage, isChecked, messagePage, searchPage, tideBlock } from './pages.ts';
+import { languageOf } from './lang.ts';
+import type { Say } from './lang.ts';
+import { alertName, briefRow, cityPage, hereBlock, homePage, isChecked, messagePage, searchPage, tideBlock } from './pages.ts';
 import type { Brief, Water } from './pages.ts';
 import { guess, placeOf, slugs } from './places.ts';
 import type { Place } from './places.ts';
@@ -15,27 +17,28 @@ const MAIN = ['montreal', 'quebec', 'gatineau', 'sherbrooke', 'trois-rivieres', 
 const MOST = 13; // lieux par demande : « Ici » et 12 favoris
 const MINUTE = 60;
 
-const readCity = (ctx: ExecutionContext, station: string) => shared(ctx, `ville/${station}`, cityUrl(station), 'json', parseCity, 10 * MINUTE);
-const readAlerts = (ctx: ExecutionContext) => shared(ctx, 'avis', ALERTS_URL, 'json', parseAlerts, 5 * MINUTE);
+/* Une copie par langue de la source : la page anglaise, l'espagnole et l'arabe partagent la même. */
+const readCity = (ctx: ExecutionContext, station: string, { official }: Say) => shared(ctx, `ville/${official}/${station}`, cityUrl(station), 'json', (body) => parseCity(body, official), 10 * MINUTE);
+const readAlerts = (ctx: ExecutionContext, { official }: Say) => shared(ctx, `avis/${official}`, ALERTS_URL, 'json', (body) => parseAlerts(body, official), 5 * MINUTE);
 const readTimes = (ctx: ExecutionContext) => shared(ctx, 'radar', TIMES_URL, 'xml', parseTimes, 2 * MINUTE);
 const readRun = (ctx: ExecutionContext) => shared(ctx, 'radar-prevu', NEXT_URL, 'xml', parseRun, 2 * MINUTE);
-const readAir = (ctx: ExecutionContext, id: string) => shared(ctx, `air/${id}`, airUrl(id), 'json', parseAir, 60 * MINUTE);
+const readAir = (ctx: ExecutionContext, id: string, { official }: Say) => shared(ctx, `air/${official}/${id}`, airUrl(id), 'json', (body) => parseAir(body, official), 60 * MINUTE);
 const readWinds = (ctx: ExecutionContext) => shared(ctx, 'vent', WINDS_URL, 'xml', parseWinds, 10 * MINUTE);
 const readStations = (ctx: ExecutionContext) => shared(ctx, 'eau', STATIONS_URL, 'json', parseStations, 15 * MINUTE);
-const readMarine = (ctx: ExecutionContext) => shared(ctx, 'maritime', MARINE_URL, 'json', parseMarine, 15 * MINUTE);
+const readMarine = (ctx: ExecutionContext, { official }: Say) => shared(ctx, `maritime/${official}`, MARINE_URL, 'json', (body) => parseMarine(body, official), 15 * MINUTE);
 /** `drawn` : avec des tracés assez fins pour la carte. Cette copie est à part : chaque page n'a pas à la relire. */
-async function readRoads(ctx: ExecutionContext, drawn = false) {
+async function readRoads(ctx: ExecutionContext, { official }: Say, drawn = false) {
   const name = drawn ? 'carte' : 'routes';
   const [segments, events, works, cameras] = await Promise.all([
-    orNull(shared(ctx, `${name}/etat`, roadsUrl('conditions_routieres'), 'json', (body) => parseSegments(body, drawn), 5 * MINUTE)),
+    orNull(shared(ctx, `${name}/etat/${official}`, roadsUrl('conditions_routieres'), 'json', (body) => parseSegments(body, drawn, official), 5 * MINUTE)),
     orNull(shared(ctx, `${name}/avis`, roadsUrl('evenements'), 'json', (body) => parseEvents(body, drawn), 5 * MINUTE)),
-    orNull(shared(ctx, `${name}/travaux`, roadsUrl('chantiers_mtmdet'), 'json', (body) => parseWorks(body, drawn), 30 * MINUTE)),
-    orNull(shared(ctx, `${name}/cameras`, roadsUrl('infos_cameras'), 'json', (body) => parseCameras(body, drawn), 360 * MINUTE)),
+    orNull(shared(ctx, `${name}/travaux/${official}`, roadsUrl('chantiers_mtmdet'), 'json', (body) => parseWorks(body, drawn, official), 30 * MINUTE)),
+    orNull(shared(ctx, `${name}/cameras/${official}`, roadsUrl('infos_cameras'), 'json', (body) => parseCameras(body, drawn, official), 360 * MINUTE)),
   ]);
   return { segments, events, works, cameras };
 }
-async function readWater(ctx: ExecutionContext, { at }: Place): Promise<Water> {
-  const [stations, zones] = await Promise.all([orNull(readStations(ctx)), orNull(readMarine(ctx))]);
+async function readWater(ctx: ExecutionContext, say: Say, { at }: Place): Promise<Water> {
+  const [stations, zones] = await Promise.all([orNull(readStations(ctx)), orNull(readMarine(ctx, say))]);
   return { stations: stations && stationsNear(stations.data, at, seconds()), zone: zones && zoneNear(zones.data, at, seconds()), port: portNear(at),
     stationsAt: stations?.failing ? stations.at : null, marine: Boolean(zones), marineAt: zones?.failing ? zones.at : null };
 }
@@ -78,26 +81,27 @@ const page = (body: string, status = 200, scope = 'public') => new Response(body
 const json = (value: unknown, status = 200, age = 60) => Response.json(value, { status, headers: { ...HEADERS, 'cache-control': status === 200 ? `public, max-age=${age}` : 'no-store' } });
 
 /** `sure` : faux si les avis n'ont pas pu être vérifiés. Une liste sans avis ne veut alors rien dire. */
-async function briefs(ctx: ExecutionContext, places: Place[]): Promise<{ list: Brief[]; sure: boolean }> {
+async function briefs(ctx: ExecutionContext, say: Say, places: Place[]): Promise<{ list: Brief[]; sure: boolean }> {
   const now = seconds();
-  const alerts = orNull(readAlerts(ctx));
+  const alerts = orNull(readAlerts(ctx, say));
   const list = await Promise.all(places.map(async (place) => {
-    const [city, all] = await Promise.all([orNull(readCity(ctx, place.station)), alerts]);
+    const [city, all] = await Promise.all([orNull(readCity(ctx, place.station, say)), alerts]);
     const current = city && currentAt(city.data, place.at, now);
     const shown = current && (current.measured ? current.now : current.hour);
     const near = city?.data.hours[0];
+    const alert = all ? alertsAt(all.data, place.at, now)[0] : null;
     return {
       slug: place.slug, name: place.name, temp: shown?.temp ?? null, sky: shown?.sky ?? near?.sky ?? null, condition: shown?.condition ?? near?.condition ?? null,
-      alert: all ? alertsAt(all.data, place.at, now)[0]?.name ?? null : null,
+      alert: alert ? alertName(say, alert) : null,
     };
   }));
   return { list, sure: isChecked(await alerts, now) };
 }
-async function here(ctx: ExecutionContext, place: Place) {
-  const [city, alerts] = await Promise.all([orNull(readCity(ctx, place.station)), orNull(readAlerts(ctx))]);
-  return hereBlock(place, city, alerts, seconds());
+async function here(ctx: ExecutionContext, say: Say, place: Place) {
+  const [city, alerts] = await Promise.all([orNull(readCity(ctx, place.station, say)), orNull(readAlerts(ctx, say))]);
+  return hereBlock(say, place, city, alerts, seconds());
 }
-const lieux = ({ list, sure }: Awaited<ReturnType<typeof briefs>>) => json({ sure, rows: list.map((brief) => briefRow(brief).text) });
+const lieux = (say: Say, { list, sure }: Awaited<ReturnType<typeof briefs>>) => json({ sure, rows: list.map((brief) => briefRow(say, brief).text) });
 const placesOf = (list: string[]) => list.slice(0, MOST).map(placeOf).filter((place) => place !== null);
 
 async function radarTile(ctx: ExecutionContext, t: number, column: number, row: number, run: number | null): Promise<Response> {
@@ -119,24 +123,25 @@ async function windGrid(ctx: ExecutionContext, run: number, t: number): Promise<
 }
 
 async function route(request: Request, ctx: ExecutionContext): Promise<Response> {
-  const { pathname, searchParams, origin } = new URL(request.url);
+  const { pathname: asked, searchParams, origin } = new URL(request.url);
+  const { say, path: pathname } = languageOf(asked);
   if (request.method !== 'GET' && request.method !== 'HEAD') return json({ error: 'Méthode refusée.' }, 405);
   if (pathname === '/') {
     const { longitude, latitude, city } = request.cf ?? {};
     const place = guess(longitude, latitude, city);
-    const [cities, block] = await Promise.all([briefs(ctx, placesOf(MAIN)), place && here(ctx, place)]);
-    return page(homePage(origin, cities.list, cities.sure, place && block && { slug: place.slug, block }), 200, 'private'); // propre à chaque visiteur
+    const [cities, block] = await Promise.all([briefs(ctx, say, placesOf(MAIN)), place && here(ctx, say, place)]);
+    return page(homePage(say, origin, cities.list, cities.sure, place && block && { slug: place.slug, block }), 200, 'private'); // propre à chaque visiteur
   }
   if (pathname.startsWith('/api/ici/')) {
     const place = placeOf(pathname.slice('/api/ici/'.length));
-    return place ? json((await here(ctx, place)).text) : json({ error: 'Lieu inconnu.' }, 404);
+    return place ? json((await here(ctx, say, place)).text) : json({ error: 'Lieu inconnu.' }, 404);
   }
   if (pathname === '/recherche') {
     const query = (searchParams.get('q') ?? '').slice(0, 80);
     const found = find(slugs().map((slug) => placeOf(slug) as Place), query, 20);
-    return found.length === 1 && found[0] ? Response.redirect(`${origin}/${found[0].slug}`, 302) : page(searchPage(origin, query, found));
+    return found.length === 1 && found[0] ? Response.redirect(`${origin}${say.base}/${found[0].slug}`, 302) : page(searchPage(say, origin, query, found));
   }
-  if (pathname === '/api/lieux') return lieux(await briefs(ctx, placesOf((searchParams.get('v') ?? '').split(','))));
+  if (pathname === '/api/lieux') return lieux(say, await briefs(ctx, say, placesOf((searchParams.get('v') ?? '').split(','))));
   if (pathname === '/api/radar') {
     const [seen, run] = await Promise.all([readTimes(ctx), orNull(readRun(ctx))]);
     // Une vieille extrapolation annoncerait des heures déjà passées.
@@ -152,23 +157,23 @@ async function route(request: Request, ctx: ExecutionContext): Promise<Response>
   if (pathname === '/api/vent') return json((await readWinds(ctx)).data, 200, 300);
   const [, blown, hour] = /^\/api\/vent\/(\d{10})\/(\d{10})\.bin$/.exec(pathname) ?? [];
   if (hour) return windGrid(ctx, Number(blown), Number(hour));
-  if (pathname === '/api/routes') return kept(ctx, 'carte/routes', async () => json(roadsMap(await readRoads(ctx, true), seconds()), 200, 120));
-  if (pathname === '/api/eau') return kept(ctx, 'carte/eau', async () => json(waterMap(await readStations(ctx), seconds()), 200, 300));
+  if (pathname === '/api/routes') return kept(ctx, `carte/routes/${say.lang}`, async () => json(roadsMap(say, await readRoads(ctx, say, true), seconds()), 200, 120));
+  if (pathname === '/api/eau') return kept(ctx, `carte/eau/${say.lang}`, async () => json(waterMap(say, await readStations(ctx), seconds()), 200, 300));
   if (pathname.startsWith('/api/maree/')) {
     const port = pathname.slice('/api/maree/'.length);
     if (!Object.hasOwn(PORTS, port)) return json({ error: 'Lieu inconnu.' }, 404);
     const [turns, state] = await Promise.all([orNull(readTide(ctx, port)), orNull(readState(ctx, port))]);
-    return json(tideBlock(port, turns?.data ?? null, state?.data ?? null, seconds()).text);
+    return json(tideBlock(say, port, turns?.data ?? null, state?.data ?? null, seconds()).text);
   }
   if (pathname === '/sitemap.xml') {
-    const urls = ['', ...slugs()].map((slug) => `<url><loc>${origin}/${slug}</loc></url>`).join('');
+    const urls = ['', '/en', '/es', '/ar'].flatMap((base) => [base || '/', ...slugs().map((slug) => `${base}/${slug}`)]).map((path) => `<url><loc>${origin}${path}</loc></url>`).join('');
     return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`, { headers: { 'content-type': 'application/xml', 'cache-control': 'public, max-age=86400' } });
   }
   const place = placeOf(pathname.slice(1));
-  if (!place) return page(messagePage(origin, 'Page introuvable', 'Cherche ta ville ou ton village.'), 404);
+  if (!place) return page(messagePage(say, origin, say('Page introuvable'), say('Cherche ta ville ou ton village.')), 404);
   const air = airStation(place.at);
-  const [city, alerts, quality, roads, water] = await Promise.all([orNull(readCity(ctx, place.station)), orNull(readAlerts(ctx)), air ? orNull(readAir(ctx, air)) : null, readRoads(ctx), readWater(ctx, place)]);
-  return page(cityPage(origin, place, city, alerts, seconds(), quality?.data ?? null, roadsAt(roads, place.at, seconds()), water), city ? 200 : 503);
+  const [city, alerts, quality, roads, water] = await Promise.all([orNull(readCity(ctx, place.station, say)), orNull(readAlerts(ctx, say)), air ? orNull(readAir(ctx, air, say)) : null, readRoads(ctx, say), readWater(ctx, say, place)]);
+  return page(cityPage(say, origin, place, city, alerts, seconds(), quality?.data ?? null, roadsAt(roads, place.at, seconds()), water), city ? 200 : 503);
 }
 
 export default {

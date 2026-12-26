@@ -1,0 +1,102 @@
+// Quatre langues : aucun texte oublié, aucun trou perdu, aucun mot français resté sur une page traduite.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { TEXTS as BROWSER } from '../public/texts.js';
+import { SAY, clock, languageOf } from '../src/lang.ts';
+import { moonAt } from '../src/moon.ts';
+import { cityPage, homePage, roadTexts, searchPage, tideBlock } from '../src/pages.ts';
+import { placeOf } from '../src/places.ts';
+import { TEXTS as SERVER } from '../src/texts.ts';
+import { airRisk, kindOf, parseAlerts, parseCity } from '../src/weather.ts';
+
+const file = (...path) => readFileSync(join(import.meta.dirname, '..', ...path), 'utf8');
+const OTHERS = ['en', 'es', 'ar'];
+
+/** Textes donnés à `name(…)` dans un fichier. La condition d'un choix « a ? b : c » n'en est pas un. */
+function textsOf(code, name) {
+  const found = [];
+  for (const { index, 0: start } of code.matchAll(new RegExp(`(?<![\\w$])${name}\\(`, 'g'))) {
+    let [depth, quote, first] = [0, '', ''];
+    for (const c of code.slice(index + start.length)) {
+      if (quote) { if (c === quote) quote = ''; } else if (c === "'" || c === '`') quote = c;
+      else if ('([{'.includes(c)) depth++;
+      else if (')]}'.includes(c)) { if (!depth--) break; } else if (c === ',' && !depth) break;
+      first += c;
+    }
+    const literals = [...first.matchAll(/'([^']*)'/g)].map(([, text]) => text);
+    const compared = [...first.matchAll(/===\s*'([^']*)'/g)].map(([, text]) => text);
+    found.push(...literals.filter((text) => !compared.includes(text)));
+  }
+  return found;
+}
+const holes = (text) => [...text.matchAll(/\{\w+\}/g)].map(([hole]) => hole).sort().join();
+
+test('dictionnaires : trois traductions par texte, avec les mêmes trous', () => {
+  for (const table of [SERVER, BROWSER]) for (const [text, words] of Object.entries(table)) {
+    assert.equal(words.length, 3, text);
+    for (const word of words) { assert.ok(word, text); assert.equal(holes(word), holes(text), `${text} → ${word}`); }
+  }
+});
+
+test('dictionnaires : aucun texte du code n’y manque', () => {
+  const server = ['pages.ts', 'index.ts', 'map.ts', 'lang.ts'].flatMap((name) => ['say', 'say\\.rich', 'fold'].flatMap((call) => textsOf(file('src', name), call)));
+  const browser = ['app.js', 'map.js', 'basemap.js', 'camera.js'].flatMap((name) => textsOf(file('public', name), 'tr'));
+  assert.ok(server.length > 150 && browser.length > 70, `${server.length} et ${browser.length}`);
+  assert.deepEqual(server.filter((text) => text && !Object.hasOwn(SERVER, text)), []);
+  assert.deepEqual(browser.filter((text) => text && !Object.hasOwn(BROWSER, text)), []);
+  // Textes choisis dans une liste, puis traduits plus loin.
+  const lists = [...file('public', 'map.js').matchAll(/^const (?:LAYERS|DIRECTIONS)[^\n]*|^  (?:radar|roads|water): \[\[.*$/gm)].flatMap(([line]) => [...line.matchAll(/'([^']*)'/g)].map(([, text]) => text)).filter((text) => !/^[a-z]+(-[a-z]+)?$/.test(text) || ['du nord'].includes(text));
+  assert.ok(lists.length > 20, String(lists.length));
+  assert.deepEqual(lists.filter((text) => !Object.hasOwn(BROWSER, text)), []);
+  const dynamic = [...Array.from({ length: 60 }, (_, i) => moonAt(1.79e9 + i * 43200).name), ...[1, 5, 8, 11].map((v) => `risque ${airRisk(v)}`),
+    ...['Pluie', 'Neige', 'Pluie verglaçante', 'Orages', 'Grésil', 'Pluie et neige', 'Précipitations'].map(kindOf).filter(Boolean),
+    ...[...file('src', 'water.ts').matchAll(/'((?:État|En|Inondation) [^']+)'/g)].map(([, text]) => text)];
+  assert.deepEqual(dynamic.filter((text) => !Object.hasOwn(SERVER, text)), []);
+});
+
+test('pages : traduites, sans mot français hors des textes marqués', () => {
+  const raw = file('test', 'fixtures', 'city.json');
+  const quebec = placeOf('quebec');
+  for (const lang of OTHERS) {
+    const say = SAY[lang];
+    const city = parseCity(raw, 'en');
+    const now = city.now.t + 600;
+    const roads = { segments: [], events: [], works: [], cameras: [], sure: false, season: true, at: now };
+    const water = { stations: null, zone: null, port: 'rimouski', marine: false, stationsAt: null, marineAt: null };
+    const pages = [cityPage(say, 'https://x', quebec, { data: city, at: now, failing: true }, null, now, null, roads, water), homePage(say, 'https://x', [], false, null), searchPage(say, 'https://x', 'zzz', []), tideBlock(say, 'rimouski', null, null, now).text];
+    for (const page of pages) {
+      const visible = page.replace(/<head>.*<\/head>/s, '').replace(/<footer.*<\/footer>/s, '').replace(/<ul class="langs".*?<\/ul>/s, '').replace(/<[^>]+>/g, ' ').replace(/Météo simple|Québec|Montréal/g, '');
+      assert.doesNotMatch(visible, /[àçèêùœ]|\b(?:avis|aucun|vent|neige|pluie|nuit|jour|météo|routes?|prévisions?)\b/i, `${lang} : ${visible.match(/.{0,40}(?:[àçèêùœ]|\b(?:avis|aucun|vent|neige|pluie|nuit|jour|météo|routes?|prévisions?)\b).{0,40}/i)?.[0]}`);
+      assert.doesNotMatch(visible, /\{\w+\}|undefined|NaN/);
+    }
+    assert.match(pages[0], new RegExp(`<html lang="${lang}`));
+    assert.match(pages[0], new RegExp(`href="/${lang}"`));
+    assert.match(pages[0], /hreflang="x-default" href="https:\/\/x\/quebec"/);
+  }
+});
+
+test('avis : jamais traduit, seulement marqué', () => {
+  const raw = file('test', 'fixtures', 'alerts.json');
+  const [alert] = parseAlerts(raw, 'en');
+  const all = [{ ...alert, shape: [[[[-80, 40], [-60, 40], [-60, 60], [-80, 60], [-80, 40]]]], expires: 2e9, text: 'Heavy snow <now>.' }];
+  const page = cityPage(SAY.ar, '', placeOf('quebec'), null, { data: all, at: 1.8e9, failing: false }, 1.8e9);
+  assert.match(page, /<p class="text" lang="en" dir="ltr">Heavy snow &lt;now&gt;\.<\/p>/);
+});
+
+test('routes : un texte publié en français reste français, et le dit', () => {
+  const event = { route: '138', what: 'Fermeture', where: 'Tunnel', cause: 'Inondation', detour: null, since: null, closed: true };
+  const en = roadTexts(SAY.en, 1.8e9).event(event);
+  assert.deepEqual([en.head, en.of, en.headOf], ['Closed, Route 138', 'fr', undefined]);
+  assert.equal(roadTexts(SAY.en, 1.8e9).event({ ...event, what: 'Entrave nouvelle' }).headOf, 'fr');
+});
+
+test('adresses et heures : une forme par langue', () => {
+  assert.deepEqual(['/laval', '/en/laval', '/ar', '/entrelacs'].map((path) => { const { say, path: rest } = languageOf(path); return `${say.lang} ${rest}`; }), ['fr /laval', 'en /laval', 'ar /', 'fr /entrelacs']);
+  const now = Date.parse('2026-12-26T12:00:00Z') / 1000;
+  const at = (lang, hours) => clock(SAY[lang], 'America/Toronto', now).around(now + hours * 3600);
+  assert.equal(at('en', 5), 'around noon');
+  assert.equal(at('es', 6), 'hacia las 13 h');
+  assert.equal(clock(SAY.en, 'America/Toronto', now).when(now), 'at 7:00\u00a0am');
+});

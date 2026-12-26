@@ -1,6 +1,33 @@
 // Recherche, position, favoris. La page est déjà lisible sans ce fichier.
 import { openCamera } from './camera.js';
+import { LANGS, base, lang, tr } from './lang.js';
 import { find } from './search.js';
+
+/* Langue : le choix reste sur l'appareil. Seul l'accueil français suit un choix déjà fait ; ailleurs, l'autre langue est offerte. */
+const CHOICE = 'langue';
+const saved = () => { try { return localStorage.getItem(CHOICE); } catch { return null; } };
+const choose = (name) => { try { localStorage.setItem(CHOICE, name); } catch { /* cet appareil refuse : l'adresse porte la langue */ } };
+const menu = document.getElementById('menu');
+menu.addEventListener('click', ({ target }) => {
+  const link = target.closest('a');
+  if (link?.dataset.lang) choose(link.dataset.lang);
+  if (link) menu.hidePopover?.();
+});
+{
+  const OFFERS = { fr: ['Cette page existe aussi en français.', 'Fermer'], en: ['This page is also available in English.', 'Close'], es: ['Esta página también está en español.', 'Cerrar'], ar: ['هذه الصفحة متاحة أيضًا بالعربية.', 'إغلاق'] };
+  const wanted = [saved(), ...(navigator.languages ?? [])].map((name) => name?.slice(0, 2).toLowerCase()).find((name) => LANGS.includes(name));
+  const there = wanted && wanted !== lang && menu.querySelector(`[data-lang="${wanted}"]`);
+  if (there && location.pathname === '/' && saved()) location.replace(there.href);
+  else if (there) {
+    const link = Object.assign(document.createElement('a'), { href: there.href, textContent: OFFERS[wanted][0] });
+    const close = Object.assign(document.createElement('button'), { type: 'button', textContent: OFFERS[wanted][1] });
+    const offer = Object.assign(document.createElement('p'), { className: 'offer', lang: wanted, dir: wanted === 'ar' ? 'rtl' : 'ltr' });
+    link.addEventListener('click', () => choose(wanted));
+    close.addEventListener('click', () => { choose(lang); offer.remove(); });
+    offer.append(link, close);
+    document.querySelector('.top').after(offer);
+  }
+}
 
 const $ = (id) => document.getElementById(id);
 const [input, results, state, locate] = ['q', 'results', 'search-state', 'locate'].map($);
@@ -31,15 +58,15 @@ async function suggest() {
   const query = input.value;
   if (!query.trim()) { state.textContent = ''; return close(); }
   let found;
-  try { found = find(await readPlaces(), query, 7); } catch { state.textContent = 'La liste des lieux ne se charge pas. Appuie sur Entrée pour chercher.'; return; }
+  try { found = find(await readPlaces(), query, 7); } catch { state.textContent = tr('La liste des lieux ne se charge pas. Appuie sur Entrée pour chercher.'); return; }
   if (query !== input.value) return; // une lettre de plus est arrivée entre-temps
-  state.textContent = found.length ? '' : 'Aucun lieu trouvé.';
+  state.textContent = found.length ? '' : tr('Aucun lieu trouvé.');
   if (!found.length) return close();
   choice = -1;
   input.removeAttribute('aria-activedescendant');
   results.replaceChildren(...found.map(({ slug, name, region }, i) => {
     const item = Object.assign(document.createElement('li'), { id: `r${i}`, role: 'option' });
-    const link = Object.assign(document.createElement('a'), { href: `/${slug}`, tabIndex: -1 });
+    const link = Object.assign(document.createElement('a'), { href: `${base}/${slug}`, tabIndex: -1 });
     link.append(name, Object.assign(document.createElement('span'), { className: 'soft', textContent: region }));
     item.setAttribute('aria-selected', 'false');
     item.append(link);
@@ -64,7 +91,7 @@ document.addEventListener('pointerdown', (event) => { if (!event.target.closest(
 // La position reste ici : seul le nom du lieu trouvé part au serveur.
 const LAST = 'ici';
 const last = () => { try { return localStorage.getItem(LAST); } catch { return null; } };
-const OUTSIDE = 'Ta position est hors du Québec. Cherche un lieu par son nom.';
+const OUTSIDE = tr('Ta position est hors du Québec. Cherche un lieu par son nom.');
 const position = () => new Promise((resolve, reject) => { navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 15_000, maximumAge: 600_000 }); });
 /** Lieu le plus proche de l'appareil, ou null hors du Québec. */
 async function nearest() {
@@ -78,13 +105,13 @@ async function nearest() {
 if (navigator.geolocation) {
   locate.hidden = false;
   locate.addEventListener('click', async () => {
-    state.textContent = 'Recherche de ta position…';
+    state.textContent = tr('Recherche de ta position…');
     try {
       const slug = await nearest();
-      if (slug) location.href = `/${slug}`;
+      if (slug) location.href = `${base}/${slug}`;
       else state.textContent = OUTSIDE;
     } catch ({ code }) {
-      state.textContent = code === 1 ? 'Position refusée. Cherche ta ville par son nom.' : code ? 'Position introuvable. Cherche ta ville par son nom.' : 'La liste des lieux ne se charge pas. Réessaie plus tard.';
+      state.textContent = code === 1 ? tr('Position refusée. Cherche ta ville par son nom.') : code ? tr('Position introuvable. Cherche ta ville par son nom.') : tr('La liste des lieux ne se charge pas. Réessaie plus tard.');
     }
   });
 }
@@ -102,15 +129,15 @@ if (here) {
       state.textContent = '';
       try {
         const slug = await nearest();
-        if (slug) await show(slug, 'Selon la position de ton appareil.', true);
+        if (slug) await show(slug, tr('Selon la position de ton appareil.'), true);
         else state.textContent = OUTSIDE;
-      } catch ({ code }) { state.textContent = code === 1 ? 'Position refusée. Cherche ta ville par son nom.' : 'Position introuvable. Cherche ta ville par son nom.'; }
+      } catch ({ code }) { state.textContent = code === 1 ? tr('Position refusée. Cherche ta ville par son nom.') : tr('Position introuvable. Cherche ta ville par son nom.'); }
       button.disabled = false;
     });
   };
   const show = async (slug, text, exact) => {
     if (slug !== here.dataset.slug) {
-      const response = await fetch(`/api/ici/${encodeURIComponent(slug)}`);
+      const response = await fetch(`${base}/api/ici/${encodeURIComponent(slug)}`);
       if (!response.ok) throw new Error(`réponse ${response.status}`);
       here.innerHTML = await response.json(); // fragment déjà échappé par notre serveur
       here.dataset.slug = slug;
@@ -126,10 +153,10 @@ if (here) {
     // Sans permission déjà donnée, rien n'est demandé à l'arrivée.
     if (navigator.geolocation && await allowed().catch(() => false)) {
       const slug = await nearest().catch(() => null);
-      if (slug) return show(slug, 'Selon la position de ton appareil.', true);
+      if (slug) return show(slug, tr('Selon la position de ton appareil.'), true);
     }
     const slug = last();
-    return slug ? show(slug, 'Ta dernière position connue.', false) : label('', false);
+    return slug ? show(slug, tr('Ta dernière position connue.'), false) : label('', false);
   })().catch((error) => { console.warn('Météo d’ici :', error); label('', false); });
 }
 
@@ -143,7 +170,7 @@ function favourites() {
   } catch { return []; }
 }
 function keep(list) {
-  try { localStorage.setItem(KEY, JSON.stringify(list)); return true; } catch { state.textContent = 'Cet appareil refuse de garder tes lieux.'; return false; }
+  try { localStorage.setItem(KEY, JSON.stringify(list)); return true; } catch { state.textContent = tr('Cet appareil refuse de garder tes lieux.'); return false; }
 }
 const star = $('star');
 if (star) {
@@ -151,15 +178,15 @@ if (star) {
   const draw = () => {
     const kept = favourites().includes(slug);
     star.setAttribute('aria-pressed', String(kept));
-    star.querySelector('span').textContent = kept ? 'Gardé' : 'Garder';
-    star.title = kept ? 'Retirer de tes lieux' : 'Ajouter à tes lieux';
+    star.querySelector('span').textContent = kept ? tr('Gardé') : tr('Garder');
+    star.title = kept ? tr('Retirer de tes lieux') : tr('Ajouter à tes lieux');
   };
   star.hidden = false;
   star.addEventListener('click', () => {
     const list = favourites();
     const had = list.includes(slug);
-    if (!had && list.length >= MOST) { state.textContent = `Tu gardes déjà ${MOST} lieux. Retires-en un d’abord.`; return; }
-    if (keep(had ? list.filter((other) => other !== slug) : [...list, slug])) state.textContent = had ? `${name} n’est plus dans tes lieux.` : `${name} est dans tes lieux. Retrouve-les à l’accueil.`;
+    if (!had && list.length >= MOST) { state.textContent = tr('Tu gardes déjà {n} lieux. Retires-en un d’abord.', { n: MOST }); return; }
+    if (keep(had ? list.filter((other) => other !== slug) : [...list, slug])) state.textContent = had ? tr('{name} n’est plus dans tes lieux.', { name }) : tr('{name} est dans tes lieux. Retrouve-les à l’accueil.', { name });
     draw();
   });
   draw();
@@ -184,7 +211,7 @@ async function listPlaces() {
   const box = kept.querySelector('ul');
   if (!box.children.length) box.replaceChildren(...all.map(() => document.createElement('li'))); // la place est déjà prise : rien ne saute
   try {
-    const response = await fetch(`/api/lieux?v=${all.join(',')}`);
+    const response = await fetch(`${base}/api/lieux?v=${all.join(',')}`);
     if (!response.ok) throw new Error(`réponse ${response.status}`);
     const { rows, sure } = await response.json();
     if (mine !== asked) return;
@@ -192,22 +219,22 @@ async function listPlaces() {
     box.innerHTML = rows.join(''); // fragments déjà échappés par notre serveur
   } catch (error) {
     console.warn('Favoris :', error);
-    if (mine === asked && !box.querySelector('a')) box.replaceChildren(Object.assign(document.createElement('li'), { className: 'warn', textContent: 'Tes lieux ne se chargent pas pour le moment.' }));
+    if (mine === asked && !box.querySelector('a')) box.replaceChildren(Object.assign(document.createElement('li'), { className: 'warn', textContent: tr('Tes lieux ne se chargent pas pour le moment.') }));
     return;
   }
   for (const row of box.children) {
     const link = row.querySelector('a');
-    const slug = link.getAttribute('href').slice(1);
+    const slug = link.dataset.slug;
     const label = link.querySelector('.name');
     const name = label.firstChild.textContent;
-    if (slug === near) label.prepend(Object.assign(document.createElement('span'), { className: 'mark', textContent: 'Ici' }));
-    const map = Object.assign(document.createElement('a'), { className: 'to-map', href: `/${slug}#carte`, title: `Carte de ${name}`, innerHTML: drawing(MAP) });
-    map.setAttribute('aria-label', `Carte de ${name}`);
+    if (slug === near) label.prepend(Object.assign(document.createElement('span'), { className: 'mark', textContent: tr('Ici') }));
+    const map = Object.assign(document.createElement('a'), { className: 'to-map', href: `${base}/${slug}#carte`, title: tr('Carte de {name}', { name }), innerHTML: drawing(MAP) });
+    map.setAttribute('aria-label', tr('Carte de {name}', { name }));
     row.append(map);
     if (!list.includes(slug)) continue;
     const tool = (path, text, change) => {
       const button = Object.assign(document.createElement('button'), { type: 'button', className: 'tool', title: text, innerHTML: drawing(path) });
-      button.setAttribute('aria-label', `${text} : ${name}`);
+      button.setAttribute('aria-label', `${text}${lang === 'fr' ? '\u00a0' : ''}: ${name}`);
       button.addEventListener('click', async () => {
         const row = [...box.children].indexOf(button.closest('li'));
         if (!keep(change(favourites()))) return;
@@ -219,17 +246,17 @@ async function listPlaces() {
       });
       return button;
     };
-    const up = tool('M12 19V5M5 12l7-7 7 7', 'Monter', (now) => { const i = now.indexOf(slug); const j = now.findLastIndex((other, k) => k < i && other !== near); return j < 0 ? now : now.with(i, now[j]).with(j, slug); });
+    const up = tool('M12 19V5M5 12l7-7 7 7', tr('Monter'), (now) => { const i = now.indexOf(slug); const j = now.findLastIndex((other, k) => k < i && other !== near); return j < 0 ? now : now.with(i, now[j]).with(j, slug); });
     up.disabled = slug === near || list.filter((other) => other !== near)[0] === slug;
-    row.append(up, tool('M18 6 6 18M6 6l12 12', 'Retirer', (now) => now.filter((other) => other !== slug)));
+    row.append(up, tool('M18 6 6 18M6 6l12 12', tr('Retirer'), (now) => now.filter((other) => other !== slug)));
   }
-  for (const link of document.querySelectorAll('.cities:not(#favourites ul) a')) link.parentElement.hidden = all.includes(link.getAttribute('href').slice(1));
+  for (const link of document.querySelectorAll('.cities:not(#favourites ul) a')) link.parentElement.hidden = all.includes(link.dataset.slug);
 }
 listPlaces();
 $('arrange')?.addEventListener('click', ({ currentTarget: button }) => {
   const on = kept.classList.toggle('arranging');
   button.setAttribute('aria-pressed', String(on));
-  button.textContent = on ? 'Terminé' : 'Modifier';
+  button.textContent = on ? tr('Terminé') : tr('Modifier');
 });
 
 /** Appelle `work` une fois, quand l'élément approche de l'écran. */
@@ -249,7 +276,7 @@ function watchMap() {
   if (!section) return;
   let over = false;
   const leave = nearScreen(section, () => {
-    import('./map.js').then(({ start }) => { if (!over) stopMap = start(section); }).catch((error) => { console.warn('Carte :', error); section.textContent = 'Carte indisponible pour le moment.'; });
+    import('./map.js').then(({ start }) => { if (!over) stopMap = start(section); }).catch((error) => { console.warn('Carte :', error); section.textContent = tr('Carte indisponible pour le moment.'); });
   });
   stopMap = () => { over = true; leave(); };
 }
@@ -258,9 +285,9 @@ watchMap();
 const tide = $('tide');
 if (tide) {
   nearScreen(tide, () => {
-    fetch(`/api/maree/${tide.dataset.port}`).then((response) => (response.ok ? response.json() : Promise.reject(new Error(`réponse ${response.status}`))))
+    fetch(`${base}/api/maree/${tide.dataset.port}`).then((response) => (response.ok ? response.json() : Promise.reject(new Error(`réponse ${response.status}`))))
       .then((text) => { tide.innerHTML = text; }) // fragment déjà échappé par notre serveur
-      .catch((error) => { console.warn('Marée :', error); tide.textContent = 'Marée indisponible pour le moment.'; });
+      .catch((error) => { console.warn('Marée :', error); tide.textContent = tr('Marée indisponible pour le moment.'); });
   });
 }
 
@@ -272,18 +299,20 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && Da
 let playing = null;
 for (const link of document.querySelectorAll('a[data-camera]')) {
   const name = link.textContent;
-  const button = Object.assign(document.createElement('button'), { type: 'button', className: 'camera', textContent: name });
+  const button = Object.assign(document.createElement('button'), { type: 'button', className: 'camera' });
+  button.append(...link.childNodes, Object.assign(document.createElement('span'), { className: 'soft' }));
+  const state = (open) => { button.setAttribute('aria-expanded', String(open)); button.lastChild.textContent = tr(open ? 'Fermer' : 'Voir'); };
   const box = document.createElement('div');
-  button.setAttribute('aria-expanded', 'false');
+  state(false);
   button.addEventListener('click', () => {
     const open = button.getAttribute('aria-expanded') === 'true';
     playing?.();
     if (open) return;
     const camera = openCamera(link.dataset.camera, name);
-    link.textContent = 'Voir chez Québec 511';
+    link.textContent = tr('Voir chez Québec 511');
     box.append(...camera.nodes, link);
-    button.setAttribute('aria-expanded', 'true');
-    playing = () => { camera.stop(); box.replaceChildren(); button.setAttribute('aria-expanded', 'false'); playing = null; };
+    state(true);
+    playing = () => { camera.stop(); box.replaceChildren(); state(false); playing = null; };
   });
   link.replaceWith(button, box);
 }

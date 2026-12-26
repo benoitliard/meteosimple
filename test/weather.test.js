@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { SAY } from '../src/lang.ts';
 import { find } from '../public/search.js';
 import { html } from '../src/html.ts';
 import { cityPage } from '../src/pages.ts';
 import { moonAt } from '../src/moon.ts';
 import { placeOf, slugs, zoneOf } from '../src/places.ts';
 import { isOffered, nextTimes, parseRun, parseTimes, tileUrl } from '../src/radar.ts';
-import { airAt, airStation, alertsAt, amountsOf, currentAt, outlook, parseAir, parseAlerts, parseCity } from '../src/weather.ts';
+import { airAt, airStation, alertsAt, amountsOf, currentAt, kindOf, outlook, parseAir, parseAlerts, parseCity } from '../src/weather.ts';
 
 const read = (name) => readFileSync(join(import.meta.dirname, 'fixtures', name), 'utf8');
 const city = parseCity(read('city.json'));
@@ -72,22 +73,23 @@ test('radar : heures et tuiles', () => {
 test('page : textes échappés, et une panne des avis est dite', () => {
   assert.equal(html`<b>${'<script>'}</b>`.text, '<b>&lt;script&gt;</b>');
   const copy = { data: city, at: now, failing: false };
-  assert.match(cityPage('https://x', placeOf('quebec'), copy, null, now), /Impossible de vérifier les avis/);
-  assert.match(cityPage('https://x', placeOf('quebec'), copy, { data: [], at: now, failing: false }, now), /Aucun avis officiel en vigueur/);
-  assert.match(cityPage('https://x', placeOf('quebec'), null, null, now), /Température indisponible/);
+  assert.match(cityPage(SAY.fr, 'https://x', placeOf('quebec'), copy, null, now), /Impossible de vérifier les avis/);
+  assert.match(cityPage(SAY.fr, 'https://x', placeOf('quebec'), copy, { data: [], at: now, failing: false }, now), /Aucun avis officiel en vigueur/);
+  assert.match(cityPage(SAY.fr, 'https://x', placeOf('quebec'), null, null, now), /Température indisponible/);
 });
 
 test('quantités : la fourchette officielle, et rien quand la phrase est nuancée', () => {
+  const amounts = (...given) => amountsOf(...given).map(SAY.fr.amount);
   const field = (kind, value, unit) => ({ name: { fr: kind }, amount: { value: { fr: value }, units: { fr: unit } } });
-  assert.deepEqual(amountsOf('Pluie. Hauteur prévue de 10 à 20 mm. Maximum 4.', field('pluie', 15, 'mm')), ['10 à 20 mm de pluie']);
-  assert.deepEqual(amountsOf('Neige. Accumulation de 2 cm par endroits.', field('neige', 2, 'cm')), ['2 cm de neige par endroits']);
-  assert.deepEqual(amountsOf('Pluie. Accumulation de neige de 2 à 4 cm.', field('pluie', 5, 'mm')), ['environ 5 mm de pluie', '2 à 4 cm de neige']);
-  assert.deepEqual(amountsOf('Hauteur prévue de 15 mm sauf 40 mm sur le secteur sud.', field('pluie', 15, 'mm')), []);
-  assert.deepEqual(amountsOf('Ensoleillé.', undefined), []);
+  assert.deepEqual(amounts('Pluie. Hauteur prévue de 10 à 20 mm. Maximum 4.', field('pluie', 15, 'mm')), ['10 à 20 mm de pluie']);
+  assert.deepEqual(amounts('Neige. Accumulation de 2 cm par endroits.', field('neige', 2, 'cm')), ['2 cm de neige par endroits']);
+  assert.deepEqual(amounts('Pluie. Accumulation de neige de 2 à 4 cm.', field('pluie', 5, 'mm')), ['environ 5 mm de pluie', '2 à 4 cm de neige']);
+  assert.deepEqual(amounts('Hauteur prévue de 15 mm sauf 40 mm sur le secteur sud.', field('pluie', 15, 'mm')), []);
+  assert.deepEqual(amounts('Ensoleillé.', undefined), []);
 });
 
 test('prochaines heures : début, fin et changement de type', () => {
-  const hours = (...list) => list.map(([condition, chance], i) => ({ t: i * 3600, condition, chance }));
+  const hours = (...list) => list.map(([condition, chance], i) => ({ t: i * 3600, condition, kind: kindOf(condition), chance }));
   assert.deepEqual(outlook(hours(['Nuageux', 0], ['Faible neige', 80], ['Nuageux', 10])), { wet: true, kind: 'neige', from: 3600, then: null, change: 7200 });
   assert.deepEqual(outlook(hours(['Pluie', 100], ['Neige', 100])), { wet: true, kind: 'pluie', from: null, then: 'neige', change: 3600 });
   assert.deepEqual(outlook(hours(['Nuageux', 0], ['Possibilité d’averses', 40])), { wet: false, until: 3600 });

@@ -14,12 +14,14 @@ Aucun compte, aucun témoin (*cookie*), aucune régie publicitaire. S'il y a un 
 - **Eau :** niveau et débit des cours d'eau, météo maritime et marées estimées, là où elles ont du sens.
 - **Lune :** phase, lever, coucher et prochaine pleine lune.
 - **Favoris :** la liste des lieux gardés passe en haut de l'accueil.
+- **Quatre langues :** français, anglais (`/en`), espagnol (`/es`) et arabe (`/ar`, de droite à gauche).
 
 ## Principes
 
 - **Dire ce qu'on ne sait pas.** Une source en panne ou un lieu hors de portée du radar s'affiche comme tel. Un état inconnu ne devient jamais « normal ».
 - **Lisible tout de suite.** Le serveur envoie la météo dans la première réponse, même sans JavaScript. La carte se charge quand elle approche de l'écran.
-- **Vie privée.** La position exacte et les favoris restent sur l'appareil. Le serveur reçoit seulement le nom des lieux à lire.
+- **Aucun avis traduit.** Les avis et bulletins officiels s'affichent en français ou en anglais, tels que publiés. En espagnol et en arabe, ils restent en anglais.
+- **Vie privée.** La position exacte, la langue et les favoris restent sur l'appareil. Le serveur reçoit seulement le nom des lieux à lire.
 - **Peu de dépendances.** Aucun cadriciel. La seule bibliothèque servie au navigateur est MapLibre GL JS.
 
 ## Démarrer
@@ -54,9 +56,15 @@ Un Worker Cloudflare lit les sources, en garde une copie partagée et rend les p
 | `src/source.ts` | Copie partagée : une source est lue une fois, puis servie à tous |
 | `src/pages.ts` | Pages HTML |
 | `src/weather.ts`, `radar.ts`, `wind.ts`, `roads.ts`, `water.ts`, `moon.ts` | Un fichier par sujet |
+| `src/lang.ts`, `texts.ts`, `labels.ts` | Langues : heures et nombres, phrases, libellés du ciel et des routes |
 | `public/app.js` | Recherche, position, favoris |
 | `public/map.js`, `basemap.js` | Carte à onglets |
+| `public/lang.js`, `texts.js`, `words.js` | Langues dans le navigateur |
 | `test/` | Tests |
+
+## Traduire
+
+Le texte français sert de clé : `say('Vent')` côté serveur, `tr('Vent')` côté navigateur. Ajoute chaque nouveau texte à `src/texts.ts` ou à `public/texts.js`, avec ses trois traductions. Un test échoue s'il en manque une.
 
 ## Publier
 
@@ -64,6 +72,7 @@ La mise en ligne exige un domaine géré par Cloudflare. Le cache des Workers ne
 
 ## Limites connues
 
+- L'espagnol et l'arabe attendent la relecture d'une personne qui parle la langue.
 - Les heures de marée sont estimées à environ 30 minutes près, d'après un modèle d'Environnement Canada. **Elles ne servent pas à la navigation.**
 - La carte ne couvre pas encore les Îles-de-la-Madeleine, Blanc-Sablon et le Nunavik.
 - Les lacs de l'Ontario ne sont pas dessinés.

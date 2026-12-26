@@ -2,6 +2,7 @@
 // Les marées officielles du Service hydrographique du Canada ne servent pas ici : leur licence interdit l'usage commercial.
 import { distance } from './places.ts';
 import type { Point } from './places.ts';
+import type { Official } from './weather.ts';
 
 const HOUR = 3600;
 type Properties = Record<string, unknown>;
@@ -49,8 +50,11 @@ const LIFE = 24 * HOUR;
 export interface Zone { name: string; issued: number | null; period: string; wind: string; weather: string; air: string; next: { name: string; text: string }[]; warnings: string[] | null; rings: Point[][] }
 
 const fr = (value: unknown) => text((value as { fr?: unknown } | null | undefined)?.fr);
+/** Texte dans la langue demandée ; s'il manque, le français. */
+const saidIn = (official: Official) => (value: unknown) => text((value as { en?: unknown } | null | undefined)?.[official as 'en']) || fr(value);
 const list = (value: unknown): Record<string, any>[] => (Array.isArray(value) ? value.filter(Boolean) : []);
-export function parseMarine(body: string): Zone[] {
+export function parseMarine(body: string, official: Official = 'fr'): Zone[] {
+  const said = saidIn(official);
   const { features } = JSON.parse(body) as { features?: { properties?: Record<string, any>; geometry?: { type?: string; coordinates?: any } }[] };
   if (!Array.isArray(features)) throw new Error('réponse inattendue');
   return features.flatMap(({ properties: p, geometry }) => {
@@ -59,11 +63,11 @@ export function parseMarine(body: string): Zone[] {
     const rings = (geometry.type === 'MultiPolygon' ? geometry.coordinates.flat() : geometry.type === 'Polygon' ? geometry.coordinates : []) as Point[][];
     const locations = p.warnings?.locations;
     return [{
-      name: fr(p.area?.value), issued: seconds(p.regularForecast.issuedDatetimeUTC) ?? seconds(p.lastUpdated),
-      period: fr(now.periodOfCoverage), wind: fr(now.wind), weather: fr(now.weatherVisibility), air: fr(now.airTemperature),
-      next: list(p.extendedForecast?.locations?.[0]?.weatherCondition?.forecastPeriods).map((one) => ({ name: fr(one.name), text: fr(one.value) })).filter((one) => one.name && one.text),
+      name: said(p.area?.value), issued: seconds(p.regularForecast.issuedDatetimeUTC) ?? seconds(p.lastUpdated),
+      period: said(now.periodOfCoverage), wind: said(now.wind), weather: said(now.weatherVisibility), air: said(now.airTemperature),
+      next: list(p.extendedForecast?.locations?.[0]?.weatherCondition?.forecastPeriods).map((one) => ({ name: said(one.name), text: said(one.value) })).filter((one) => one.name && one.text),
       // Liste absente (null) : on ne sait pas. Un avertissement terminé n'est plus actif.
-      warnings: Array.isArray(locations) ? [...new Set(list(locations).flatMap((one) => list(one.events)).filter(({ status }) => !/termin|annul/i.test(fr(status))).map(({ name }) => fr(name)).filter(Boolean))] : null,
+      warnings: Array.isArray(locations) ? [...new Set(list(locations).flatMap((one) => list(one.events)).filter(({ status }) => !/termin|annul/i.test(fr(status))).map(({ name }) => said(name)).filter(Boolean))] : null,
       rings: rings.map((ring) => ring.map(([x, y]) => [Number(x.toFixed(3)), Number(y.toFixed(3))] as Point)),
     }];
   });
