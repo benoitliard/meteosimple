@@ -24,10 +24,11 @@ name = "MCP_LIMIT"
 namespace_id = "5110"
 simple = { limit = 120, period = 60 }
 
-# Historique des stations, pour le serveur MCP. La base se crée à la publication ; les tables viennent de migrations/.
+# Historique des stations, pour le serveur MCP. Les tables viennent de migrations/.
 [[d1_databases]]
 binding = "HISTORY"
 database_name = "meteosimple"
+database_id = "6f5afb79-8bdc-4480-829c-c96940712096"
 migrations_dir = "migrations"
 
 # Chaque heure, quand les stations ont envoyé leur relevé.
