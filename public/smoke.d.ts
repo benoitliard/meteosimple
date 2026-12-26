@@ -1,0 +1,10 @@
+export const SMOKE: { box: [number, number, number, number]; cols: number; rows: number };
+export const SMOKE_BYTES: number;
+export function packed(value: number): number;
+export const SMOKE_LEVELS: [number, string][];
+export const SMOKE_SCALE: [number, number[]][];
+export function smokeAt(grid: ArrayLike<number>, lon: number, lat: number): number;
+export function smokeShade(value: number): number[];
+export function smokeColors(grid: ArrayLike<number>, width: number, height: number): Uint8ClampedArray;
+export function kmBetween(a: readonly [number, number], b: readonly [number, number]): number;
+export function isInside(at: readonly [number, number], area: { coordinates: [number, number][][][] }): boolean;

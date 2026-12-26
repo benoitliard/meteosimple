@@ -3,6 +3,7 @@
 import { cornersOf } from './geo.js';
 import { tr } from './lang.js';
 import { SEA } from './sea.js';
+import { SMOKE } from './smoke.js';
 import { WIND_BOX } from './wind.js';
 
 const MAX_ZOOM = 11.5; // plus près, le rivage devient grossier
@@ -10,6 +11,7 @@ const RADAR_OPACITY = 0.75;
 const FEW = 4; // caméras : un groupe plus grand s'ouvre d'abord en approchant la carte
 const EMPTY = { type: 'FeatureCollection', features: [] };
 const ALERT = 'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01';
+const FLAME = 'M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4';
 const CAMERA = 'm16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2';
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -50,10 +52,12 @@ function style(places, box) {
     picture('water', 0.9), // sous la terre : le vrai rivage découpe la couche
     { id: 'land', type: 'fill', source: 'land', filter: only('land') },
     { id: 'lake', type: 'fill', source: 'land', filter: only('lake') },
-    picture('wind', 0.8), picture('radar', RADAR_OPACITY), picture('radar-next', RADAR_OPACITY),
+    picture('wind', 0.8), picture('smoke', 0.85), picture('radar', RADAR_OPACITY), picture('radar-next', RADAR_OPACITY),
     { id: 'river', type: 'line', source: 'land', filter: only('river'), minzoom: 6.5, paint: { 'line-width': 0.7, 'line-opacity': 0.6 } },
     { id: 'border', type: 'line', source: 'land', filter: only('border'), paint: { 'line-width': 1, 'line-dasharray': [4, 3] } },
     { id: 'shore', type: 'line', source: 'land', filter: only('land', 'lake'), paint: { 'line-width': 1 } },
+    { id: 'bans', type: 'fill', source: 'marks', filter: only('ban'), paint: { 'fill-color': pick('ban', 'ban', ['open', 'access'], '--ban-open'), 'fill-opacity': 0.18 } },
+    { id: 'ban-edges', type: 'line', source: 'marks', filter: only('ban'), paint: { 'line-width': 2, 'line-color': pick('ban', 'ban', ['open', 'access'], '--ban-open') } },
     { id: 'road-case', type: 'line', source: 'marks', filter: only('road', 'closed'), layout: round, paint: { 'line-width': 9 } },
     { id: 'road', type: 'line', source: 'marks', filter: only('road'), layout: round, paint: { 'line-width': 5.5, 'line-color': pick('state', 'road', ['clear', 'partly', 'covered'], '--road-unknown') } },
     { id: 'road-dim', type: 'line', source: 'marks', filter: ['all', only('road'), ['get', 'dim']], paint: { 'line-width': 2, 'line-dasharray': [2, 3] } },
@@ -71,6 +75,7 @@ function style(places, box) {
     { id: 'groups', type: 'symbol', source: 'cameras', filter: ['has', 'point_count'], layout: {
       'icon-image': 'group', 'icon-size': 0.86, 'icon-allow-overlap': true, 'text-field': ['to-string', ['get', 'point_count']], 'text-font': ['Barlow Bold', 'Barlow'], 'text-size': 14, 'text-offset': [0.7, 0], 'text-allow-overlap': true,
     }, paint: { 'text-color': '#ffffff' } },
+    { id: 'fires', type: 'symbol', source: 'marks', filter: only('fire'), layout: { 'icon-image': 'fire', 'icon-size': 0.72, 'icon-allow-overlap': true } },
     { id: 'pins', type: 'symbol', source: 'marks', filter: only('note'), layout: { 'icon-image': 'note', 'icon-size': 0.72, 'icon-padding': 0 } },
   ];
   const names = layers.find(({ id }) => id === 'names');
@@ -85,6 +90,7 @@ function style(places, box) {
       places: { type: 'geojson', data: { type: 'FeatureCollection', features: places.map(({ name, rank, at }) => ({ type: 'Feature', properties: { name, rank }, geometry: { type: 'Point', coordinates: at } })) } },
       marks: { type: 'geojson', data: EMPTY },
       cameras: { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 44 },
+      smoke: { type: 'image', coordinates: cornersOf(SMOKE.box) },
       wind: { type: 'image', coordinates: cornersOf(WIND_BOX) },
       water: { type: 'image', coordinates: cornersOf(SEA.box) },
       radar: { type: 'image', coordinates: cornersOf(box) },
@@ -115,10 +121,11 @@ export async function createMap(container, { places, box, limits, bounds, label 
   map.addImage('camera', pin(CAMERA, '#14202b', '#ffffff'), { pixelRatio: 2 });
   map.addImage('group', pin(CAMERA, '#14202b', '#ffffff', 104), { pixelRatio: 2 }); // place pour le nombre, à droite
   map.addImage('note', pin(ALERT, '#ffd23c', '#14202b'), { pixelRatio: 2 });
+  map.addImage('fire', pin(FLAME, '#c2281d', '#ffffff'), { pixelRatio: 2 });
   const dark = matchMedia('(prefers-color-scheme: dark)');
   const repaint = () => { for (const [id, property, name] of COLORS) map.setPaintProperty(id, property, css(name)); };
   dark.addEventListener('change', repaint);
-  const TOUCH = ['road', 'road-closed', 'pins', 'stations', 'cameras', 'groups'];
+  const TOUCH = ['road', 'road-closed', 'pins', 'stations', 'cameras', 'groups', 'fires'];
   for (const id of TOUCH) {
     map.on('mousemove', id, () => { map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', id, () => { map.getCanvas().style.cursor = ''; });
@@ -133,6 +140,11 @@ export async function createMap(container, { places, box, limits, bounds, label 
       if (!fresh('wind', key)) return;
       if (key) map.getSource('wind').updateImage({ image: image(), coordinates: cornersOf(WIND_BOX) });
       map.setLayoutProperty('wind', 'visibility', key ? 'visible' : 'none');
+    },
+    setSmoke(key, image) {
+      if (!fresh('smoke', key)) return;
+      if (key) map.getSource('smoke').updateImage({ image: image(), coordinates: cornersOf(SMOKE.box) });
+      map.setLayoutProperty('smoke', 'visibility', key ? 'visible' : 'none');
     },
     setSea(key, image) {
       if (!fresh('water', key)) return;
@@ -151,7 +163,7 @@ export async function createMap(container, { places, box, limits, bounds, label 
       }
       map.setLayoutProperty(front, 'visibility', 'visible');
     },
-    /** Routes et caméras, ou stations des cours d'eau. */
+    /** Routes et caméras, stations des cours d'eau, ou foyers et interdictions. */
     setMarks(data) {
       if (!fresh('marks', data)) return;
       const [cameras, others] = [true, false].map((wanted) => ({ ...EMPTY, features: (data?.features ?? []).filter(({ properties }) => (properties.kind === 'camera') === wanted) }));
@@ -162,7 +174,7 @@ export async function createMap(container, { places, box, limits, bounds, label 
     async marksAt({ x, y }) {
       const under = (reach, layers) => [...new globalThis.Map(map.queryRenderedFeatures([[x - reach, y - reach], [x + reach, y + reach]], { layers }).map(({ properties }) => [properties.key, properties])).values()];
       const [group] = map.queryRenderedFeatures([[x - 4, y - 4], [x + 4, y + 4]], { layers: ['groups'] });
-      const pins = under(8, ['pins', 'stations', 'cameras']);
+      const pins = under(8, ['pins', 'stations', 'cameras', 'fires']);
       if (group && !pins.some(({ kind }) => kind === 'note')) { // un avertissement passe avant le groupe qu'il recouvre
         const source = map.getSource('cameras');
         const { cluster_id: id, point_count: count } = group.properties;

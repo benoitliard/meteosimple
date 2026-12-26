@@ -272,4 +272,11 @@ export const TEXTS: Table = {
   'Au large, prévu maintenant : {state}.': ['Offshore, forecast for now: {state}.', 'Mar adentro, previsto ahora: {state}.', 'في عرض البحر، المتوقع الآن: {state}.'],
   'Marée indisponible pour le moment.': ['Tide unavailable right now.', 'Marea no disponible por ahora.', 'المد والجزر غير متاح حاليًا.'],
   'Heures estimées à environ 30 min près, d’après un modèle d’Environnement Canada. Ne sert pas à la navigation.': ['Times estimated to within about 30 min, from an Environment Canada model. Not for navigation.', 'Horas estimadas con un margen de unos 30 min, según un modelo de Environment Canada. No sirve para la navegación.', 'أوقات تقديرية بهامش نحو 30 دقيقة، وفق نموذج لوزارة البيئة الكندية. لا تُستخدم للملاحة.'],
+  // Feux et fumée
+  'Foyer vu par satellite': ['Fire seen by satellite', 'Foco visto por satélite', 'حريق رصده القمر الصناعي'],
+  'Dernière détection {when}.': ['Last detected {when}.', 'Última detección {when}.', 'آخر رصد {when}.'],
+  '{n} détection en deux jours.': ['{n} detection in two days.', '{n} detección en dos días.', 'عدد مرات الرصد في يومين: {n}.'],
+  '{n} détections en deux jours.': ['{n} detections in two days.', '{n} detecciones en dos días.', 'عدد مرات الرصد في يومين: {n}.'],
+  'Un point chaud est parfois un brûlage agricole ou une usine.': ['A hotspot is sometimes a farm burn or a factory.', 'Un punto caliente es a veces una quema agrícola o una fábrica.', 'قد تكون النقطة الساخنة أحيانًا حرقًا زراعيًا أو مصنعًا.'],
+  'Interdictions liées aux feux de forêt : ministère de la Sécurité publique du Québec, tracés simplifiés, licence CC-BY 4.0.': ['Wildfire bans: ministère de la Sécurité publique du Québec, simplified outlines, CC-BY 4.0 licence.', 'Prohibiciones por incendios forestales: ministère de la Sécurité publique du Québec, trazados simplificados, licencia CC-BY 4.0.', 'حظر متعلق بحرائق الغابات: ministère de la Sécurité publique du Québec، حدود مبسطة، رخصة CC-BY 4.0.'],
 };

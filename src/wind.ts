@@ -23,7 +23,7 @@ export function parseWinds(xml: string): Winds {
   return { run, times: Array.from({ length: (to - from) / HOUR + 1 }, (_, i) => from + i * HOUR) };
 }
 /** Une page ouverte peut encore lire le calcul précédent. Toute autre adresse est refusée. */
-export const isBlowing = ({ run: latest, times }: Winds, run: number, t: number): boolean => (run === latest || run === latest - 6 * HOUR) && t % HOUR === 0 && t >= run && t <= run + 48 * HOUR && t <= (times.at(-1) ?? 0);
+export const isBlowing = ({ run: latest, times }: Winds, run: number, t: number, every = 6 * HOUR): boolean => (run === latest || run === latest - every) && t % HOUR === 0 && t >= run && t <= run + 48 * HOUR && t <= (times.at(-1) ?? 0);
 
 /** Lit le seul format rendu par la source : TIFF petit-boutiste, une bande de nombres de 32 bits, sans compression. */
 export function parseTiff(buffer: ArrayBuffer, cols = COLS, height = ROWS): Float32Array {

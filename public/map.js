@@ -5,6 +5,7 @@ import { DRAWN_WEST, LAND, latOf, lonOf, xOf, yOf } from './geo.js';
 import { base, lang, locale, shown, tr } from './lang.js';
 import { tint, typesOf } from './nextradar.js';
 import { KINDS, SEA, bytesOf, seaAt, seaColors } from './sea.js';
+import { SMOKE_BYTES, SMOKE_LEVELS, SMOKE_SCALE, isInside, kmBetween, smokeAt, smokeColors } from './smoke.js';
 import { GRID_BYTES, SCALE, fromOf, windAt, windColors } from './wind.js';
 
 const GRID = { west: -9_000_000, north: 7_100_000, size: 700_000, columns: 4, rows: 3 }; // mêmes valeurs dans src/radar.ts
@@ -12,12 +13,13 @@ const SIDE = 960; // km EPSG:3857 et pixels d'une image radar : 1 px par km, la 
 const WIDE = 380_000; // m : première vue du radar et du vent
 const CLOSE = 90_000; // m : première vue des routes
 const WATER = 160_000;
+const SMOKY = 640_000; // m : un feu lointain enfume une ville
 const RIVER = 880_000; // m : du port de Québec à Gaspé
 const STEP = 500; // ms par image
 const FADE = 250;
 const PAUSE = 1500;
 const HOUR = 3600;
-const LAYERS = [['radar', 'Radar'], ['wind', 'Vent'], ['roads', 'Circulation'], ['water', 'Cours d’eau']];
+const LAYERS = [['radar', 'Radar'], ['wind', 'Vent'], ['roads', 'Circulation'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée']];
 const RIVER_LAYERS = [['vagues', 'Vagues'], ['courants', 'Courants'], ['glaces', 'Glaces'], ['eau', 'Eau'], ['wind', 'Vent']];
 const RIVER_LIMITS = [-74.6, 45, LAND.east, 51.5];
 /** Du moins au plus : [à partir de (%), mots]. */
@@ -32,6 +34,7 @@ const SEA_LEGENDS = {
 const LEGENDS = {
   radar: [['Pluie', 'rain'], ['Mixte', 'mix'], ['Neige', 'snow'], ['Verglas', 'ice'], ['Grêle', 'hail']],
   roads: [['dégagée', 'road-clear'], ['en partie couverte ou glacée', 'road-partly'], ['couverte ou glacée', 'road-covered'], ['visibilité réduite', 'road-dim'], ['fermée', 'road-closed'], ['état inconnu', 'road-unknown']],
+  smoke: [['foyer vu par satellite', 'fire'], ['feux à ciel ouvert interdits', 'ban-open'], ['accès à la forêt interdit', 'ban-access']],
   water: [['normal', 'water-normal'], ['en surveillance', 'water-watch'], ['inondation mineure', 'water-minor'], ['moyenne', 'water-medium'], ['majeure', 'water-major'], ['état inconnu', 'water-unknown']],
 };
 const BIG = ['montreal', 'quebec', 'gatineau', 'sherbrooke', 'trois-rivieres', 'saguenay', 'rimouski', 'gaspe', 'sept-iles', 'rouyn-noranda', 'val-d-or', 'baie-comeau', 'riviere-du-loup', 'la-tuque', 'mont-laurier', 'chibougamau', 'matane', 'drummondville', 'saint-georges', 'roberval', 'la-malbaie', 'mont-tremblant', 'victoriaville', 'granby', 'montmagny', 'amos', 'havre-saint-pierre', 'laval', 'longueuil', 'levis', 'saint-jerome', 'joliette', 'saint-hyacinthe', 'sorel-tracy', 'thetford-mines', 'magog', 'alma', 'shawinigan', 'baie-saint-paul', 'saint-jean-sur-richelieu', 'salaberry-de-valleyfield'];
@@ -156,6 +159,13 @@ function windPicture(grid) {
   return canvas;
 }
 
+function smokePicture(grid) {
+  const [width, height] = [255, 300];
+  const canvas = node('canvas', { width, height });
+  canvas.getContext('2d').putImageData(new ImageData(smokeColors(grid, width, height), width, height), 0, 0);
+  return canvas;
+}
+
 function seaPicture(kind, grid) {
   const [width, height] = [680, 536];
   const canvas = node('canvas', { width, height });
@@ -243,8 +253,9 @@ export function start(section) {
   const tabs = node('fieldset', { class: 'layers' }, node('legend', { class: 'sr' }, tr('Couche de la carte')), ...layers.map(([key, text]) => {
     const input = node('input', { class: 'sr', type: 'radio', name: group, value: key });
     input.checked = key === mode;
-    input.addEventListener('change', () => change(key));
-    return node('label', {}, input, node('span', {}, tr(text)));
+    const label = node('label', {}, input, node('span', {}, tr(text)));
+    input.addEventListener('change', () => { label.scrollIntoView({ block: 'nearest', inline: 'center' }); change(key); }); // sur un téléphone, le dernier onglet dépasse
+    return label;
   }));
   section.replaceChildren(here, tabs, time, status, node('div', { class: 'map-box' }, canvas, spinner, player, node('div', { class: 'zoom' }, zoomIn, zoomOut, home)), node('div', { class: 'controls' }, slider), legend);
 
@@ -339,11 +350,37 @@ export function start(section) {
         return tr('Carte du vent prévu autour de {name}', { name });
       },
     },
+    smoke: {
+      at: null, times: [], run: null, grids: new Map(), failure: tr('La prévision de la fumée ne se charge pas.'), list: () => readSmokes(), url: '/api/fumee', bytes: SMOKE_BYTES, form: Uint8Array, ...FORECAST,
+      // Sans les foyers, la fumée reste utile : la carte dit alors ce qui manque.
+      read(t) { return Promise.all([FORECAST.read.call(this, t), readFires().catch((error) => { console.warn('Foyers :', error); return null; })]); },
+      show(t, [grid, known]) {
+        basemap.setSmoke(grid, () => smokePicture(grid));
+        basemap.setMarks(known?.data ?? null);
+        particles.show(null);
+        const value = smokeAt(grid, ...point);
+        const label = tr('{v} µg/m³', { v: plain(value) }).replace(' ', '\u00a0');
+        const text = `${tr(SMOKE_LEVELS.findLast(([from]) => Math.round(value) >= from)[1])} (${label})`;
+        const features = known?.data.features ?? [];
+        const bans = features.filter(({ properties, geometry }) => properties.kind === 'ban' && isInside(point, geometry)).map(({ properties }) => properties.ban);
+        const near = Math.min(...features.filter(({ properties }) => properties.kind === 'fire').map(({ geometry }) => kmBetween(point, geometry.coordinates)));
+        status.textContent = [
+          chosen() ? tr('Fumée prévue au point choisi : {text}.', { text }) : tr('Fumée prévue à {name} : {text}.', { name, text }),
+          !known?.fires ? tr('Les foyers sont inconnus pour le moment.') : near < 300 ? tr('Foyer le plus proche : {n} km.', { n: plain(Math.max(1, near)) }) : tr('Aucun foyer vu à moins de 300 km.'),
+          bans.includes('open') && tr('Feux à ciel ouvert interdits ici.'), bans.includes('access') && tr('Accès à la forêt interdit ici.'),
+          !known?.bans && tr('Impossible de vérifier les interdictions de feu.'),
+        ].filter(Boolean).join(' ');
+        setPin(label);
+        return tr('Carte de la fumée et des feux autour de {name}', { name });
+      },
+    },
     ...Object.fromEntries(Object.keys(KINDS).map((kind) => [kind, seaLine(kind)])),
   };
   const readRoads = lasting(() => get(`${base}/api/routes`));
   const readWater = lasting(() => get(`${base}/api/eau`));
   const readWinds = lasting(() => get('/api/vent'));
+  const readSmokes = lasting(() => get('/api/fumee'));
+  const readFires = lasting(() => get(`${base}/api/feux`));
 
   function setTime(text) { time.textContent = text; slider.setAttribute('aria-valuetext', text); }
   function failed(error, text) {
@@ -355,6 +392,7 @@ export function start(section) {
     basemap?.setRadar(null);
     basemap?.setWind(null);
     basemap?.setSea(null);
+    basemap?.setSmoke(null);
     basemap?.setMarks(null);
     particles?.show(null);
     pin?.remove();
@@ -370,8 +408,9 @@ export function start(section) {
     if (mode !== 'radar') basemap.setRadar(null);
     if (mode !== 'wind') basemap.setWind(null);
     if (!KINDS[mode]) basemap.setSea(null);
-    if (mode !== 'wind' && !KINDS[mode]) { particles.show(null); pin.remove(); }
-    if (line) basemap.setMarks(null);
+    if (mode !== 'smoke') basemap.setSmoke(null);
+    if (mode !== 'wind' && mode !== 'smoke' && !KINDS[mode]) { particles.show(null); pin.remove(); }
+    if (line && mode !== 'smoke') basemap.setMarks(null);
     try {
       if (line) {
         if (!timer || !line.times.length) await wait(line.open()); // pendant l'animation, la liste ne change pas
@@ -445,7 +484,7 @@ export function start(section) {
 
   /** Le radar se lit de loin, une route de près. */
   function fit(force = false) {
-    const wanted = { roads: CLOSE, water: WATER }[mode] ?? first;
+    const wanted = { roads: CLOSE, water: WATER, smoke: SMOKY }[mode] ?? first;
     if (!basemap || (!force && wanted === view)) return;
     view = wanted;
     basemap.map.fitBounds(around(wanted), { duration: still.matches ? 0 : 600 });
@@ -469,11 +508,18 @@ export function start(section) {
       return;
     }
     const notes = {
+      smoke: [`${tr('Fumée des feux de forêt près du sol, prévue par Environnement Canada. Touche la carte pour lire un autre endroit. Les foyers datent de deux jours au plus, et les nuages en cachent.')} ${tr('Ta municipalité peut avoir ses propres règles. Avant de faire un feu, vérifie :')} `, node('a', { href: 'https://sopfeu.qc.ca/', rel: 'noopener' }, 'SOPFEU'), '.'],
       radar: [tr('Sans couleur, le radar ne détecte rien, ou la zone est hors de sa portée.')],
       roads: [`${tr('Données de Québec 511. Un nombre réunit des caméras voisines : touche-le. Avant de partir, vérifie sur le site officiel :')} `, node('a', { href: `https://www.quebec511.info/${lang === 'fr' ? 'fr' : 'en'}/`, rel: 'noopener' }, 'Québec 511'), '.'],
       water: [tr('Un état inconnu ne veut pas dire normal. Source : Vigilance, sécurité publique du Québec.')],
     };
-    legend.replaceChildren(node('ul', { class: 'legend' }, ...LEGENDS[mode].map(([text, kind]) => node('li', {}, node('i', { class: kind }), tr(text)))), node('p', { class: 'soft small' }, ...notes[mode], ...(lon < DRAWN_WEST + 2 ? [` ${tr('Les lacs de l’Ontario ne sont pas dessinés.')}`] : [])));
+    const scale = [];
+    if (mode === 'smoke') {
+      const bar = node('div', { class: 'bar' });
+      bar.style.background = `linear-gradient(to right, ${SMOKE_SCALE.map(([value, [r, g, b, a]]) => `rgb(${r} ${g} ${b} / ${a / 255}) ${Math.min(100, value / 1.2)}%`).slice(0, -1).join(', ')})`;
+      scale.push(bar, node('div', { class: 'ends' }, ...['0', '30', '60', '90', '120 µg/m³'].map((text) => node('span', {}, shown(text)))));
+    }
+    legend.replaceChildren(...scale, node('ul', { class: 'legend' }, ...LEGENDS[mode].map(([text, kind]) => node('li', {}, node('i', { class: kind }), tr(text)))), node('p', { class: 'soft small' }, ...notes[mode], ...(lon < DRAWN_WEST + 2 ? [` ${tr('Les lacs de l’Ontario ne sont pas dessinés.')}`] : [])));
   }
   function change(next) {
     pause();
@@ -532,11 +578,14 @@ export function start(section) {
       pin = new made.Marker({ element: node('div', { class: 'wind-pin' }), anchor: 'bottom' });
       fit();
       made.map.on('click', async ({ lngLat, point: spot }) => {
-        if (mode === 'wind' || KINDS[mode]) { point = [lngLat.lng, lngLat.lat]; update(); return; }
+        const read = () => { point = [lngLat.lng, lngLat.lat]; update(); };
+        if (mode === 'wind' || KINDS[mode]) { read(); return; }
         if (mode === 'radar') return;
         const asked = mode;
         const marks = await made.marksAt(spot).catch((error) => { console.warn('Carte :', error); return []; }); // les groupes ont pu changer entre-temps
-        if (marks.length && !ended && mode === asked) openSheet(marks);
+        if (ended || mode !== asked) return;
+        if (marks.length) openSheet(marks);
+        else if (mode === 'smoke') read();
       });
       made.map.on('zoomend', () => { zoomIn.disabled = made.map.getZoom() >= made.map.getMaxZoom() - 0.01; });
       status.textContent = '';

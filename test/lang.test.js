@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { SMOKE_LEVELS } from '../public/smoke.js';
 import { TEXTS as BROWSER } from '../public/texts.js';
 import { SAY, clock, languageOf } from '../src/lang.ts';
 import { moonAt } from '../src/moon.ts';
@@ -47,7 +48,8 @@ test('dictionnaires : aucun texte du code n’y manque', () => {
   assert.deepEqual(server.filter((text) => text && !Object.hasOwn(SERVER, text)), []);
   assert.deepEqual(browser.filter((text) => text && !Object.hasOwn(BROWSER, text)), []);
   // Textes choisis dans une liste, puis traduits plus loin.
-  const lists = [...file('public', 'map.js').matchAll(/^const (?:LAYERS|RIVER_LAYERS|ICE_LEVELS|DIRECTIONS|TOWARDS)[^\n]*|^  (?:radar|roads|water): \[\[.*$|(?<=note: )'[^']+'/gm)].flatMap(([line]) => [...line.matchAll(/'([^']*)'/g)].map(([, text]) => text)).filter((text) => !/^[a-z]+(-[a-z]+)?$/.test(text) || ['du nord'].includes(text));
+  const lists = [...file('public', 'map.js').matchAll(/^const (?:LAYERS|RIVER_LAYERS|ICE_LEVELS|DIRECTIONS|TOWARDS)[^\n]*|^  (?:radar|roads|smoke|water): \[\[.*$|(?<=note: )'[^']+'/gm)].flatMap(([line]) => [...line.matchAll(/'([^']*)'/g)].map(([, text]) => text)).filter((text) => !/^[a-z]+(-[a-z]+)?$/.test(text) || ['du nord'].includes(text));
+  lists.push(...SMOKE_LEVELS.map(([, text]) => text));
   assert.ok(lists.length > 20, String(lists.length));
   assert.deepEqual(lists.filter((text) => !Object.hasOwn(BROWSER, text)), []);
   const dynamic = [...Array.from({ length: 60 }, (_, i) => moonAt(1.79e9 + i * 43200).name), ...[1, 5, 8, 11].map((v) => `risque ${airRisk(v)}`),

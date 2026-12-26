@@ -1,5 +1,7 @@
 // Données de la carte : toute la province d'un coup, la même copie pour tous.
 import { roadTexts, stationText } from './pages.ts';
+import type { Ban, Fire } from './fire.ts';
+import { clock } from './lang.ts';
 import type { Say } from './lang.ts';
 import type { Point } from './places.ts';
 import { alive, poorSight, surfaceOf } from './roads.ts';
@@ -35,3 +37,16 @@ export const waterMap = (say: Say, { data: stations, at, failing }: Copy<Station
   type: 'FeatureCollection',
   features: stations.filter((station) => isFresh(station, now)).map((station, key) => feature('Point', station.at, { kind: 'station', key, state: station.state, label: say(station.label), url: station.url ?? '', ...stationText(say, station, now) })),
 } });
+
+/** Foyers et interdictions. `fires` et `bans` : faux si l'un ou l'autre n'a pas pu être vérifié. */
+export function firesMap(say: Say, { fires, bans }: { fires: Copy<Fire[]> | null; bans: (Copy<Ban[]> | null)[] }, now: number) {
+  const time = clock(say, 'America/Toronto', now);
+  const sure = <T>(copy: Copy<T> | null): copy is Copy<T> => copy !== null && now - copy.at < 6 * 3600;
+  return { fires: sure(fires), bans: bans.every(sure), data: { type: 'FeatureCollection', features: [
+    ...bans.filter(sure).flatMap(({ data }) => data).map(({ kind, area }) => feature('MultiPolygon', area, { kind: 'ban', ban: kind })),
+    ...(sure(fires) ? fires.data : []).map(({ at, t, count }, key) => feature('Point', at, {
+      kind: 'fire', key, head: say('Foyer vu par satellite'), text: say('Dernière détection {when}.', { when: time.when(t) }),
+      more: `${say(count > 1 ? '{n} détections en deux jours.' : '{n} détection en deux jours.', { n: say.number(count) })} ${say('Un point chaud est parfois un brûlage agricole ou une usine.')}`,
+    })),
+  ] } };
+}

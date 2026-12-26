@@ -1,4 +1,6 @@
-import { roadsMap, waterMap } from './map.ts';
+import { FIRES_URL, OLDEST_URL, SMOKE_EVERY, SMOKE_TIMES_URL, banUrl, packSmoke, parseBans, parseFires, smokeUrl } from './fire.ts';
+import type { BanKind } from './fire.ts';
+import { firesMap, roadsMap, waterMap } from './map.ts';
 import { languageOf } from './lang.ts';
 import type { Say } from './lang.ts';
 import { alertName, briefRow, buoysBlock, cityPage, hereBlock, homePage, isChecked, messagePage, riverPage, searchPage, tideBlock } from './pages.ts';
@@ -31,6 +33,19 @@ const readRun = (ctx: ExecutionContext) => shared(ctx, 'radar-prevu', NEXT_URL, 
 const readAir = (ctx: ExecutionContext, id: string, { official }: Say) => shared(ctx, `air/${official}/${id}`, airUrl(id), 'json', (body) => parseAir(body, official), 60 * MINUTE);
 const readWinds = (ctx: ExecutionContext) => shared(ctx, 'vent', WINDS_URL, 'xml', parseWinds, 10 * MINUTE);
 const readForecast = (ctx: ExecutionContext, kind: SeaKind) => shared(ctx, `mer-prevue/${kind}`, seaTimesUrl(kind), 'xml', parseWinds, 10 * MINUTE);
+const readSmoke = (ctx: ExecutionContext) => shared(ctx, 'fumee', SMOKE_TIMES_URL, 'xml', (body) => {
+  const { run, times } = parseWinds(body);
+  return { run, times: times.filter((t) => t <= run + 48 * HOUR) };
+}, 10 * MINUTE);
+const readBans = (ctx: ExecutionContext, kind: BanKind) => orNull(shared(ctx, `interdictions/${kind}`, banUrl(kind), 'json', (body) => parseBans(body, kind), 30 * MINUTE));
+async function readFires(ctx: ExecutionContext) {
+  const text = async (url: string) => (await download(url, 'json')).text();
+  const [fires, open, access] = await Promise.all([
+    orNull(reuse(ctx, 'foyers', async () => parseFires(await text(FIRES_URL), await text(OLDEST_URL), seconds()), 30 * MINUTE)),
+    readBans(ctx, 'open'), readBans(ctx, 'access'),
+  ]);
+  return { fires, bans: [open, access] };
+}
 const readBuoys = (ctx: ExecutionContext) => reuse(ctx, 'bouees', async () => parseBuoys(await (await download(buoysUrl(seconds()), 'json')).text()), 60 * MINUTE);
 const readStations = (ctx: ExecutionContext) => shared(ctx, 'eau', STATIONS_URL, 'json', parseStations, 15 * MINUTE);
 const readMarine = (ctx: ExecutionContext, { official }: Say) => shared(ctx, `maritime/${official}`, MARINE_URL, 'json', (body) => parseMarine(body, official), 15 * MINUTE);
@@ -81,6 +96,13 @@ const readState = (ctx: ExecutionContext, port: string) => reuse(ctx, `mer/${por
   if (water === null && waves === null && ice === null) throw new Error('état de la mer absent');
   return { t, water: water === null ? null : water - 273.15, waves, ice };
 }, HOUR);
+
+/** Marée et état de la mer d'un port. L'état vaut seulement là où le modèle a un point. */
+async function readPort(ctx: ExecutionContext, port: string) {
+  const source = DELAYS[port]?.from ?? port;
+  const [tide, state] = await Promise.all([orNull(readTide(ctx, source)), source === port ? orNull(readState(ctx, port)) : null]);
+  return { turns: tide && tideAt(port, tide.data, seconds()), sea: state?.data ?? null };
+}
 
 /** Une source en panne ne bloque pas les autres. */
 const orNull = <T>(reading: Promise<T>): Promise<T | null> => reading.catch(() => null);
@@ -136,6 +158,13 @@ async function windGrid(ctx: ExecutionContext, run: number, t: number): Promise<
   });
 }
 
+async function smokeGrid(ctx: ExecutionContext, run: number, t: number): Promise<Response> {
+  if (!isBlowing((await readSmoke(ctx)).data, run, t, SMOKE_EVERY)) return json({ error: 'Heure non offerte.' }, 404);
+  return kept(ctx, `fumee/${run}/${t}`, async () => new Response(packSmoke(parseTiff(await (await download(smokeUrl(run, t), 'image/tiff')).arrayBuffer())), {
+    headers: { ...HEADERS, 'content-type': 'application/octet-stream', 'cache-control': 'public, max-age=21600, immutable' },
+  }));
+}
+
 async function seaGrid(ctx: ExecutionContext, kind: SeaKind, run: number, t: number): Promise<Response> {
   if (!isBlowing((await readForecast(ctx, kind)).data, run, t)) return json({ error: 'Heure non offerte.' }, 404);
   return kept(ctx, `mer/${kind}/${run}/${t}`, async () => {
@@ -181,6 +210,10 @@ async function route(request: Request, ctx: ExecutionContext): Promise<Response>
   if (hour) return windGrid(ctx, Number(blown), Number(hour));
   const [, layer = '', computed, moment] = /^\/api\/fleuve\/(\w+)(?:\/(\d{10})\/(\d{10})\.bin)?$/.exec(pathname) ?? [];
   if (isSea(layer)) return moment ? seaGrid(ctx, layer, Number(computed), Number(moment)) : json((await readForecast(ctx, layer)).data, 200, 300);
+  if (pathname === '/api/fumee') return json((await readSmoke(ctx)).data, 200, 300);
+  const [, smoked, smokedAt] = /^\/api\/fumee\/(\d{10})\/(\d{10})\.bin$/.exec(pathname) ?? [];
+  if (smokedAt) return smokeGrid(ctx, Number(smoked), Number(smokedAt));
+  if (pathname === '/api/feux') return kept(ctx, `carte/feux/${say.lang}`, async () => json(firesMap(say, await readFires(ctx), seconds()), 200, 300));
   if (pathname === '/api/bouees') return json(buoysBlock(say, await readBuoys(ctx), seconds()).text, 200, 300);
   if (pathname === '/fleuve') return page(riverPage(say, origin, await orNull(readMarine(ctx, say)), searchParams.get('port'), seconds()));
   if (pathname === '/api/routes') return kept(ctx, `carte/routes/${say.lang}`, async () => json(roadsMap(say, await readRoads(ctx, say, true), seconds()), 200, 120));
@@ -188,10 +221,8 @@ async function route(request: Request, ctx: ExecutionContext): Promise<Response>
   if (pathname.startsWith('/api/maree/')) {
     const port = pathname.slice('/api/maree/'.length);
     if (!Object.hasOwn(PORTS, port)) return json({ error: 'Lieu inconnu.' }, 404);
-    const source = DELAYS[port]?.from ?? port;
-    // L'état de la mer vaut seulement là où le modèle a un point.
-    const [tide, state] = await Promise.all([orNull(readTide(ctx, source)), source === port ? orNull(readState(ctx, port)) : null]);
-    return json(tideBlock(say, port, tide && tideAt(port, tide.data, seconds()), state?.data ?? null, seconds()).text);
+    const { turns, sea } = await readPort(ctx, port);
+    return json(tideBlock(say, port, turns, sea, seconds()).text);
   }
   if (pathname === '/sitemap.xml') {
     const urls = ['', '/en', '/es', '/ar'].flatMap((base) => [base || '/', `${base}/fleuve`, ...slugs().map((slug) => `${base}/${slug}`)]).map((path) => `<url><loc>${origin}${path}</loc></url>`).join('');
