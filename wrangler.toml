@@ -12,3 +12,9 @@ enabled = true
 
 [observability.traces]
 enabled = true
+
+# Plafond du serveur MCP, par visiteur et par centre de Cloudflare. Le compte est approximatif.
+[[ratelimits]]
+name = "MCP_LIMIT"
+namespace_id = "5110"
+simple = { limit = 120, period = 60 }

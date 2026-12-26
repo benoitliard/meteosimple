@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { createMcp } from '../src/mcp.ts';
 import { placeOf } from '../src/places.ts';
+import { visitorOf } from '../src/source.ts';
 
 const NOW = Date.parse('2026-12-26T13:20:00Z') / 1000;
 const copy = (data, fields) => ({ data, at: NOW - 60, failing: false, ...fields });
@@ -89,4 +90,13 @@ test('une panne interne ne montre pas son détail', async (t) => {
   const { client } = await connect({ city: async () => { throw new Error('secret'); } });
   const result = await client.callTool({ name: 'meteo', arguments: { lieu: 'Rimouski' } });
   assert.ok(result.isError && !result.content[0].text.includes('secret'));
+});
+
+test('plafond : une clé par adresse, et par bloc /64 en IPv6', () => {
+  assert.equal(visitorOf('203.0.113.7'), '203.0.113.7');
+  assert.equal(visitorOf('2001:db8:0:1::5'), '2001:db8:0:1');
+  assert.equal(visitorOf('2001:0DB8:0000:0001:aaaa:bbbb:cccc:dddd'), visitorOf('2001:db8:0:1::5'));
+  assert.notEqual(visitorOf('2001:db8:0:2::5'), visitorOf('2001:db8:0:1::5'));
+  assert.equal(visitorOf('2001:db8::1'), '2001:db8:0:0');
+  assert.equal(visitorOf(null), 'inconnu');
 });

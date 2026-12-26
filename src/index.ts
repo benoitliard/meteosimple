@@ -15,7 +15,7 @@ import { parseCameras, parseEvents, parseSegments, parseWorks, roadsAt, roadsUrl
 import { buoysUrl, isSea, packSea, parseBuoys, seaTimesUrl, seaUrls } from './sea.ts';
 import type { SeaKind } from '../public/sea.js';
 import { SEA } from '../public/sea.js';
-import { download, kept, message, reuse, seconds, shared } from './source.ts';
+import { download, kept, message, reuse, seconds, shared, visitorOf } from './source.ts';
 import { DELAYS, MARINE_URL, PORTS, STATIONS_URL, parseMarine, parseSea, parseStations, portNear, seaUrl, stationsNear, tideAt, turnsOf, zoneNear } from './water.ts';
 import type { Tide } from './water.ts';
 import { ALERTS_URL, airStation, airUrl, alertsAt, cityUrl, currentAt, parseAir, parseAlerts, parseCity } from './weather.ts';
@@ -174,7 +174,9 @@ async function seaGrid(ctx: ExecutionContext, kind: SeaKind, run: number, t: num
 }
 
 /** Serveur MCP, sur les mêmes copies que le site. Un par demande : `ctx` n'appartient qu'à elle. */
-async function assistant(request: Request, ctx: ExecutionContext, origin: string): Promise<Response> {
+async function assistant(request: Request, env: Env, ctx: ExecutionContext, origin: string): Promise<Response> {
+  const { success } = await env.MCP_LIMIT.limit({ key: visitorOf(request.headers.get('cf-connecting-ip')) });
+  if (!success) return Response.json({ error: 'Trop de demandes. Réessaie dans une minute.' }, { status: 429, headers: { 'retry-after': '60', 'cache-control': 'no-store' } });
   const say = SAY.fr;
   const { createMcp } = await import('./mcp.ts'); // sa bibliothèque est lourde : les pages ne l'attendent pas
   const handler = createMcp({
@@ -191,10 +193,10 @@ async function assistant(request: Request, ctx: ExecutionContext, origin: string
   return new Response(response.body, { status: response.status, headers });
 }
 
-async function route(request: Request, ctx: ExecutionContext): Promise<Response> {
+async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const { pathname: asked, searchParams, origin } = new URL(request.url);
   const { say, path: pathname } = languageOf(asked);
-  if (asked === '/mcp') return assistant(request, ctx, origin);
+  if (asked === '/mcp') return assistant(request, env, ctx, origin);
   if (request.method !== 'GET' && request.method !== 'HEAD') return json({ error: 'Méthode refusée.' }, 405);
   if (pathname === '/') {
     const { longitude, latitude, city } = request.cf ?? {};
@@ -255,9 +257,9 @@ async function route(request: Request, ctx: ExecutionContext): Promise<Response>
 }
 
 export default {
-  async fetch(request, _env, ctx): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
     try {
-      return await route(request, ctx);
+      return await route(request, env, ctx);
     } catch (error) {
       console.error(JSON.stringify({ message: 'demande en échec', path: new URL(request.url).pathname, error: message(error) }));
       return json({ error: 'Source indisponible pour le moment.' }, 502);

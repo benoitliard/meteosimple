@@ -55,3 +55,12 @@ export async function kept(ctx: ExecutionContext, name: string, make: () => Prom
   ctx.waitUntil(caches.default.put(key, response.clone()));
   return response;
 }
+
+/** Clé d'un visiteur pour le plafond. En IPv6, un seul abonné a tout un bloc /64 : la fin de l'adresse ne compte pas. */
+export function visitorOf(ip: string | null): string {
+  if (!ip?.includes(':')) return ip ?? 'inconnu';
+  const [start = '', end] = ip.toLowerCase().split('::');
+  const [head, tail] = [start, end ?? ''].map((part) => part.split(':').filter(Boolean)) as [string[], string[]];
+  const groups = end === undefined ? head : [...head, ...Array<string>(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail];
+  return groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, '')).join(':');
+}

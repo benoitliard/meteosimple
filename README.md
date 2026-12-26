@@ -20,7 +20,7 @@ Aucun compte, aucun témoin (*cookie*), aucune régie publicitaire. S'il y a un 
 
 ## Brancher un assistant
 
-Le site offre un serveur [MCP](https://modelcontextprotocol.io) à l'adresse `/mcp`, par exemple `http://localhost:8790/mcp` en local. Il est public, sans compte et en lecture seule. Il lit les mêmes copies que le site.
+Le site offre un serveur [MCP](https://modelcontextprotocol.io) à l'adresse `/mcp`, par exemple `http://localhost:8790/mcp` en local. Il est public, sans compte et en lecture seule. Il lit les mêmes copies que le site. Un visiteur a droit à environ 120 demandes par minute, un nombre réglé dans `wrangler.toml` ; au-delà, le serveur répond 429.
 
 | Outil | Contenu |
 | --- | --- |
