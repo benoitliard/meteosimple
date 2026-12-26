@@ -13,7 +13,7 @@ const { at } = placeOf('rimouski');
 const nothing = { humidity: null, pressure: null, sight: null, ceiling: null, yesterday: null };
 const SILENT = {
   city: async () => null, observed: async () => nothing, air: async () => null, alerts: async () => null, fires: async () => ({ fires: null, bans: [null, null] }),
-  tide: async () => ({ turns: null, sea: null }), roads: async () => ({ segments: null, events: null, works: null, cameras: null }), marine: async () => null, buoys: async () => null, stations: async () => null, snow: async () => null,
+  energy: async () => null, past: async () => null, curious: async () => ({ records: null, snowRecords: null, high: null, ground: null, kp: null, clouds: [], days: [], models: [] }), tide: async () => ({ turns: null, sea: null }), roads: async () => ({ segments: null, events: null, works: null, cameras: null }), marine: async () => null, buoys: async () => null, stations: async () => null, snow: async () => null,
 };
 
 async function connect(reads) {
@@ -23,10 +23,10 @@ async function connect(reads) {
   return { client, call: async (name, args = {}) => JSON.parse((await client.callTool({ name, arguments: args })).content[0].text) };
 }
 
-test('six outils, tous en lecture seule', async () => {
+test('neuf outils, tous en lecture seule', async () => {
   const { client } = await connect({});
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(({ name }) => name), ['meteo', 'avis', 'neige', 'maree', 'routes', 'fleuve']);
+  assert.deepEqual(tools.map(({ name }) => name), ['meteo', 'avis', 'neige', 'essence', 'curiosites', 'historique', 'maree', 'routes', 'fleuve']);
   assert.ok(tools.every(({ annotations }) => annotations.readOnlyHint));
 });
 

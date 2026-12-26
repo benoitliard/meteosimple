@@ -24,6 +24,16 @@ name = "MCP_LIMIT"
 namespace_id = "5110"
 simple = { limit = 120, period = 60 }
 
+# Historique des stations, pour le serveur MCP. La base se crée à la publication ; les tables viennent de migrations/.
+[[d1_databases]]
+binding = "HISTORY"
+database_name = "meteosimple"
+migrations_dir = "migrations"
+
+# Chaque heure, quand les stations ont envoyé leur relevé.
+[triggers]
+crons = ["25 * * * *"]
+
 # Sans cela, le site local se prendrait pour meteosimple.org et y renverrait.
 [dev]
 host = "localhost"

@@ -1,0 +1,104 @@
+// Historique des stations d'Environnement Canada dans D1 : relevé chaque heure, lu par le serveur MCP.
+import { distance } from './places.ts';
+import type { Point } from './places.ts';
+import { message } from './source.ts';
+
+const HOUR = 3600;
+const DAY = 24 * HOUR;
+const BACK = 28 * DAY; // la source garde 30 jours : les heures manquées sont reprises
+const PER_RUN = 4; // heures lues à la fois, pour ménager la source et le forfait
+const KEPT = 366 * DAY; // mesures à l'heure ; les bilans par jour restent
+const FEW = 100; // stations : en dessous, l'heure est incomplète
+const REACH = 40; // km
+
+const NAMES = {
+  temp: ['air_temp'], high: ['max_air_temp_pst1hr'], low: ['min_air_temp_pst1hr'], humidity: ['rel_hum'], wind: ['avg_wnd_spd_10m_pst10mts'],
+  gust: ['max_wnd_spd_10m_pst1hr', 'max_pk_wnd_spd_10m_pst1hr'], pressure: ['mslp'], rain: ['pcpn_amt_pst1hr', 'rnfl_amt_pst1hr'], snow: ['avg_snw_dpth_pst5mts', 'snw_dpth'],
+} as const;
+type Name = keyof typeof NAMES;
+const FIELDS = Object.keys(NAMES) as Name[];
+/** Une valeur hors de ces bornes est une panne d'appareil. */
+const BOUNDS: Record<Name, [number, number]> = { temp: [-60, 50], high: [-60, 50], low: [-60, 50], humidity: [0, 100], wind: [0, 250], gust: [0, 300], pressure: [900, 1080], rain: [0, 150], snow: [0, 600] };
+export const readingsUrl = (t: number) => `https://api.weather.gc.ca/collections/swob-realtime/items?${new URLSearchParams({
+  f: 'json', limit: '2000', bbox: '-79.8,44.9,-57,62.6', datetime: new Date(t * 1000).toISOString().replace('.000', ''),
+  properties: ['msc_id-value', 'stn_nam-value', ...FIELDS.flatMap((name) => NAMES[name].flatMap((source) => [source, `${source}-qa`]))].join(),
+})}`;
+
+export interface Reading { id: string; name: string; at: Point; values: Record<Name, number | null> }
+/** Une station peut envoyer deux relevés pour la même heure (automatique et observateur) : ils se complètent. */
+export function parseReadings(body: string): Reading[] {
+  const { features } = JSON.parse(body) as { features?: { properties?: Record<string, unknown>; geometry?: { coordinates?: unknown[] } }[] };
+  if (!Array.isArray(features)) throw new Error('réponse inattendue');
+  const found = new Map<string, Reading>();
+  for (const { properties: p, geometry } of features) {
+    const [lon, lat] = geometry?.coordinates ?? [];
+    const id = p?.['msc_id-value'];
+    if (!p || typeof id !== 'string' || !id || typeof lon !== 'number' || typeof lat !== 'number') continue;
+    const one = found.get(id) ?? { id, name: String(p['stn_nam-value'] ?? ''), at: [Number(lon.toFixed(3)), Number(lat.toFixed(3))] as Point, values: Object.fromEntries(FIELDS.map((name) => [name, null])) as Reading['values'] };
+    for (const name of FIELDS) {
+      const [least, most] = BOUNDS[name];
+      one.values[name] ??= NAMES[name].map((source) => {
+        const [value, quality] = [p[source], p[`${source}-qa`]];
+        return typeof value === 'number' && value >= least && value <= most && !(typeof quality === 'number' && quality <= 0) ? value : null;
+      }).find((value) => value !== null) ?? null;
+    }
+    found.set(id, one);
+  }
+  return [...found.values()].filter(({ values }) => values.temp !== null);
+}
+
+/** Jour climatique d'une heure : 6 h UTC ferme la journée de la veille. */
+export const dayOf = (t: number) => new Date((t - 6 * HOUR - 1) * 1000).toISOString().slice(0, 10);
+const startOf = (day: string) => Date.parse(`${day}T06:00:00Z`) / 1000;
+/** Heures à lire : la dernière, puis les manquantes, de la plus récente à la plus vieille. */
+export function missing(known: Set<number>, now: number): number[] {
+  const last = Math.floor((now - HOUR / 3) / HOUR) * HOUR; // les stations envoient dans le quart d'heure
+  return Array.from({ length: BACK / HOUR }, (_, i) => last - i * HOUR).filter((t) => !known.has(t)).slice(0, PER_RUN);
+}
+
+/** Relevé de l'heure. Une lecture ratée n'est pas notée : la suivante la reprend. */
+export async function collect(db: D1Database, now: number, read: (url: string) => Promise<string>): Promise<void> {
+  const { results } = await db.prepare('SELECT t FROM reads WHERE t > ?').bind(now - BACK - DAY).all<{ t: number }>();
+  const days = new Set<string>();
+  for (const t of missing(new Set(results.map((row) => row.t)), now)) {
+    try {
+      const list = parseReadings(await read(readingsUrl(t)));
+      if (list.length < FEW && now - t < DAY) throw new Error(`seulement ${list.length} stations`); // plus tard, la source ne se complétera plus
+      await db.batch([
+        db.prepare(`INSERT INTO stations SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3 FROM json_each(?) WHERE true
+          ON CONFLICT (id) DO UPDATE SET name = excluded.name, lon = excluded.lon, lat = excluded.lat WHERE name <> excluded.name OR lon <> excluded.lon OR lat <> excluded.lat`).bind(JSON.stringify(list.map(({ id, name, at }) => [id, name, ...at]))),
+        db.prepare(`INSERT OR IGNORE INTO hours SELECT value ->> 0, ?, ${FIELDS.map((_, i) => `value ->> ${i + 1}`).join()} FROM json_each(?)`).bind(t, JSON.stringify(list.map(({ id, values }) => [id, ...FIELDS.map((name) => values[name])]))),
+        db.prepare('INSERT OR REPLACE INTO reads VALUES (?, ?)').bind(t, list.length),
+      ]);
+      days.add(dayOf(t));
+    } catch (error) {
+      console.error(JSON.stringify({ message: 'relevé manqué', heure: new Date(t * 1000).toISOString(), error: message(error) }));
+    }
+  }
+  const over = [...days].filter((day) => startOf(day) + DAY <= now);
+  await db.batch([
+    // CROSS JOIN : une recherche par station, au lieu de lire toute la table.
+    ...over.map((day) => db.prepare(`INSERT OR REPLACE INTO days
+      SELECT h.station, ?1, MAX(COALESCE(h.high, h.temp)), MIN(COALESCE(h.low, h.temp)), MAX(h.gust), CASE WHEN COUNT(h.rain) >= 22 THEN ROUND(SUM(h.rain), 1) END, MAX(CASE WHEN h.t = ?3 THEN h.snow END), COUNT(*)
+      FROM stations s CROSS JOIN hours h ON h.station = s.id AND h.t > ?2 AND h.t <= ?3 GROUP BY h.station HAVING COUNT(*) >= 20`).bind(day, startOf(day), startOf(day) + DAY)),
+    db.prepare('DELETE FROM hours WHERE station IN (SELECT id FROM stations) AND t < ?').bind(now - KEPT),
+    db.prepare('DELETE FROM reads WHERE t < ?').bind(now - KEPT),
+  ]);
+}
+
+export interface PastHour { t: number; temp: number; humidity: number | null; wind: number | null; gust: number | null; pressure: number | null; rain: number | null; snow: number | null }
+export interface PastDay { day: string; high: number; low: number; gust: number | null; rain: number | null; snow: number | null; hours: number }
+export interface Past { since: number | null; station: { name: string; away: number } | null; days: PastDay[]; hours: PastHour[] }
+/** `from` et `to` : jours compris. La station la plus proche qui a des mesures dans la période. */
+export async function pastOf(db: D1Database, at: Point, from: string, to: string, hourly: boolean): Promise<Past> {
+  const [stations, first] = await db.batch<Record<string, unknown>>([db.prepare('SELECT id, name, lon, lat FROM stations'), db.prepare('SELECT MIN(t) AS t FROM reads')]) as [D1Result, D1Result];
+  const near = (stations.results as { id: string; name: string; lon: number; lat: number }[]).map((one) => ({ ...one, away: distance(at, [one.lon, one.lat]) })).filter(({ away }) => away <= REACH).sort((a, b) => a.away - b.away).slice(0, 4);
+  const since = (first.results[0] as { t: number | null } | undefined)?.t ?? null;
+  for (const { id, name, away } of near) {
+    const { results } = await (hourly
+      ? db.prepare('SELECT t, temp, humidity, wind, gust, pressure, rain, snow FROM hours WHERE station = ? AND t > ? AND t <= ? ORDER BY t').bind(id, startOf(from), startOf(to) + DAY)
+      : db.prepare('SELECT day, high, low, gust, rain, snow, hours FROM days WHERE station = ? AND day BETWEEN ? AND ? ORDER BY day').bind(id, from, to)).all();
+    if (results.length) return { since, station: { name, away }, days: hourly ? [] : results as unknown as PastDay[], hours: hourly ? results as unknown as PastHour[] : [] };
+  }
+  return { since, station: null, days: [], hours: [] };
+}

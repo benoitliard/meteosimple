@@ -29,6 +29,24 @@ export function parseTimes(xml: string): number[] {
   return times;
 }
 
+/* Satellite GOES-Est et foudre : la même image de tout le Québec pour tous. La foudre remonte à trois heures. */
+const SKY_LAYER = 'GOES-East_1km_VisibleIRSandwich-NightMicrophysicsIR';
+const FLASHES = 'Lightning_2.5km_Density';
+const HALF = 1800; // s
+export const SATELLITE_URL = `${GEOMET}&request=GetCapabilities&layer=${SKY_LAYER}`;
+export const FLASHES_URL = `${GEOMET}&request=GetCapabilities&layer=${FLASHES}`;
+export const lastTime = (xml: string): number => parseTimes(xml).at(-1) as number;
+/** Une image par demi-heure, plus la dernière. `latest` : la plus récente que les deux sources ont. */
+export function satelliteTimes(latest: number): number[] {
+  const whole = Math.floor(latest / HALF) * HALF;
+  return [...Array.from({ length: 5 }, (_, i) => whole - (4 - i) * HALF), ...(latest > whole ? [latest] : [])];
+}
+/** Une page ouverte peut encore lire les images d'il y a trois heures. */
+export const isSeen = (latest: number, t: number): boolean => t % 600 === 0 && t <= latest && latest - t <= 3 * 3600;
+export const satelliteUrl = (kind: 'nuages' | 'foudre', t: number) => `${GEOMET}&request=GetMap&layers=${kind === 'nuages' ? SKY_LAYER : FLASHES}&styles=&crs=EPSG:3857`
+  + `&bbox=${GRID.west},${GRID.north - GRID.rows * GRID.size},${GRID.west + GRID.columns * GRID.size},${GRID.north}&width=1120&height=840`
+  + `&format=${kind === 'nuages' ? 'image/jpeg' : 'image/png&transparent=true'}&time=${iso(t)}`;
+
 /** Heure du calcul le plus récent. */
 export function parseRun(xml: string): number {
   const run = Date.parse(/<Dimension name="reference_time"[^>]*\bdefault="([^"]+)"/.exec(xml)?.[1] ?? '') / 1000;

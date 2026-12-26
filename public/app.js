@@ -64,9 +64,9 @@ async function suggest() {
   results.hidden = false;
   input.setAttribute('aria-expanded', 'true');
 }
-input.addEventListener('focus', () => readPlaces().catch(() => {}), { once: true });
-input.addEventListener('input', suggest);
-input.addEventListener('keydown', (event) => {
+input?.addEventListener('focus', () => readPlaces().catch(() => {}), { once: true }); // une page de texte n'a pas de recherche
+input?.addEventListener('input', suggest);
+input?.addEventListener('keydown', (event) => {
   if (results.hidden) return;
   if (event.key === 'ArrowDown') mark(choice + 1);
   else if (event.key === 'ArrowUp') mark(choice < 0 ? -1 : choice - 1);
@@ -75,7 +75,7 @@ input.addEventListener('keydown', (event) => {
   else return;
   event.preventDefault();
 });
-document.addEventListener('pointerdown', (event) => { if (!event.target.closest('.search')) close(); });
+document.addEventListener('pointerdown', (event) => { if (input && !event.target.closest('.search')) close(); });
 
 // La position reste ici : seul le nom du lieu trouvé part au serveur.
 const LAST = 'ici';
@@ -91,7 +91,7 @@ async function nearest() {
   try { localStorage.setItem(LAST, found.slug); } catch { /* cet appareil refuse : la prochaine visite repart de l'estimation */ }
   return found.slug;
 }
-if (navigator.geolocation) {
+if (locate && navigator.geolocation) {
   locate.hidden = false;
   locate.addEventListener('click', async () => {
     state.textContent = tr('Recherche de ta position…');
@@ -304,6 +304,13 @@ if (tide) {
   }
   nearScreen(tide, show);
 }
+const copy = $('copy');
+if (copy && navigator.clipboard) {
+  copy.hidden = false;
+  copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(copy.dataset.copy); copy.textContent = tr('Copié'); } catch { getSelection().selectAllChildren(copy.previousElementSibling); } });
+}
+const curious = $('curious');
+if (curious) nearScreen(curious, () => fill(curious, `curieux/${curious.dataset.slug}`, tr('Cette section est indisponible pour le moment.')));
 const buoys = $('buoys');
 if (buoys) nearScreen(buoys, () => fill(buoys, 'bouees', tr('Bouées indisponibles pour le moment.')));
 

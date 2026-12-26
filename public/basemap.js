@@ -8,6 +8,7 @@ import { WIND_BOX } from './wind.js';
 
 const MAX_ZOOM = 11.5; // plus près, le rivage devient grossier
 const RADAR_OPACITY = 0.75;
+const BOLT = 'M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z';
 const FEW = 4; // caméras : un groupe plus grand s'ouvre d'abord en approchant la carte
 const EMPTY = { type: 'FeatureCollection', features: [] };
 const ALERT = 'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01';
@@ -66,6 +67,8 @@ function style(places, box) {
       paint: { 'circle-radius': ['case', ['==', ['get', 'rank'], 0], 5, 3], 'circle-stroke-width': 1.5 } },
     { id: 'stations', type: 'circle', source: 'marks', filter: only('station'), layout: { 'circle-sort-key': ['match', ['get', 'state'], 'unknown', 0, 'normal', 1, 2] },
       paint: { 'circle-radius': 8, 'circle-stroke-width': 2, 'circle-color': pick('state', 'water', ['normal', 'watch', 'minor', 'medium', 'major'], '--road-unknown') } },
+    // Sous les noms, donc placées après eux : une borne ne cache jamais une ville.
+    { id: 'chargers', type: 'symbol', source: 'marks', filter: only('charger'), layout: { 'icon-image': ['case', ['get', 'fast'], 'fast', 'slow'], 'icon-size': 0.68, 'icon-padding': 1, 'symbol-sort-key': ['get', 'order'] } },
     { id: 'names', type: 'symbol', source: 'places', layout: {
       'text-field': ['get', 'name'], 'text-font': ['Barlow Bold', 'Barlow'], 'text-size': 15, 'symbol-sort-key': ['get', 'rank'],
       'text-variable-anchor': ['left', 'right', 'top', 'bottom', 'top-left', 'bottom-left', 'top-right', 'bottom-right'], 'text-radial-offset': 0.6, 'text-justify': 'auto',
@@ -75,6 +78,8 @@ function style(places, box) {
     { id: 'groups', type: 'symbol', source: 'cameras', filter: ['has', 'point_count'], layout: {
       'icon-image': 'group', 'icon-size': 0.86, 'icon-allow-overlap': true, 'text-field': ['to-string', ['get', 'point_count']], 'text-font': ['Barlow Bold', 'Barlow'], 'text-size': 14, 'text-offset': [0.7, 0], 'text-allow-overlap': true,
     }, paint: { 'text-color': '#ffffff' } },
+    // Deux repères ne se recouvrent jamais : le prix le plus bas passe d'abord.
+    { id: 'gas', type: 'symbol', source: 'marks', filter: only('gas'), layout: { 'icon-image': 'price', 'icon-size': 0.9, 'icon-padding': 1, 'symbol-sort-key': ['get', 'order'], 'text-field': ['get', 'price'], 'text-font': ['Barlow Bold', 'Barlow'], 'text-size': 14 }, paint: { 'text-color': '#ffffff' } },
     { id: 'fires', type: 'symbol', source: 'marks', filter: only('fire'), layout: { 'icon-image': 'fire', 'icon-size': 0.72, 'icon-allow-overlap': true } },
     { id: 'pins', type: 'symbol', source: 'marks', filter: only('note'), layout: { 'icon-image': 'note', 'icon-size': 0.72, 'icon-padding': 0 } },
   ];
@@ -122,10 +127,13 @@ export async function createMap(container, { places, box, limits, bounds, label 
   map.addImage('group', pin(CAMERA, '#14202b', '#ffffff', 104), { pixelRatio: 2 }); // place pour le nombre, à droite
   map.addImage('note', pin(ALERT, '#ffd23c', '#14202b'), { pixelRatio: 2 });
   map.addImage('fire', pin(FLAME, '#c2281d', '#ffffff'), { pixelRatio: 2 });
+  map.addImage('price', pin('', '#14202b', '#ffffff', 104), { pixelRatio: 2 });
+  map.addImage('fast', pin(BOLT, '#0f7a4d', '#ffffff'), { pixelRatio: 2 });
+  map.addImage('slow', pin(BOLT, '#ffffff', '#0f7a4d'), { pixelRatio: 2 });
   const dark = matchMedia('(prefers-color-scheme: dark)');
-  const repaint = () => { for (const [id, property, name] of COLORS) map.setPaintProperty(id, property, css(name)); };
+  const repaint = () => { for (const [id, property, name] of COLORS) if (!(drawn.photo && ['shore', 'border'].includes(id))) map.setPaintProperty(id, property, css(name)); };
   dark.addEventListener('change', repaint);
-  const TOUCH = ['road', 'road-closed', 'pins', 'stations', 'cameras', 'groups', 'fires'];
+  const TOUCH = ['road', 'road-closed', 'pins', 'stations', 'cameras', 'groups', 'fires', 'gas', 'chargers'];
   for (const id of TOUCH) {
     map.on('mousemove', id, () => { map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', id, () => { map.getCanvas().style.cursor = ''; });
@@ -153,12 +161,12 @@ export async function createMap(container, { places, box, limits, bounds, label 
       map.setLayoutProperty('water', 'visibility', key ? 'visible' : 'none');
     },
     /** `fade` : durée en ms du passage de l'ancienne image à la nouvelle. */
-    setRadar(image, fade = 0, extent = box) {
+    setRadar(image, fade = 0, extent = box, strength = RADAR_OPACITY) {
       if (!fresh('radar', image)) return;
       if (!image) { for (const id of [front, back]) map.setLayoutProperty(id, 'visibility', 'none'); return; }
       [front, back] = [back, front];
       map.getSource(front).updateImage({ image, coordinates: cornersOf(extent) });
-      for (const [id, opacity] of [[front, RADAR_OPACITY], [back, 0]]) {
+      for (const [id, opacity] of [[front, strength], [back, 0]]) {
         map.setPaintProperty(id, 'raster-opacity-transition', { duration: fade, delay: 0 });
         map.setPaintProperty(id, 'raster-opacity', opacity);
       }
@@ -171,11 +179,17 @@ export async function createMap(container, { places, box, limits, bounds, label 
       map.getSource('cameras').setData(cameras);
       map.getSource('marks').setData(others);
     },
+    /** Sur une photo du ciel, le rivage devient blanc : la couleur de la carte s'y perdrait. */
+    setPhoto(on) {
+      if (!fresh('photo', on)) return;
+      for (const id of ['shore', 'border']) map.setPaintProperty(id, 'line-color', on ? '#ffffff' : css('--shore'));
+      map.setPaintProperty('shore', 'line-width', on ? 1.6 : 1);
+    },
     /** Ce qui est sous le doigt : d'abord les repères, sinon les routes. Un grand groupe de caméras approche la carte et ne rend rien. */
     async marksAt({ x, y }) {
       const under = (reach, layers) => [...new globalThis.Map(map.queryRenderedFeatures([[x - reach, y - reach], [x + reach, y + reach]], { layers }).map(({ properties }) => [properties.key, properties])).values()];
       const [group] = map.queryRenderedFeatures([[x - 4, y - 4], [x + 4, y + 4]], { layers: ['groups'] });
-      const pins = under(8, ['pins', 'stations', 'cameras', 'fires']);
+      const pins = under(8, ['pins', 'stations', 'cameras', 'fires', 'gas', 'chargers']);
       if (group && !pins.some(({ kind }) => kind === 'note')) { // un avertissement passe avant le groupe qu'il recouvre
         const source = map.getSource('cameras');
         const { cluster_id: id, point_count: count } = group.properties;

@@ -9,7 +9,8 @@ En ligne : **[meteosimple.org](https://meteosimple.org)**
 ## Ce que le site montre
 
 - **Météo :** conditions actuelles, prochaines heures, prochains jours et avis d'Environnement Canada.
-- **Carte à onglets :** radar avec la prochaine heure, neige à venir jusqu'à 10 jours, température, nuages et vent prévus, circulation, cours d'eau avec les courants du Saint-Laurent, et feux et fumée. Ce dernier onglet réunit la fumée prévue près du sol, les foyers vus par satellite et les interdictions du Québec.
+- **Pour les curieux :** records du jour, neige au sol, chances d'aurores boréales et accord entre quatre modèles.
+- **Carte à onglets :** radar avec la prochaine heure, satellite et foudre, prix de l'essence, bornes de recharge, neige à venir jusqu'à 10 jours, température, nuages et vent prévus, circulation, cours d'eau avec les courants du Saint-Laurent, et feux et fumée. Ce dernier onglet réunit la fumée prévue près du sol, les foyers vus par satellite et les interdictions du Québec.
 - **Routes :** état des routes, fermetures, travaux et caméras de Québec 511.
 - **Mesures :** humidité, pression, visibilité, plafond des nuages et extrêmes de la veille, si une station les mesure à moins de 25 km.
 - **Eau :** niveau et débit des cours d'eau, météo maritime et marées estimées, là où elles ont du sens.
@@ -27,6 +28,9 @@ Le site offre un serveur [MCP](https://modelcontextprotocol.io) à l'adresse `/m
 | `meteo` | Mesures, 24 prochaines heures, prochains jours et qualité de l'air d'un lieu |
 | `avis` | Avis officiels d'un lieu, interdictions liées aux feux de forêt et foyer le plus proche |
 | `neige` | Centimètres de neige à venir, jusqu'à 10 jours |
+| `essence` | Prix de l'essence du matin et bornes de recharge à moins de 30 km |
+| `curiosites` | Records du jour, neige au sol, aurores boréales et comparaison de quatre modèles |
+| `historique` | Mesures passées de la station la plus proche : par jour jusqu'à un an, ou à l'heure jusqu'à 7 jours |
 | `maree` | Prochaines pleines et basses mers estimées |
 | `routes` | État, fermetures et travaux, près d'un lieu ou pour une route |
 | `fleuve` | Bulletins maritimes, bouées et cours d'eau |
@@ -88,6 +92,20 @@ Le texte français sert de clé : `say('Vent')` côté serveur, `tr('Vent')` cô
 
 Le site est à l'adresse [meteosimple.org](https://meteosimple.org). `npm run deploy` publie la version locale. Pour un autre domaine, change `routes` dans `wrangler.toml` et `HOME` dans `src/index.ts`. Le domaine doit être géré par Cloudflare : le cache des Workers ne garde rien sur `workers.dev`, et chaque visite relirait alors les sources.
 
+L'historique du MCP vit dans une base Cloudflare D1. Un relevé part chaque heure, à la minute 25, et reprend les heures manquées des 28 derniers jours. La première fois :
+
+```bash
+npx wrangler d1 create meteosimple
+```
+
+Copie le `database_id` rendu dans `wrangler.toml`, puis crée les tables :
+
+```bash
+npx wrangler d1 migrations apply meteosimple --remote
+```
+
+En local, remplace `--remote` par `--local`. Les mesures à l'heure restent un an ; les bilans par jour restent sans limite.
+
 ## Limites connues
 
 - L'espagnol et l'arabe attendent la relecture d'une personne qui parle la langue.
@@ -108,6 +126,9 @@ Le site est à l'adresse [meteosimple.org](https://meteosimple.org). `npm run de
 | Routes, travaux, caméras | Ministère des Transports et de la Mobilité durable du Québec | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Cours d'eau | [Vigilance](https://www.donneesquebec.ca/recherche/dataset/station-et-bassin-debit-niveau-grand-public), ministère de la Sécurité publique du Québec | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Interdictions liées aux feux de forêt | [Mesures préventives](https://www.donneesquebec.ca/recherche/dataset/mesures_preventives_feux_foret), ministère de la Sécurité publique du Québec | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
+| Prix de l'essence | [Régie de l'énergie](https://www.donneesquebec.ca/recherche/dataset/reqc-prix) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
+| Bornes de recharge | [Circuit électrique](https://www.donneesquebec.ca/recherche/dataset/liste-des-bornes-de-recharge) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
+| Indice Kp des aurores | [NOAA](https://www.swpc.noaa.gov) | Domaine public |
 | Fond de carte | [Natural Earth](https://www.naturalearthdata.com) | Domaine public |
 | Carte interactive | [MapLibre GL JS](https://maplibre.org) | [BSD-3-Clause](public/maplibre-LICENSE.txt) |
 | Serveur MCP | [@modelcontextprotocol/server](https://github.com/modelcontextprotocol/typescript-sdk) et [Zod](https://zod.dev) | Apache-2.0 et MIT |

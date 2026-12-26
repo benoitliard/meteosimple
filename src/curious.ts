@@ -1,0 +1,212 @@
+// Pour les curieux : records du jour, neige au sol, aurores boréales et comparaison des modèles. Lu après la page, quand la section approche de l'écran.
+import { mixAt } from '../public/smoke.js';
+import { html, icon } from './html.ts';
+import type { Html } from './html.ts';
+import { clock } from './lang.ts';
+import type { Say } from './lang.ts';
+import { distance, placeOf, slugs, zoneOf } from './places.ts';
+import type { Place, Point } from './places.ts';
+import { gridUrl, timesUrl } from './wind.ts';
+
+const HOUR = 3600;
+const DAY = 24 * HOUR;
+type Properties = Record<string, unknown>;
+interface Feature { properties?: Properties; geometry?: { coordinates?: unknown } }
+const finite = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+const featuresOf = (body: string): { at: Point; p: Properties }[] => {
+  const { features } = JSON.parse(body) as { features?: Feature[] };
+  if (!Array.isArray(features)) throw new Error('réponse inattendue');
+  return features.flatMap(({ properties: p, geometry }) => {
+    const [lon, lat] = (Array.isArray(geometry?.coordinates) ? geometry.coordinates : []).map(finite);
+    return p && lon != null && lat != null ? [{ at: [lon, lat] as Point, p }] : [];
+  });
+};
+const closest = <T extends { at: Point }>(list: T[], at: Point, most: number): (T & { away: number }) | null => list.map((one) => ({ ...one, away: distance(at, one.at) }))
+  .filter(({ away }) => away <= most).sort((a, b) => a.away - b.away)[0] ?? null;
+
+/* Records quotidiens d'Environnement Canada : des stations « virtuelles », qui mettent bout à bout les stations d'une même ville. */
+/** `day` : « 12-26 ». */
+export const recordsUrl = (kind: 'temperature' | 'snowfall', day: string) => `https://api.weather.gc.ca/collections/ltce-${kind}/items?${new URLSearchParams({
+  f: 'json', limit: '1000', PROVINCE_CODE: 'QC', LOCAL_MONTH: String(Number(day.slice(0, 2))), LOCAL_DAY: String(Number(day.slice(3))),
+})}`;
+export interface Mark { value: number; year: number }
+export interface DayRecord { at: Point; name: string; since: number | null; high: Mark | null; low: Mark | null }
+export interface SnowRecord { at: Point; most: Mark }
+const mark = (p: Properties, name: string): Mark | null => {
+  const [value, year] = [finite(p[name]), finite(p[`${name}_YR`])];
+  return value !== null && year !== null ? { value, year } : null;
+};
+const SMALL = new Set(['de', 'des', 'du', 'la', 'le', 'les', 'sur', 'sous', 'aux', 'à', 'en', 'et']);
+/** « BAIE-SAINT-PAUL » -> « Baie-Saint-Paul ». */
+export const titled = (text: string) => text.toLocaleLowerCase('fr').replace(/[\p{L}\d]+/gu, (word, i: number) => (i > 0 && SMALL.has(word) ? word : word.charAt(0).toLocaleUpperCase('fr') + word.slice(1)));
+export const parseRecords = (body: string): DayRecord[] => featuresOf(body).map(({ at, p }) => {
+  const since = [p.MAX_TEMP_RECORD_BEGIN, p.MIN_TEMP_RECORD_BEGIN].map((text) => Number.parseInt(String(text), 10)).filter(Number.isFinite);
+  return { at, name: titled(String(p.VIRTUAL_STATION_NAME_F ?? '')), since: since.length ? Math.max(...since) : null, high: mark(p, 'RECORD_HIGH_MAX_TEMP'), low: mark(p, 'RECORD_LOW_MIN_TEMP') };
+}).filter(({ name, high, low }) => name && (high || low));
+export const parseSnowRecords = (body: string): SnowRecord[] => featuresOf(body).flatMap(({ at, p }) => { const most = mark(p, 'RECORD_SNOWFALL'); return most && most.value > 0 ? [{ at, most }] : []; });
+
+/* Neige au sol : relevé automatique des stations, comparé à la même heure hier. */
+export const groundUrl = (t: number) => `https://api.weather.gc.ca/collections/swob-realtime/items?${new URLSearchParams({
+  f: 'json', limit: '2000', bbox: '-79.8,44.9,-57,62.6', datetime: new Date(t * 1000).toISOString().replace('.000', ''),
+  properties: ['avg_snw_dpth_pst5mts', 'avg_snw_dpth_pst5mts-qa', 'snw_dpth', 'snw_dpth-qa'].join(),
+})}`;
+/** Heure pile que les stations ont eu le temps d'envoyer. */
+export const groundTime = (now: number) => Math.floor((now - HOUR / 3) / HOUR) * HOUR;
+export interface Ground { at: Point; cm: number; change: number | null }
+function depths(body: string): Map<string, { at: Point; cm: number }> {
+  const list = new Map<string, { at: Point; cm: number }>();
+  for (const { at, p } of featuresOf(body)) {
+    // Une valeur jugée mauvaise par la source (qualité 0 ou moins) ne sert pas.
+    const cm = ['avg_snw_dpth_pst5mts', 'snw_dpth'].map((name) => ((finite(p[`${name}-qa`]) ?? 100) > 0 ? finite(p[name]) : null)).find((value) => value !== null) ?? null;
+    if (cm !== null && cm > -3 && cm < 600) list.set(at.map((v) => v.toFixed(2)).join(), { at, cm: Math.max(0, cm) });
+  }
+  return list;
+}
+export function parseGround(today: string, yesterday: string): Ground[] {
+  const before = depths(yesterday);
+  const list = [...depths(today)].map(([key, { at, cm }]) => ({ at, cm, change: before.has(key) ? cm - (before.get(key) as { cm: number }).cm : null }));
+  if (!list.length) throw new Error('aucune hauteur de neige');
+  return list;
+}
+
+/* Aurores boréales : indice Kp prévu par la NOAA (domaine public), par tranches de trois heures. */
+export const KP_URL = 'https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json';
+export interface Kp { t: number; kp: number }
+export function parseKp(body: string): Kp[] {
+  const rows = JSON.parse(body) as { time_tag?: string; kp?: unknown }[];
+  if (!Array.isArray(rows)) throw new Error('réponse inattendue');
+  const list = rows.flatMap(({ time_tag: time, kp }) => { const t = Date.parse(`${time}Z`) / 1000; const value = finite(kp); return Number.isFinite(t) && value !== null && value >= 0 && value <= 9 ? [{ t, kp: value }] : []; });
+  if (!list.length) throw new Error('aucun indice Kp');
+  return list;
+}
+const rad = (degrees: number) => degrees * Math.PI / 180;
+/** Hauteur du soleil en degrés, à une fraction de degré près. */
+export function sunAltitude(t: number, [lon, lat]: Point): number {
+  const days = (t - 946728000) / DAY;
+  const mean = rad(357.529 + 0.98560028 * days);
+  const along = rad(280.459 + 0.98564736 * days + 1.915 * Math.sin(mean) + 0.02 * Math.sin(2 * mean));
+  const tilt = rad(23.439);
+  const hour = rad(280.46062 + 360.98564737 * days + lon) - Math.atan2(Math.cos(tilt) * Math.sin(along), Math.cos(along));
+  const rise = Math.asin(Math.sin(tilt) * Math.sin(along));
+  return Math.asin(Math.sin(rad(lat)) * Math.sin(rise) + Math.cos(rad(lat)) * Math.cos(rise) * Math.cos(hour)) * 180 / Math.PI;
+}
+/** Latitude comptée depuis le pôle magnétique (dipôle de 2025) : les aurores suivent celle-là, pas la latitude des cartes. */
+export const magneticLatitude = ([lon, lat]: Point) => Math.asin(Math.sin(rad(lat)) * Math.sin(rad(80.8)) + Math.cos(rad(lat)) * Math.cos(rad(80.8)) * Math.cos(rad(lon + 72.8))) * 180 / Math.PI;
+/** Bord sud de l'ovale selon la NOAA : 66,5 degrés à Kp 0, environ 2 degrés plus bas par point. Au nord, une aurore se voit encore à quelques degrés de là. */
+const edge = (kp: number) => 66.5 - 2.05 * kp;
+const SEEN_FROM = 3; // prudent : une aurore faible ne se voit pas de plus loin
+export const kpNeeded = (at: Point) => Math.max(0, Math.ceil((66.5 - SEEN_FROM - magneticLatitude(at)) / 2.05));
+export type Chance = 'peu probables' | 'possibles, bas vers le nord' | 'possibles, haut dans le ciel';
+export const chanceAt = (at: Point, kp: number): Chance => {
+  const lat = magneticLatitude(at);
+  return lat >= edge(kp) ? 'possibles, haut dans le ciel' : lat >= edge(kp) - SEEN_FROM ? 'possibles, bas vers le nord' : 'peu probables';
+};
+const DARK = -9; // degrés : assez noir pour une aurore
+export interface Night { t: number; kp: number; chance: Chance }
+/** Le meilleur moment de chacune des trois prochaines nuits. `t` : milieu de la tranche, ou l'heure noire la plus proche. */
+export function nightsOf(list: Kp[], at: Point, now: number): Night[] {
+  const nights = new Map<string, Night>();
+  const zone = zoneOf(at);
+  const evening = new Intl.DateTimeFormat('en-CA', { timeZone: zone });
+  for (const { t, kp } of list) {
+    const dark = [1.5, 0.5, 2.5].map((h) => t + h * HOUR).find((hour) => hour > now - HOUR && sunAltitude(hour, at) < DARK);
+    if (dark === undefined) continue;
+    const night = evening.format((dark - DAY / 2) * 1000); // la nuit porte le nom du soir
+    if ((nights.get(night)?.kp ?? -1) < kp) nights.set(night, { t: dark, kp, chance: chanceAt(at, kp) });
+  }
+  return [...nights.values()].sort((a, b) => a.t - b.t).slice(0, 3);
+}
+
+/* Modèles d'Environnement Canada : la même heure, quatre calculs. */
+export const RIVALS = {
+  hrdps: { layer: 'HRDPS.CONTINENTAL_TT', reach: 48 * HOUR, name: 'HRDPS', about: 'fin, 2 jours', page: 'nwp_hrdps/readme_hrdps' },
+  rdps: { layer: 'RDPS_10km_AirTemp_2m', reach: 84 * HOUR, name: 'RDPS', about: 'régional, 3 jours', page: 'nwp_rdps/readme_rdps' },
+  gdps: { layer: 'GDPS_15km_AirTemp_2m', reach: 240 * HOUR, name: 'GDPS', about: 'mondial, 10 jours', page: 'nwp_gdps/readme_gdps' },
+  geml: { layer: 'GDPS-GEML_25km_AirTemp_2m', reach: 240 * HOUR, name: 'GEML', about: 'intelligence artificielle, 10 jours', page: 'nwp_gdps/readme_gdps-geml-datamart' },
+} as const;
+export type Rival = keyof typeof RIVALS;
+export const rivalTimesUrl = (rival: Rival) => timesUrl(RIVALS[rival].layer);
+export const rivalUrl = (rival: Rival, run: number, t: number) => gridUrl(RIVALS[rival].layer, run, t);
+/** 18 h, temps universel : le début de l'après-midi au Québec. Tous les modèles calculent cette heure. */
+export function afternoons(now: number): number[] {
+  const first = Math.ceil((now - 18 * HOUR) / DAY) * DAY + 18 * HOUR;
+  return Array.from({ length: 5 }, (_, i) => first + i * DAY);
+}
+/** Une valeur par lieu : une seule lecture sert à tout le Québec. */
+export function sample(values: Float32Array, points: Point[]): number[] {
+  return points.map(([lon, lat]) => {
+    // Le Nord dépasse la grille.
+    if (lat > 52.9 || lon < -80.9 || lon > -56.1) return Number.NaN;
+    const value = mixAt(values, lon, lat, (degrees: number) => degrees);
+    if (!(value > -80 && value < 60)) throw new Error('température impossible');
+    return Math.round(value * 10) / 10;
+  });
+}
+export interface Compared { rival: Rival; run: number; temps: (number | null)[] }
+
+export interface Curious {
+  records: DayRecord[] | null; snowRecords: SnowRecord[] | null; high: number | null;
+  ground: Ground[] | null; kp: Kp[] | null; clouds: (number | null)[]; days: number[]; models: Compared[];
+}
+/** Où la neige au sol a le plus monté depuis hier : le bilan d'une tempête, par municipalité. */
+export function risen(list: Ground[]): { name: string; change: number }[] {
+  const places = slugs().map(placeOf).filter((place) => place !== null);
+  const found = new Map<string, number>();
+  for (const { at, change } of list.filter((one) => (one.change ?? 0) >= 3 && (one.change ?? 0) < 100).sort((a, b) => (b.change as number) - (a.change as number))) {
+    const near = places.reduce((best, one) => (distance(at, one.at) < distance(at, best.at) ? one : best));
+    if (distance(at, near.at) < 25 && !found.has(near.name)) found.set(near.name, change as number); // plus loin, le nom tromperait
+  }
+  return [...found].slice(0, 5).map(([name, change]) => ({ name, change }));
+}
+const NEAR_RECORD = 60; // km
+const NEAR_GROUND = 40;
+export const recordsAt = (known: Curious, at: Point) => {
+  const record = closest(known.records ?? [], at, NEAR_RECORD);
+  return record && { ...record, snow: known.snowRecords?.find((one) => one.at.join() === record.at.join())?.most ?? null };
+};
+export const groundAt = (known: Curious, at: Point) => closest(known.ground ?? [], at, NEAR_GROUND);
+
+/** Fragment lu par public/app.js. Une source muette se dit ; elle ne cache pas les autres. */
+export function curiousBlock(say: Say, place: Place, known: Curious, now: number): Html {
+  const zone = zoneOf(place.at);
+  const time = clock(say, zone, now);
+  const date = new Intl.DateTimeFormat(say.locale, { timeZone: zone, day: 'numeric', month: 'long' });
+  const degrees = (v: number) => say('{v} °C', { v: say.number(v, 1) });
+  const row = (name: string, value: Html | string, more: string | null = null) => html`<li><span>${name}</span> <b>${value}</b>${more && html` <span class="soft">${more}</span>`}</li>`;
+  const missing = (text: string) => html`<p class="soft">${text}</p>`;
+
+  const record = recordsAt(known, place.at);
+  const marked = (name: string, one: Mark | null, unit: (v: number) => string) => one && row(name, unit(one.value), say('en {year}', { year: String(one.year) }));
+  const today = known.high !== null && record?.high ? known.high - record.high.value : null;
+  const records = html`<section><h3>${say('Records du {date}', { date: date.format(now * 1000) })}</h3>${!known.records ? missing(say('Les records ne se chargent pas.')) : !record ? missing(say('Aucune station à moins de {km} km n’a de records.', { km: say.number(NEAR_RECORD) }))
+    : html`<ul class="facts">${marked(say('Le plus chaud'), record.high, degrees)}${marked(say('Le plus froid'), record.low, degrees)}${marked(say('Le plus de neige'), record.snow, (v) => say('{v} cm', { v: say.number(v, v % 1 ? 1 : 0) }))}</ul>
+${today !== null && today >= -1 && html`<p class="ahead">${say(today >= 0 ? 'Prévu aujourd’hui : {v}. Le record de chaleur peut tomber.' : 'Prévu aujourd’hui : {v}. C’est tout près du record de chaleur.', { v: degrees(known.high as number) })}</p>`}
+<p class="soft">${say(record.since ? 'Stations de {name}, à {km} km, depuis {year}.' : 'Stations de {name}, à {km} km.', { name: record.name, km: say.number(record.away), year: String(record.since) })}</p>`}</section>`;
+
+  const here = groundAt(known, place.at);
+  const moved = (change: number | null) => (change === null ? null : Math.abs(change) < 1 ? say('comme hier') : say(change > 0 ? '{v} cm de plus qu’hier' : '{v} cm de moins qu’hier', { v: say.number(Math.abs(change)) }));
+  const snowy = Boolean(known.ground?.some(({ cm }) => cm >= 1));
+  const top = risen(known.ground ?? []);
+  const ground = known.ground && !snowy ? null : html`<section><h3>${say('Neige au sol')}</h3>${!known.ground ? missing(say('La hauteur de neige ne se charge pas.')) : !here ? missing(say('Aucune station à moins de {km} km ne mesure la neige au sol.', { km: say.number(NEAR_GROUND) }))
+    : html`<ul class="facts">${row(say('Station à {km} km', { km: say.number(here.away) }), say('{v} cm', { v: say.number(here.cm) }), moved(here.change))}</ul>
+<p class="soft">${say('Mesure automatique. Le vent et le tassement la changent aussi : ce n’est pas la neige tombée.')}</p>`}
+${top.length > 0 && html`<p><strong>${say('Où elle a le plus monté au Québec depuis hier')}</strong></p><ul class="facts">${top.map(({ name, change }) => row(name, say('+{v} cm', { v: say.number(change) })))}</ul>`}</section>`;
+
+  const nights = known.kp && nightsOf(known.kp, place.at, now);
+  const needed = kpNeeded(place.at);
+  const aurora = html`<section><h3>${say('Aurores boréales')}</h3>${!nights ? missing(say('La prévision des aurores ne se charge pas.')) : !nights.length ? missing(say('La nuit n’est pas assez noire ici en ce moment.'))
+    : html`<ul class="facts">${nights.map(({ t, kp, chance }, i) => row(say('Nuit de {day}', { day: time.weekday(t - DAY / 2) }), say(chance), [say('Kp {v}', { v: say.number(kp, 1) }), say('surtout {around}', { around: time.around(t) }), known.clouds[i] == null ? null : say('nuages {v}', { v: say.percent(known.clouds[i]) })].filter(Boolean).join(say(', '))))}</ul>
+<p class="soft">${say(needed > 9 ? 'Ici, même une très forte tempête solaire ne suffit pas.' : 'Kp va de 0 à 9. Ici, il faut environ {v}, un ciel dégagé et un endroit noir. Prévision de la NOAA, qui change vite.', { v: say.number(needed) })}</p>`}</section>`;
+
+  const columns = known.days.map((_, i) => known.models.map(({ temps }) => temps[i] ?? null).filter((v) => v !== null));
+  const shown = known.models.filter(({ temps }) => temps.some((v) => v !== null));
+  const short = new Intl.DateTimeFormat(say.locale, { timeZone: zone, weekday: 'short' });
+  const gap = (list: number[]) => (list.length < 2 ? '–' : say.number(Math.max(...list) - Math.min(...list), 1));
+  const models = html`<section class="wide"><h3>${say('Les modèles sont-ils d’accord ?')}</h3>${shown.length < 2 ? missing(say(place.at[1] > 52.9 ? 'Cette comparaison ne va pas encore jusqu’ici.' : 'La comparaison des modèles ne se charge pas.'))
+    : html`<p class="soft">${say('Température prévue vers {hour}, en °C.', { hour: time.hour(known.days[0] as number) })}</p>
+<div class="scroll" tabindex="0" role="region" aria-label="${say('Comparaison des modèles')}"><table><thead><tr><th scope="col"><span class="sr">${say('Modèle')}</span></th>${known.days.map((t) => html`<th scope="col">${short.format(t * 1000)}</th>`)}</tr></thead>
+<tbody>${shown.map(({ rival, temps }) => html`<tr><th scope="row"><a class="out" href="https://eccc-msc.github.io/open-data/${say.official}/msc-data/${RIVALS[rival].page}/" rel="noopener">${RIVALS[rival].name}${icon('out')}</a> <span class="soft">${say(RIVALS[rival].about)}</span></th>${known.days.map((_, i) => html`<td>${temps[i] == null ? '–' : say.number(temps[i])}</td>`)}</tr>`)}
+<tr class="gap"><th scope="row">${say('Écart')}</th>${columns.map((list) => html`<td>${gap(list)}</td>`)}</tr></tbody></table></div>
+<p class="soft">${say('Quatre calculs d’Environnement Canada pour la même heure. Un petit écart : la prévision est solide. Un grand écart : elle peut encore changer.')}</p>`}</section>`;
+  return html`${records}${ground}${aurora}${models}`;
+}

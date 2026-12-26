@@ -120,15 +120,11 @@ footer p + p { margin-top: 8px; }
 .tiles .icon { grid-row: 1 / 3; margin-top: 2px; width: 20px; height: 20px; color: var(--soft); }
 .tiles dt, .tiles dd span { font-size: 15px; color: var(--soft); }
 .tiles dt, .tiles dd { grid-column: 2; line-height: 1.25; }
-.tiles dd b { font-size: 19px; }
-.tiles dd span { white-space: nowrap; }
-.tiles dd span:has(.times) { white-space: normal; }
-.tiles dd .times { display: inline-block; font-size: inherit; color: inherit; white-space: normal; }
+.tiles dd b { font-size: 21px; } /* une valeur courte ; ce qui la précise va dessous */
+.tiles dd span { display: block; }
+.tiles div:has(.moon):nth-child(odd) { grid-column: 1 / -1; } /* la tuile la plus longue, seule sur sa rangée */
 .ahead { padding-top: 4px; font-size: 20px; font-weight: 700; text-wrap: balance; }
-.tiles .moon { grid-row: 1 / 3; width: 30px; height: 30px; margin-inline-start: -6px; } /* le texte reste aligné sur les autres tuiles */
-.tiles .lune dd > span { display: block; white-space: normal; }
-.lune .times { margin-inline-end: 10px; }
-.tiles .lune .times:nth-last-child(3) { display: block; margin: 0; } /* la pleine lune à part : lever et coucher restent ensemble */
+.tiles .moon { grid-row: 1 / 3; width: 22px; height: 22px; margin-inline-start: -1px; }
 
 /* Prochaines heures : une mesure à la fois */
 .views, .layers { display: flex; gap: 2px; margin-inline: -4px; padding: 3px; background: var(--ground); border: 0; border-radius: 13px; overflow-x: auto; scrollbar-width: none; }
@@ -323,3 +319,34 @@ i[class^=water-] { display: inline-block; width: 14px; height: 14px; margin-inli
   .days summary { grid-template-columns: 82px 24px 1fr 36px 36px; gap: 8px; }
   #locate span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
+
+/* Pour les curieux */
+#curious { display: grid; gap: 22px; }
+#curious h3 { margin: 0 0 6px; font-size: 18px; line-height: 1.25; }
+#curious p { margin: 6px 0 0; }
+.facts { margin: 0; padding: 0; list-style: none; }
+.facts li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; padding: 5px 0; line-height: 1.3; }
+.facts b { margin-inline-start: auto; }
+.facts .soft { flex-basis: 100%; }
+.facts .soft { font-size: 15px; }
+.scroll { overflow-x: auto; margin-top: 8px; }
+.scroll table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.scroll th, .scroll td { padding: 6px 0 6px 10px; text-align: end; font-weight: 400; }
+.scroll th[scope=row] { padding-inline: 0; text-align: start; font-weight: 700; }
+.scroll th[scope=row] .soft { display: block; font-size: 14px; font-weight: 400; line-height: 1.2; }
+.scroll td { font-weight: 700; font-size: 18px; }
+.scroll .gap :is(th, td) { border-top: 1px solid var(--line, currentColor); color: var(--soft); }
+.legend .flash { width: 14px; height: 14px; border-radius: 4px; background: #ffd23c; vertical-align: -1px; }
+.legend :is(.plug-fast, .plug-slow) { width: 14px; height: 14px; border-radius: 4px; background: #0f7a4d; }
+.legend .plug-slow { background: #fff; box-shadow: inset 0 0 0 2px #0f7a4d; }
+.text .panel + .panel, .text > p { margin-top: 14px; }
+.text .panel h2:not(:first-child) { margin-top: 18px; }
+.text :is(ol, ul) { margin: 8px 0 0; padding-inline-start: 22px; }
+.text li { padding: 3px 0; }
+.address { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.address code { padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 16px; overflow-wrap: anywhere; }
+.address button { padding: 8px 16px; border: 0; border-radius: 999px; background: var(--ink); color: var(--page); font: inherit; cursor: pointer; }
+.text .panel p + p { margin-top: 10px; }
+.text .panel ul { list-style: disc; }
+.out .icon { width: 13px; height: 13px; margin-inline-start: 5px; vertical-align: -1px; }
+[dir=rtl] .out .icon { transform: scaleX(-1); }

@@ -28,6 +28,7 @@ const NAMES: Record<Lang, string> = { fr: 'Français', en: 'English', es: 'Espa�
 const urlIn = (say: Say, path: string) => (path === '/' ? say.base || '/' : `${say.base}${path}`);
 
 const RIVER_PATH = '/fleuve';
+export const HELPERS_PATH = '/assistants';
 /** Page de dons. Sans adresse, le site ne montre rien. */
 const SUPPORT: string | null = null;
 type Anchor = [id: string, title: string];
@@ -69,7 +70,7 @@ ${data && facts(data)}
 <header class="top"><a class="brand" href="${urlIn(say, '/')}">${SITE}</a><button class="burger" type="button" popovertarget="menu" aria-label="${say('Menu')}">${icon('menu')}</button></header>
 <nav id="menu" popover aria-label="${say('Menu')}">
 <ul class="langs" aria-label="${say('Langue')}">${LANGS.map((lang) => html`<li><a data-lang="${lang}" href="${urlIn(SAY[lang], path)}${query}" lang="${lang}" hreflang="${lang}"${lang === say.lang && html` aria-current="true"`}>${NAMES[lang]}${lang === say.lang && icon('check')}</a></li>`)}</ul>
-<ul>${path !== '/' && html`<li><a href="${urlIn(say, '/')}">${say('Accueil')}</a></li>`}${path !== RIVER_PATH && html`<li><a href="${say.base}${RIVER_PATH}">${say('Le Saint-Laurent')}</a></li>`}${shown.map(([id, name]) => html`<li><a href="#${id}">${name}</a></li>`)}${SUPPORT && html`<li><a href="#soutien">${say('Aider à payer les serveurs')}</a></li>`}<li><a href="#sources">${say('Sources et vie privée')}</a></li></ul>
+<ul>${path !== '/' && html`<li><a href="${urlIn(say, '/')}">${say('Accueil')}</a></li>`}${path !== RIVER_PATH && html`<li><a href="${say.base}${RIVER_PATH}">${say('Le Saint-Laurent')}</a></li>`}${shown.map(([id, name]) => html`<li><a href="#${id}">${name}</a></li>`)}${path !== HELPERS_PATH && html`<li><a href="${say.base}${HELPERS_PATH}">${say('Dans Claude, ChatGPT ou Gemini')}</a></li>`}${SUPPORT && html`<li><a href="#soutien">${say('Aider à payer les serveurs')}</a></li>`}<li><a href="#sources">${say('Sources et vie privée')}</a></li></ul>
 </nav>
 ${body}
 ${SUPPORT && supportBlock(say, SUPPORT)}
@@ -79,7 +80,7 @@ ${SUPPORT && supportBlock(say, SUPPORT)}
     open: link(say.official === 'fr' ? 'https://ouvert.canada.ca/fr/licence-du-gouvernement-ouvert-canada' : 'https://open.canada.ca/en/open-government-licence-canada', say('licence du gouvernement ouvert')),
     cc: link(`https://creativecommons.org/licenses/by/4.0/deed.${say.lang}`, say('licence CC-BY 4.0')),
     vigilance: link('https://www.donneesquebec.ca/recherche/dataset/station-et-bassin-debit-niveau-grand-public', 'Vigilance'),
-  })} ${say('Interdictions liées aux feux de forêt : ministère de la Sécurité publique du Québec, tracés simplifiés, licence CC-BY 4.0.')}</p>
+  })} ${say('Interdictions liées aux feux de forêt : ministère de la Sécurité publique du Québec, tracés simplifiés, licence CC-BY 4.0.')} ${say('Prix de l’essence : Régie de l’énergie, et bornes de recharge : Circuit électrique, données simplifiées, licence CC-BY 4.0. Indice Kp des aurores : NOAA, domaine public.')}</p>
 ${say.lang !== 'fr' && html`<p>${say('Environnement Canada publie en français et en anglais. Québec 511 et Vigilance publient certains textes en français seulement. Ces textes officiels ne sont pas traduits ici.')}</p>`}
 <p>${say('Aucun compte, aucun témoin. L’accueil estime ta ville selon ta connexion Internet. Ta position exacte ne quitte pas ton appareil. Tes lieux, ta langue et ta dernière ville y sont gardés : le serveur reçoit seulement le nom des lieux, pour lire leur météo. La vidéo d’une caméra vient directement de Québec 511.')}</p>
 </footer>
@@ -138,9 +139,9 @@ export const homePage = (say: Say, origin: string, cities: Brief[], sure: boolea
 <section id="favourites" class="panel" hidden><div class="head"><h2>${say('Tes lieux')}</h2><button id="arrange" class="link" type="button" aria-pressed="false">${say('Modifier')}</button></div>${unchecked(say, true)}<ul class="cities"></ul></section>
 ${search(say)}
 <p id="hint" class="soft" hidden>${say('Ouvre un lieu et touche « Garder » : il t’attendra ici à ta prochaine visite.')}</p>
-<a class="panel to-river" href="${say.base}${RIVER_PATH}"><img src="/fleuve.svg" alt="" width="720" height="270"><span><strong>${say('Le Saint-Laurent')}</strong><span class="soft">${say('Météo maritime, vagues, courants, glaces et marées')}</span></span></a>
 <section id="here" data-slug="${here?.slug ?? ''}"${here ? '' : html` hidden`}>${here?.block}</section>
 <section class="panel"><h2>${say('Ailleurs au Québec')}</h2>${!sure && unchecked(say, false)}<ul class="cities">${cities.map((city) => briefRow(say, city))}</ul></section>
+<a class="panel to-river" href="${say.base}${RIVER_PATH}"><img src="/fleuve.svg" alt="" width="720" height="270"><span><strong>${say('Le Saint-Laurent')}</strong><span class="soft">${say('Météo maritime, vagues, courants, glaces et marées')}</span></span></a>
 </main>`,
 });
 
@@ -150,6 +151,27 @@ export const searchPage = (say: Say, origin: string, query: string, found: Place
 ${found.length ? html`<ul class="cities plain panel">${found.map(({ slug, name, region }) => html`<li><a href="${say.base}/${slug}"><span class="name">${name}</span><span class="soft">${region}</span></a></li>`)}</ul>`
     : html`<p>${say('Aucun lieu trouvé pour « {query} ».', { query })}</p>`}</main>`,
 });
+
+/** Comment brancher le serveur MCP à un assistant. Menus vérifiés le 26 décembre 2026 : ils changent souvent. */
+export function helpersPage(say: Say, origin: string): string {
+  const address = `${origin}/mcp`;
+  const steps = (list: string[]) => html`<ol>${list.map((text) => html`<li>${text}</li>`)}</ol>`;
+  return layout(say, {
+    origin, path: HELPERS_PATH, title: `${say('Météo simple dans ton assistant')} – ${SITE}`, description: say('Comment brancher Météo simple à Claude, ChatGPT ou Gemini, étape par étape.'),
+    body: html`<main class="text"><h1 class="lead">${say('Météo simple dans ton assistant')}</h1>
+<section class="panel"><p>${say('Claude, ChatGPT et Gemini peuvent lire les données de ce site. Tu poses ta question en mots ordinaires, et l’assistant répond avec la vraie météo du moment.')}</p>
+<p>${say('Ce branchement s’appelle « MCP ». Il est gratuit, sans compte, et il ne fait que lire.')}</p>
+<p class="soft">${say('Adresse à copier')}</p><p class="address"><code dir="ltr">${address}</code><button id="copy" type="button" data-copy="${address}" hidden>${say('Copier')}</button></p>
+<h2>${say('Exemples de questions')}</h2><ul><li>${say('Est-ce que je peux descendre à Québec demain matin ? Regarde la météo et les routes.')}</li><li>${say('Combien de neige va tomber à Saint-Sauveur d’ici dimanche ?')}</li><li>${say('Où est l’essence la moins chère près de Rimouski ?')}</li></ul></section>
+<section class="panel"><h2>Claude</h2><p>${say('Marche avec tous les forfaits, même le gratuit, qui permet un seul branchement de ce genre.')}</p>
+${steps([say('Sur claude.ai, ouvre les réglages, puis « Connecteurs ».'), say('Touche « Ajouter », puis « Ajouter un connecteur personnalisé ».'), say('Colle l’adresse, choisis « Sans connexion » si on te le demande, puis ajoute.'), say('Dans une conversation, touche « + », puis « Connecteurs », et active Météo simple.')])}</section>
+<section class="panel"><h2>ChatGPT</h2><p>${say('Confirmé par OpenAI pour les forfaits Business, Enterprise et Edu, sur le web. Un administrateur doit parfois l’autoriser. Pour un forfait personnel, l’option peut manquer.')}</p>
+${steps([say('Ouvre chatgpt.com/plugins, touche « + », puis « Add custom MCP server ».'), say('Donne un nom, par exemple Météo simple, et colle l’adresse.'), say('Coche la case d’avertissement, puis touche « Create as a plugin ».'), say('Dans une nouvelle conversation, écris @ et choisis Météo simple.')])}</section>
+<section class="panel"><h2>Gemini</h2><p>${say('Google commence à offrir cette option, d’abord aux États-Unis selon les premiers essais. Elle n’est peut-être pas encore dans ton compte au Québec.')}</p>
+${steps([say('Sur gemini.google.com, ouvre les réglages, puis les applications connectées.'), say('Cherche « + Custom ». S’il n’y est pas, ton compte n’y a pas encore droit.'), say('Colle l’adresse, puis accepte et connecte.')])}</section>
+<p class="soft">${say('Étapes vérifiées en décembre 2026. Ces menus changent souvent. L’assistant peut se tromper : pour ta sécurité, lis les avis officiels.')}</p></main>`,
+  });
+}
 
 export const messagePage = (say: Say, origin: string, title: string, text: string) => layout(say, {
   origin, path: '/', index: false, title: `${title} – ${SITE}`, description: text,
@@ -170,7 +192,7 @@ export function cityPage(say: Say, origin: string, place: Place, city: Copy<City
     origin, path: `/${place.slug}`, title: `${say('Météo {name} : prévisions, avis et radar', { name: fullName(place) })} – ${SITE}`,
     description: say('La météo à {name} : température, prochaines heures, 7 jours, avis officiels et radar.', { name: fullName(place) }),
     data: { '@type': 'BreadcrumbList', itemListElement: [[SITE, '/'], [fullName(place), `/${place.slug}`]].map(([label, path], i) => ({ '@type': 'ListItem', position: i + 1, name: label, item: `${origin}${urlIn(say, path as string)}` })) },
-    parts: [['heures', say('Prochaines heures')], ['jours', say('Prochains jours')], ['carte', say('Carte')], ['routes', say('Routes')], ['maree', say('Marée')], ['eau', say('Cours d’eau')]],
+    parts: [['heures', say('Prochaines heures')], ['jours', say('Prochains jours')], ['carte', say('Carte')], ['routes', say('Routes')], ['maree', say('Marée')], ['eau', say('Cours d’eau')], ['curieux', say('Pour les curieux')]],
     body: html`<main class="place" data-slug="${place.slug}" data-name="${name}">
 <div class="whole">${search(say)}
 <div class="title"><div><h1>${name}</h1>${place.region && html`<p class="soft">${place.region}</p>`}</div><button id="star" type="button" aria-pressed="false" hidden>${icon('star')}<span>${say('Garder')}</span></button></div>
@@ -181,6 +203,7 @@ ${forecast(say, place, city, now, time)}</div>
 <div class="side">${mapBlock(say, place)}
 ${roads && roadsBlock(say, roads, now, time)}
 ${water && waterBlock(say, water, time)}
+<section id="curieux" class="panel"><h2>${say('Pour les curieux')}</h2><div id="curious" data-slug="${place.slug}"><p class="soft">${say('Lecture des records et des modèles…')}</p></div></section>
 <nav class="panel" aria-labelledby="alentours"><h2 id="alentours">${say('Aux alentours')}</h2><ul class="cities plain">${nearby(place, 6).map(({ slug, name: town, away }) => html`<li><a href="${say.base}/${slug}"><span>${town}</span><span class="soft">${say('{v} km', { v: say.number(Math.max(1, away)) })}</span></a></li>`)}</ul></nav></div>
 </main>`,
   });
@@ -199,7 +222,7 @@ ${sure ? !active.length && html`<p class="soft">${say('Aucun avis officiel en vi
 function nowBlock(say: Say, place: Place, city: City, current: NonNullable<ReturnType<typeof currentAt>>, now: number, time: Clock, air: Air[] | null, observed: Observed | null): Html {
   const { temp, wind, direction } = current.measured ? current.now : current.hour;
   const measured = current.measured ? current.now : null;
-  const tile = (name: string | Html, label: string, value: Html | string, more: Html | string | null = null) => html`<div>${name instanceof Html ? name : icon(name)}<dt>${label}</dt><dd><b>${value}</b>${more && html` <span>${more}</span>`}</dd></div>`;
+  const tile = (name: string | Html, label: string, value: Html | string, ...more: (string | null | undefined)[]) => html`<div>${name instanceof Html ? name : icon(name)}<dt>${label}</dt><dd><b>${value}</b>${more.filter(Boolean).map((text) => html` <span>${text}</span>`)}</dd></div>`;
   // L'icône manque souvent la nuit ou sans observateur : la prévision de l'heure la remplace.
   const near = city.hours[0] ?? null;
   const shown = current.measured ? current.now : current.hour;
@@ -214,29 +237,29 @@ function nowBlock(say: Say, place: Place, city: City, current: NonNullable<Retur
   const speed = (v: number) => say('{v} km/h', { v: say.number(v) });
   const kPa = (v: number) => say('{v} kPa', { v: say.number(v, 1) });
   const far = (km: number) => (km < 1 ? null : say('station à {km} km', { km: say.number(km) }));
-  // Une seule tuile entre le soleil et la lune : la lune reste sous le soleil, dans les deux colonnes.
-  const beside = [
-    uv && tile('uv', say('Indice UV'), uv.split(', ')[0] ?? uv, say.label(uv.split(', ')[1] ?? '')),
-    quality && tile('air', place.name === quality.station ? say('Qualité de l’air') : say('Air, prévu à {name}', { name: quality.station }), quality.value > 10 ? '10+' : say.number(quality.value), say(`risque ${airRisk(quality.value)}`)),
-  ].filter(Boolean);
+  const { sunrise, sunset } = city;
+  const daylight = sunrise && sunset ? Math.round((sunset - sunrise) / 60) : 0;
+  const dayOf = (t: number) => date.format(t * 1000);
   return html`<section class="panel now" data-sky="${sky}"><div class="big"><p class="temp">${say.degrees(temp)}</p>${icon(sky)}</div>
 <p class="say">${condition && say.label(condition)}${measured?.feels != null && html` <span>${say('Ressenti {v}', { v: say.degrees(measured.feels) })}</span>`}</p>
 ${ahead && html`<p class="ahead">${aheadText(say, ahead, time)}</p>`}
 <p class="soft">${station ? say.rich((current as { away: number }).away >= 2 ? 'Mesuré {when}, station {station}, à {km} km' : 'Mesuré {when}, station {station}', station)
     : say('Prévision pour cette heure : aucune mesure récente à moins de 25 km')}</p></section>
 <dl class="tiles panel">
-${wind !== null && tile('wind', say('Vent'), wind ? [speed(wind), say.direction(direction)].filter(Boolean).join(' ') : say('Calme'), measured?.gust ? say('rafales {v}', { v: say.number(measured.gust) }) : null)}
+${wind !== null && tile('wind', say('Vent'), wind ? speed(wind) : say('Calme'), [wind ? say.direction(direction) : '', measured?.gust ? say('rafales {v}', { v: say.number(measured.gust) }) : ''].filter(Boolean).join(say(', ')))}
 ${measured?.humidity != null ? tile('humidity', say('Humidité'), say.percent(measured.humidity)) : observed?.humidity && tile('humidity', say('Humidité'), say.percent(observed.humidity.value), far(observed.humidity.away))}
 ${measured?.pressure != null ? tile('pressure', say('Pression'), kPa(measured.pressure), measured.tendency && say.label(measured.tendency)) : observed?.pressure && tile('pressure', say('Pression'), kPa(observed.pressure.value), far(observed.pressure.away))}
-${observed?.sight && tile('sight', say('Visibilité'), say(observed.sight.most ? '{v} km ou plus' : '{v} km', { v: say.number(observed.sight.km, observed.sight.km < 5 ? 1 : 0) }), far(observed.sight.away))}
-${observed?.ceiling && tile('ceiling', say('Plafond des nuages'), observed.ceiling.value === 'none' ? say('Aucun') : say('{v} m', { v: say.number(observed.ceiling.value) }), far(observed.ceiling.away))}
+${observed?.sight && tile('sight', say('Visibilité'), say('{v} km', { v: say.number(observed.sight.km, observed.sight.km < 5 ? 1 : 0) }), observed.sight.most ? say('ou plus') : null, far(observed.sight.away))}
+${observed?.ceiling && tile('ceiling', say('Plafond nuageux'), observed.ceiling.value === 'none' ? say('Aucun') : say('{v} m', { v: say.number(observed.ceiling.value) }), far(observed.ceiling.away))}
 ${observed?.yesterday && tile('yesterday', say('Hier, max. et min.'), html`<bdi>${say.degrees(observed.yesterday.high)}</bdi> / <bdi>${say.degrees(observed.yesterday.low)}</bdi>`, far(observed.yesterday.away))}
-${city.sunrise && city.sunset && tile('sun', say('Soleil'), html`<span class="times">${time.time(city.sunrise)}</span> <span class="times">${say('à {end}', { end: time.time(city.sunset) })}</span>`)}
-${beside[0]}
-<div class="lune">${moonDisc(moon.age)}<dt>${say('Lune')}</dt><dd><b>${say(moon.name)}</b>
-<span>${say('éclairée à {v}', { v: say.percent(moon.lit * 100) })}</span>
-<span>${[moon.name !== 'Pleine lune' && say('pleine le {date}', { date: date.format(nextFull(now) * 1000) }), ...rises.map(({ t, rises: up }) => say(up ? 'lever {when}' : 'coucher {when}', { when: time.soon(t) }))].filter(Boolean).map((text) => html`<span class="times">${text}</span> `)}</span></dd></div>
-${beside[1]}
+${uv && tile('uv', say('Indice UV'), uv.split(', ')[0] ?? uv, say.label(uv.split(', ')[1] ?? ''))}
+</dl>
+<dl class="tiles panel">
+${sunrise && sunset && tile('sun', sunrise < now || dayOf(sunrise) === dayOf(now) ? say('Lever du soleil') : `${say('Lever du soleil')}${say(', ')}${say('demain')}`, time.time(sunrise),
+    say('coucher à {time}', { time: time.time(sunset) }), say('{h} h {m} min de jour', { h: Math.floor(daylight / 60), m: daylight % 60 }))}
+${quality && tile('air', place.name === quality.station ? say('Qualité de l’air') : say('Air, prévu à {name}', { name: quality.station }), quality.value > 10 ? '10+' : say.number(quality.value), say(`risque ${airRisk(quality.value)}`))}
+${tile(moonDisc(moon.age), say('Lune'), say.percent(moon.lit * 100), say(moon.name), moon.name === 'Pleine lune' ? null : say('pleine le {date}', { date: dayOf(nextFull(now)) }),
+    ...rises.map(({ t, rises: up }) => say(up ? 'lever {when}' : 'coucher {when}', { when: time.soon(t) })))}
 </dl>`;
 }
 

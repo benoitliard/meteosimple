@@ -3,13 +3,17 @@ import type { BanKind } from './fire.ts';
 import { firesMap, roadsMap, waterMap } from './map.ts';
 import { SAY, languageOf } from './lang.ts';
 import type { Say } from './lang.ts';
-import { alertName, briefRow, buoysBlock, cityPage, hereBlock, homePage, isChecked, messagePage, riverPage, searchPage, tideBlock } from './pages.ts';
+import { HELPERS_PATH, helpersPage, alertName, briefRow, buoysBlock, cityPage, hereBlock, homePage, isChecked, messagePage, riverPage, searchPage, tideBlock } from './pages.ts';
 import type { Brief, Water } from './pages.ts';
+import { KP_URL, RIVALS, afternoons, curiousBlock, groundTime, groundUrl, nightsOf, parseGround, parseKp, parseRecords, parseSnowRecords, recordsUrl, rivalTimesUrl, rivalUrl, sample } from './curious.ts';
+import type { Compared, Curious, Rival } from './curious.ts';
+import { CHARGERS_URL, gasUrl, parseChargers, parseGas } from './energy.ts';
+import { collect, pastOf } from './history.ts';
 import { dailyUrl, hourlyUrl, observedAt, parseDaily, parseHourly } from './observed.ts';
 import type { Observed } from './observed.ts';
 import { guess, placeOf, slugs, zoneOf } from './places.ts';
-import type { Place } from './places.ts';
-import { GRID, NEXT_URL, TIMES_URL, coverUrl, isOffered, nextTimes, parseCover, parseRun, parseTimes, tileUrl } from './radar.ts';
+import type { Place, Point } from './places.ts';
+import { FLASHES_URL, GRID, NEXT_URL, SATELLITE_URL, TIMES_URL, coverUrl, isOffered, isSeen, lastTime, nextTimes, satelliteTimes, satelliteUrl, parseCover, parseRun, parseTimes, tileUrl } from './radar.ts';
 import { find } from '../public/search.js';
 import { parseCameras, parseEvents, parseSegments, parseWorks, roadsAt, roadsUrl } from './roads.ts';
 import { buoysUrl, isSea, packSea, parseBuoys, seaTimesUrl, seaUrls } from './sea.ts';
@@ -17,6 +21,7 @@ import type { SeaKind } from '../public/sea.js';
 import { SEA } from '../public/sea.js';
 import { isSky, packSky, skyTimesUrl, skyUrl } from './sky.ts';
 import type { SkyKind } from '../public/sky.js';
+import { skyAt } from '../public/sky.js';
 import { MODELS, checkSnow, isPlanned, keyOf, packSnow, parseSnowRun, partsOf, smooth, planFrom, planNow, snowTimesUrl, snowUrl, stepsOf } from './snow.ts';
 import type { Model, Plan } from './snow.ts';
 import { snowAt } from '../public/snow.js';
@@ -156,6 +161,32 @@ async function radarTile(ctx: ExecutionContext, t: number, spot: [number, number
   }));
 }
 
+/** Dernière image que le satellite et le réseau de foudre ont tous les deux. */
+const readSatellite = async (ctx: ExecutionContext) => Math.min(...(await Promise.all([shared(ctx, 'satellite', SATELLITE_URL, 'xml', lastTime, 3 * MINUTE), shared(ctx, 'foudre', FLASHES_URL, 'xml', lastTime, 3 * MINUTE)])).map(({ data }) => data));
+async function satelliteImage(ctx: ExecutionContext, kind: 'nuages' | 'foudre', t: number): Promise<Response> {
+  if (!isSeen(await readSatellite(ctx), t)) return json({ error: 'Heure non offerte.' }, 404);
+  const type = kind === 'nuages' ? 'image/jpeg' : 'image/png';
+  return kept(ctx, `satellite/${kind}/${t}`, async () => new Response((await download(satelliteUrl(kind, t), type)).body, { headers: { ...HEADERS, 'content-type': type, 'cache-control': 'public, max-age=14400, immutable' } }));
+}
+
+/** Prix du matin. Avant leur publication, ceux de la veille servent, avec leur date. */
+async function readGas(ctx: ExecutionContext) {
+  const day = (t: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', dateStyle: 'short' }).format(t * 1000);
+  return reuse(ctx, 'essence', async () => {
+    for (const date of [day(seconds()), day(seconds() - 24 * HOUR)]) {
+      const list = await orNull(download(gasUrl(date), 'json').then(async (response) => parseGas(await response.text())));
+      if (list) return { date, list };
+    }
+    throw new Error('prix absents');
+  }, 60 * MINUTE);
+}
+async function energy(ctx: ExecutionContext) {
+  const [gas, sites] = await Promise.all([orNull(readGas(ctx)), orNull(shared(ctx, 'bornes', CHARGERS_URL, 'csv', parseChargers, 12 * 60 * MINUTE))]);
+  if (!gas && !sites) throw new Error('essence et bornes absentes');
+  const recent = gas && seconds() - Date.parse(`${gas.data.date}T12:00:00Z`) / 1000 < 3 * 24 * HOUR ? gas.data : null; // un vieux prix ne sert plus
+  return { date: recent?.date ?? null, gas: recent?.list ?? null, sites: sites?.data ?? null };
+}
+
 async function windGrid(ctx: ExecutionContext, run: number, t: number): Promise<Response> {
   if (!isBlowing((await readWinds(ctx)).data, run, t)) return json({ error: 'Heure non offerte.' }, 404);
   return kept(ctx, `vent/${run}/${t}`, async () => {
@@ -197,6 +228,45 @@ async function snowHere(ctx: ExecutionContext, { at }: Place) {
   return { from: plan.from, fineUntil: plan.fine + MODELS.fin.reach, steps };
 }
 
+/** Un modèle, lu une fois par calcul pour tous les lieux. */
+async function readRival(ctx: ExecutionContext, rival: Rival, days: number[], slug: string): Promise<Compared> {
+  const run = (await shared(ctx, `modele/${rival}`, rivalTimesUrl(rival), 'xml', parseSnowRun, 10 * MINUTE)).data;
+  if (seconds() - run > 36 * HOUR) throw new Error('calcul trop ancien');
+  const copy = await kept(ctx, `modele/${rival}/${run}/${days[0]}`, async () => {
+    const points = slugs().map((one) => (placeOf(one) as Place).at);
+    const values = await Promise.all(days.map(async (t) => (t > run + RIVALS[rival].reach ? null : sample(parseTiff(await (await download(rivalUrl(rival, run, t), 'image/tiff')).arrayBuffer()), points))));
+    return json(values, 200, 21600);
+  });
+  const at = slugs().indexOf(slug);
+  return { rival, run, temps: (await copy.json() as ((number | null)[] | null)[]).map((values) => values?.[at] ?? null) };
+}
+const readGround = (ctx: ExecutionContext) => reuse(ctx, 'sol', async () => {
+  const t = groundTime(seconds());
+  const [today, yesterday] = await Promise.all([t, t - 24 * HOUR].map(async (hour) => (await download(groundUrl(hour), 'json')).text())) as [string, string];
+  return parseGround(today, yesterday);
+}, 60 * MINUTE);
+async function readCurious(ctx: ExecutionContext, say: Say, place: Place): Promise<Curious> {
+  const now = seconds();
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: zoneOf(place.at), dateStyle: 'short' }).format(now * 1000).slice(5);
+  const days = afternoons(now);
+  const known = async <T>(copy: Promise<{ data: T; failing: boolean; at: number }>) => { const read = await orNull(copy); return read && now - read.at < 24 * HOUR ? read.data : null; };
+  const [records, snowRecords, ground, kp, city, ...models] = await Promise.all([
+    known(shared(ctx, `records/${day}`, recordsUrl('temperature', day), 'json', parseRecords, 12 * 60 * MINUTE)), known(shared(ctx, `records-neige/${day}`, recordsUrl('snowfall', day), 'json', parseSnowRecords, 12 * 60 * MINUTE)),
+    known(readGround(ctx)), known(shared(ctx, 'kp', KP_URL, 'json', parseKp, 60 * MINUTE)), orNull(readCity(ctx, place.station, say)),
+    ...(Object.keys(RIVALS) as Rival[]).map((rival) => orNull(readRival(ctx, rival, days, place.slug))),
+  ]);
+  const clouds = await Promise.all((kp ? nightsOf(kp, place.at, now) : []).map(({ t }) => orNull(cloudsAt(ctx, place.at, t))));
+  return { records, snowRecords, ground, kp, clouds, days, high: city && now - city.data.issued < 24 * HOUR ? city.data.days[0]?.day?.temp ?? null : null, models: models.filter((one) => one !== null) };
+}
+/** Nuages prévus en un lieu. Au-delà des 48 heures du modèle : inconnus. */
+async function cloudsAt(ctx: ExecutionContext, at: Point, t: number): Promise<number | null> {
+  const { run, times } = (await readSky(ctx, 'nuages')).data;
+  const hour = Math.round(t / HOUR) * HOUR;
+  if (!times.includes(hour) || at[1] > 52.9) return null;
+  const grid = await skyGrid(ctx, 'nuages', run, hour);
+  return grid.ok ? skyAt('nuages', new Uint8Array(await grid.arrayBuffer()), ...at) : null;
+}
+
 async function seaGrid(ctx: ExecutionContext, kind: SeaKind, run: number, t: number): Promise<Response> {
   if (!isBlowing((await readForecast(ctx, kind)).data, run, t)) return json({ error: 'Heure non offerte.' }, 404);
   return kept(ctx, `mer/${kind}/${run}/${t}`, async () => {
@@ -216,7 +286,8 @@ async function assistant(request: Request, env: Env, ctx: ExecutionContext, orig
     observed: (place) => readObserved(ctx, place),
     air: async ({ at }) => { const id = airStation(at); return id ? orNull(readAir(ctx, id, say)) : null; },
     alerts: () => orNull(readAlerts(ctx, say)), fires: () => readFires(ctx), tide: (port) => readPort(ctx, port), roads: () => readRoads(ctx, say),
-    marine: () => orNull(readMarine(ctx, say)), buoys: () => orNull(readBuoys(ctx)), stations: () => orNull(readStations(ctx)), snow: (place) => orNull(snowHere(ctx, place)),
+    marine: () => orNull(readMarine(ctx, say)), buoys: () => orNull(readBuoys(ctx)), stations: () => orNull(readStations(ctx)), snow: (place) => orNull(snowHere(ctx, place)), energy: () => orNull(energy(ctx)), curious: (place) => readCurious(ctx, say, place),
+    past: (place, from, to, hourly) => orNull(reuse(ctx, `passe/${place.slug}/${from}/${to}/${hourly ? 'heure' : 'jour'}`, () => pastOf(env.HISTORY, place.at, from, to, hourly), 10 * MINUTE)),
   }, origin);
   const response = await handler.fetch(request);
   const headers = new Headers(response.headers);
@@ -243,6 +314,11 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     const place = placeOf(pathname.slice('/api/ici/'.length));
     return place ? json((await here(ctx, say, place)).text) : json({ error: 'Lieu inconnu.' }, 404);
   }
+  if (pathname.startsWith('/api/curieux/')) {
+    const place = placeOf(pathname.slice('/api/curieux/'.length));
+    if (!place) return json({ error: 'Lieu inconnu.' }, 404);
+    return kept(ctx, `curieux/${say.lang}/${place.slug}`, async () => json(curiousBlock(say, place, await readCurious(ctx, say, place), seconds()).text, 200, 600));
+  }
   if (pathname === '/recherche') {
     const query = (searchParams.get('q') ?? '').slice(0, 80);
     const found = find(slugs().map((slug) => placeOf(slug) as Place), query, 20);
@@ -261,6 +337,10 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   }
   const [, run, t, column, row] = /^\/api\/radar\/(?:prevu\/(\d{10})\/)?(\d{10})\/(?:(\d)\/(\d)|tout)\.png$/.exec(pathname) ?? [];
   if (t) return radarTile(ctx, Number(t), column ? [Number(column), Number(row)] : null, run ? Number(run) : null);
+  if (pathname === '/api/satellite') return json({ times: satelliteTimes(await readSatellite(ctx)) });
+  const [, shot, picture] = /^\/api\/satellite\/(nuages|foudre)\/(\d{10})\.(?:jpg|png)$/.exec(pathname) ?? [];
+  if (picture) return satelliteImage(ctx, shot as 'nuages' | 'foudre', Number(picture));
+  if (pathname === '/api/essence') return kept(ctx, 'carte/essence', async () => json(await energy(ctx), 200, 900));
   if (pathname === '/api/vent') return json((await readWinds(ctx)).data, 200, 300);
   const [, blown, hour] = /^\/api\/vent\/(\d{10})\/(\d{10})\.bin$/.exec(pathname) ?? [];
   if (hour) return windGrid(ctx, Number(blown), Number(hour));
@@ -280,6 +360,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   if (smokedAt) return smokeGrid(ctx, Number(smoked), Number(smokedAt));
   if (pathname === '/api/feux') return kept(ctx, `carte/feux/${say.lang}`, async () => json(firesMap(say, await readFires(ctx), seconds()), 200, 300));
   if (pathname === '/api/bouees') return json(buoysBlock(say, await readBuoys(ctx), seconds()).text, 200, 300);
+  if (pathname === HELPERS_PATH) return page(helpersPage(say, origin));
   if (pathname === '/fleuve') return page(riverPage(say, origin, await orNull(readMarine(ctx, say)), searchParams.get('port'), seconds()));
   if (pathname === '/api/routes') return kept(ctx, `carte/routes/${say.lang}`, async () => json(roadsMap(say, await readRoads(ctx, say, true), seconds()), 200, 120));
   if (pathname === '/api/eau') return kept(ctx, `carte/eau/${say.lang}`, async () => json(waterMap(say, await readStations(ctx), seconds()), 200, 300));
@@ -290,7 +371,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     return json(tideBlock(say, port, turns, sea, seconds()).text);
   }
   if (pathname === '/sitemap.xml') {
-    const urls = ['', '/en', '/es', '/ar'].flatMap((base) => [base || '/', `${base}/fleuve`, ...slugs().map((slug) => `${base}/${slug}`)]).map((path) => `<url><loc>${origin}${path}</loc></url>`).join('');
+    const urls = ['', '/en', '/es', '/ar'].flatMap((base) => [base || '/', `${base}/fleuve`, `${base}${HELPERS_PATH}`, ...slugs().map((slug) => `${base}/${slug}`)]).map((path) => `<url><loc>${origin}${path}</loc></url>`).join('');
     return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`, { headers: { 'content-type': 'application/xml', 'cache-control': 'public, max-age=86400' } });
   }
   const place = placeOf(pathname.slice(1));
@@ -314,5 +395,8 @@ export default {
       console.error(JSON.stringify({ message: 'demande en échec', path: url.pathname, error: message(error) }));
       return json({ error: 'Source indisponible pour le moment.' }, 502);
     }
+  },
+  async scheduled(_event, env) {
+    await collect(env.HISTORY, seconds(), async (url) => (await download(url, 'json')).text());
   },
 } satisfies ExportedHandler<Env>;

@@ -93,7 +93,7 @@ export function clock(say: Say, zone: string, now: number) {
     time: whole, weekday, hour,
     /** « à 5 h 00 », ou « mercredi à 16 h 00 » pour un autre jour. */
     when: (t: number) => (today(t) ? words.at(whole(t)) : `${words.on(weekday(t))} ${words.at(whole(t))}`),
-    soon: (t: number) => (today(t) ? whole(t) : `${day(t) === next ? say('demain') : words.on(weekday(t))} ${words.at(whole(t))}`),
+    soon: (t: number) => (today(t) ? words.at(whole(t)) : `${day(t) === next ? say('demain') : words.on(weekday(t))} ${words.at(whole(t))}`),
     /** Sans mot de liaison : « 5 h 00 », « mercredi, 16 h 00 ». */
     bare: (t: number) => (today(t) ? whole(t) : say('{day}, {time}', { day: weekday(t), time: whole(t) })),
     around: (t: number) => `${far(t) && `${words.on(far(t))} `}${words.around(spoken(t))}`,

@@ -4,7 +4,12 @@ import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { find } from '../public/search.js';
 import { isInside, kmBetween } from '../public/smoke.js';
+import { RIVALS, groundAt, kpNeeded, nightsOf, recordsAt, risen } from './curious.ts';
+import type { Curious } from './curious.ts';
+import type { Gas, Site } from './energy.ts';
 import type { Ban, Fire } from './fire.ts';
+import { dayOf } from './history.ts';
+import type { Past } from './history.ts';
 import type { Observed } from './observed.ts';
 import { isChecked } from './pages.ts';
 import { placeOf, slugs, zoneOf } from './places.ts';
@@ -38,9 +43,12 @@ export interface Reads {
   buoys: () => Promise<Copy<Buoy[]> | null>;
   stations: () => Promise<Copy<Station[]> | null>;
   snow: (place: Place) => Promise<{ from: number; fineUntil: number; steps: [number, number][] } | null>;
+  energy: () => Promise<{ date: string | null; gas: Gas[] | null; sites: Site[] | null } | null>;
+  curious: (place: Place) => Promise<Curious>;
+  past: (place: Place, from: string, to: string, hourly: boolean) => Promise<Copy<Past> | null>;
 }
 
-const INSTRUCTIONS = `Météo, neige, avis, marées, routes et fleuve pour tout le Québec, lus par Météo simple.
+const INSTRUCTIONS = `Météo, neige, avis, marées, routes, essence, bornes, aurores, records, fleuve et mesures passées pour tout le Québec, lus par Météo simple.
 Donne le nom d'une ville ou d'un village. S'il en existe plusieurs, l'outil rend une liste : reprends l'appel avec un « id ».
 Les heures sont locales. « inconnu » veut dire que la source ne répond pas : ce n'est jamais une bonne nouvelle, ni « aucun ».
 Les textes officiels sont ceux de la source : cite-les sans les changer.
@@ -141,6 +149,68 @@ export function createMcp(reads: Reads, origin: string, clock = () => Math.floor
     };
   }
 
+  async function energy(place: Place) {
+    const known = await reads.energy();
+    const near = <T extends Gas | Site>(list: T[]) => list.map((one) => ({ one, away: kmBetween(place.at, [one[0], one[1]]) })).filter(({ away }) => away < 30).sort((a, b) => a.away - b.away);
+    const gas = known?.gas && near(known.gas).filter(({ one }) => one[4] !== null).sort((a, b) => (a.one[4] as number) - (b.one[4] as number) || a.away - b.away);
+    return {
+      rayon_km: 30,
+      essence: !gas ? unknown('les prix ne se chargent pas') : { prix_du: `${known?.date} 07:00`, unite: 'cents le litre', stations: gas.length,
+        moins_cheres: gas.slice(0, 10).map(({ one, away }) => ({ banniere: one[2] || null, adresse: one[3], ordinaire: one[4], super: one[5], diesel: one[6], distance_km: round(away) })) },
+      bornes: !known?.sites ? unknown('les bornes ne se chargent pas') : near(known.sites).slice(0, 10).map(({ one, away }) => ({ nom: one[2], adresse: one[3], rapides: one[4], niveau_2: one[5], puissance_max_kw: one[6], distance_km: round(away) })),
+      note: 'Prix relevés une fois par jour, à 7 h : ils ont pu changer. Bornes du Circuit électrique seulement, sans dire si elles sont libres.',
+      sources: 'Régie de l’énergie ; Circuit électrique (CC-BY 4.0), données simplifiées',
+    };
+  }
+
+  async function curious(place: Place) {
+    const now = clock();
+    const when = timeIn(zoneOf(place.at));
+    const known = await reads.curious(place);
+    const [record, ground] = [recordsAt(known, place.at), groundAt(known, place.at)];
+    const mark = (one: { value: number; year: number } | null | undefined) => (one ? { valeur: one.value, annee: one.year } : null);
+    return {
+      records_du_jour: !known.records ? unknown('les records ne se chargent pas') : record ? { station: record.name, distance_km: round(record.away, 0), depuis: record.since, max_c: mark(record.high), min_c: mark(record.low), neige_cm: mark(record.snow) } : 'aucune station proche',
+      neige_au_sol: !known.ground ? unknown('la hauteur de neige ne se charge pas') : { ici: ground ? { cm: round(ground.cm, 0), changement_24_h_cm: round(ground.change, 0), distance_km: round(ground.away, 0) } : 'aucune station proche', plus_fortes_hausses_24_h: risen(known.ground).map(({ name, change }) => ({ pres_de: name, cm: round(change, 0) })) },
+      aurores: !known.kp ? unknown('la prévision des aurores ne se charge pas') : { kp_necessaire_ici: kpNeeded(place.at), nuits: nightsOf(known.kp, place.at, now).map(({ t, kp, chance }, i) => ({ vers: when(t), kp: round(kp), aurores: chance, nuages_pct: round(known.clouds[i], 0) })) },
+      modeles: known.models.length < 2 ? unknown('la comparaison ne se charge pas') : { heures: known.days.map(when), temperature_c: Object.fromEntries(known.models.map(({ rival, temps }) => [RIVALS[rival].name, temps])), note: 'GEML est un modèle d’intelligence artificielle. null : hors de portée du modèle.' },
+      sources: `${SOURCE} ; NOAA (indice Kp)`,
+    };
+  }
+
+  async function history(place: Place, { du, au, detail = 'jour' }: Args) {
+    const now = clock();
+    const when = timeIn(zoneOf(place.at));
+    const hourly = detail === 'heure';
+    const [today, longest] = [dayOf(now), hourly ? 7 : 366];
+    const shift = (day: string, by: number) => new Date(Date.parse(`${day}T12:00:00Z`) + by * 24 * HOUR * 1000).toISOString().slice(0, 10);
+    const to = au && au < today ? au : today;
+    const from = du ?? shift(to, hourly ? -1 : -7);
+    if ([from, to].some((day) => Number.isNaN(Date.parse(day)))) return { erreur: 'Date impossible.' };
+    if (from > to) return { erreur: 'La date « du » vient après la date « au », ou elle est à venir.' };
+    if (shift(from, longest) <= to) return { erreur: `Période trop longue : ${longest} jours au plus avec detail « ${detail} ».` };
+    const known = await reads.past(place, from, to, hourly);
+    const past = known?.data;
+    const days = past?.days ?? [];
+    const [hot, cold, blown] = [days.toSorted((a, b) => b.high - a.high)[0], days.toSorted((a, b) => a.low - b.low)[0], days.filter(({ gust }) => gust !== null).toSorted((a, b) => (b.gust as number) - (a.gust as number))[0]];
+    const wet = days.map(({ rain }) => rain).filter((v) => v !== null);
+    return {
+      periode: { du: from, au: to }, historique_depuis: when(past?.since),
+      ...(!past ? { mesures: unknown('l’historique ne répond pas') } : !past.station ? { mesures: unknown('aucune mesure gardée à moins de 40 km pour cette période') } : {
+        station: { nom: past.station.name, distance_km: round(past.station.away, 0) },
+        ...(hourly ? { colonnes: ['heure', 'temperature_c', 'humidite_pct', 'vent_kmh', 'rafale_max_kmh', 'pression_kpa', 'precipitations_mm', 'neige_au_sol_cm'],
+          mesures: past.hours.map((one) => [when(one.t), round(one.temp), round(one.humidity, 0), round(one.wind, 0), round(one.gust, 0), one.pressure === null ? null : round(one.pressure / 10), round(one.rain), round(one.snow, 0)]) } : {
+          bilan: { jours_mesures: past.days.length, plus_chaud: hot && { jour: hot.day, c: round(hot.high) }, plus_froid: cold && { jour: cold.day, c: round(cold.low) }, plus_forte_rafale: blown && { jour: blown.day, kmh: round(blown.gust, 0) },
+            precipitations_mm: wet.length ? { total: round(wet.reduce((sum, v) => sum + v, 0)), jours_complets: wet.length } : null },
+          colonnes: ['jour', 'max_c', 'min_c', 'rafale_max_kmh', 'precipitations_mm', 'neige_au_sol_cm'],
+          mesures: past.days.map((one) => [one.day, round(one.high), round(one.low), round(one.gust, 0), round(one.rain), round(one.snow, 0)]),
+        }),
+      }),
+      note: `null : non mesuré. Une journée va de 1 h à 1 h, heure normale de l’Est.${hourly ? '' : ' La journée en cours n’y est pas : utilise detail « heure ».'} Mesures automatiques, non révisées. Pour les années passées : https://climat.meteo.gc.ca`,
+      sources: SOURCE,
+    };
+  }
+
   async function tide(place: Place) {
     const now = clock();
     const port = portNear(place.at);
@@ -210,16 +280,21 @@ export function createMcp(reads: Reads, origin: string, clock = () => Math.floor
 
   const lieu = z.string().min(2).max(80).describe('Ville ou village du Québec, par exemple « Gaspé », ou l’« id » rendu par un appel précédent.');
   const needed = z.object({ lieu });
-  type Args = { lieu?: string | undefined; route?: string | undefined };
+  const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional();
+  type Args = { lieu?: string | undefined; route?: string | undefined; du?: string | undefined; au?: string | undefined; detail?: 'jour' | 'heure' | undefined };
   /** Cherche le lieu, puis lit. */
-  const at = (read: (place: Place) => Promise<object>) => async ({ lieu: asked }: Args) => {
-    const found = lookup(asked ?? '');
-    return 'answer' in found ? found.answer : { lieu: placeHead(found.place), ...await read(found.place) };
+  const at = (read: (place: Place, args: Args) => Promise<object>) => async (args: Args) => {
+    const found = lookup(args.lieu ?? '');
+    return 'answer' in found ? found.answer : { lieu: placeHead(found.place), ...await read(found.place, args) };
   };
   const TOOLS: [name: string, title: string, description: string, schema: z.ZodObject, read: (args: Args) => Promise<object>][] = [
     ['meteo', 'Météo d’un lieu', 'Temps qu’il fait et prévisions officielles pour un lieu du Québec : température, vent, humidité, pression, visibilité, plafond des nuages, extrêmes de la veille, 24 prochaines heures, prochains jours et qualité de l’air. Pour les tempêtes et les alertes, utilise « avis ».', needed, at(weather)],
     ['avis', 'Avis officiels', 'Avis météo d’Environnement Canada en vigueur dans un lieu du Québec (tempête, verglas, froid, chaleur, smog), interdictions liées aux feux de forêt et foyer d’incendie le plus proche.', needed, at(warnings)],
     ['neige', 'Neige à venir', 'Centimètres de neige prévus dans un lieu du Québec, accumulés depuis maintenant : toutes les 12 heures pendant 3 jours, puis chaque soir jusqu’à 10 jours si la source le permet.', needed, at(snow)],
+    ['essence', 'Essence et bornes', 'Prix de l’essence relevés à 7 h dans les stations à moins de 30 km d’un lieu du Québec, de la moins chère à la plus chère, et bornes de recharge du Circuit électrique les plus proches.', needed, at(energy)],
+    ['curiosites', 'Records, aurores et modèles', 'Pour un lieu du Québec : records de température et de neige du jour, neige au sol, chances d’aurores boréales des trois prochaines nuits, et température de l’après-midi selon quatre modèles.', needed, at(curious)],
+    ['historique', 'Mesures passées', 'Mesures passées de la station la plus proche d’un lieu du Québec : maximum, minimum, rafale, précipitations et neige au sol par jour (jusqu’à un an), ou mesures à l’heure (7 jours au plus). Sans date : les 7 derniers jours. L’historique commence à la date « historique_depuis ».',
+      z.object({ lieu, du: day.describe('Premier jour, AAAA-MM-JJ.'), au: day.describe('Dernier jour, AAAA-MM-JJ. Sans lui : aujourd’hui.'), detail: z.enum(['jour', 'heure']).default('jour') }), at(history)],
     ['maree', 'Marée', 'Prochaines pleines et basses mers estimées près d’un lieu, de Portneuf au golfe et au Saguenay, avec l’état de la mer au large.', needed, at(tide)],
     ['routes', 'Routes', 'État des routes, fermetures, avertissements et travaux de Québec 511, près d’un lieu ou pour une route. Donne au moins l’un des deux.',
       z.object({ lieu: lieu.optional(), route: z.string().regex(/^\d{1,3}$/).optional().describe('Numéro de la route ou de l’autoroute, par exemple 20 ou 138.') }),
