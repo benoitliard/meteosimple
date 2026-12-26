@@ -149,6 +149,11 @@ footer p + p { margin-top: 8px; }
 .roads li p { font-size: 16px; white-space: pre-line; }
 .roads li .soft { font-size: 15px; }
 .roads li a { display: block; padding: 4px 0; }
+.roads .camera { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.roads .camera::after { content: 'Voir'; flex: none; color: var(--soft); font-size: 15px; }
+.roads .camera[aria-expanded="true"]::after { content: 'Fermer'; }
+.roads video { display: block; width: 100%; max-width: 480px; height: auto; aspect-ratio: 352 / 240; margin: 6px 0; background: #000; }
+.roads video[hidden] { display: none; }
 .roads details, .roads > .soft { border-top: 1px solid var(--line); }
 .roads summary { display: flex; justify-content: space-between; align-items: center; min-height: 48px; cursor: pointer; list-style: none; }
 .roads summary::-webkit-details-marker { display: none; }

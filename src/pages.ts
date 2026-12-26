@@ -244,6 +244,6 @@ ${first.length > 0 && html`<ul>${first.slice(0, MOST_ROADS)}</ul>`}
 ${fold('Autres tronçons à surveiller', first.slice(MOST_ROADS))}
 ${fold('Tronçons dégagés', good)}
 ${fold('Travaux et avertissements', notes)}
-${fold('Caméras de circulation', cameras.slice(0, CAMERAS).map(({ id, name }) => html`<li><a href="https://www.quebec511.info/Carte/Fenetres/FenetreVideo.html?id=${id}" rel="noopener">${name}</a></li>`))}
+${fold('Caméras de circulation', cameras.slice(0, CAMERAS).map(({ id, name }) => html`<li><a data-camera="${id}" href="https://www.quebec511.info/Carte/Fenetres/FenetreVideo.html?id=${id}" rel="noopener">${name}</a></li>`))}
 <p class="soft">À moins de ${NEAR} km${roads.at !== null && `, lu ${time.when(roads.at)}`}. Avant de partir, vérifie sur <a href="https://www.quebec511.info/fr/" rel="noopener">Québec 511</a>.</p></section>`;
 }

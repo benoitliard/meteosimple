@@ -125,3 +125,41 @@ if (radar) {
 // Une page laissée ouverte se relit au retour.
 const opened = Date.now();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - opened > 10 * 60_000 && !input.value) location.reload(); });
+
+// Caméras de Québec 511 : la vidéo joue dans la page, une à la fois. Sans ce fichier, le lien ouvre Québec 511.
+let playing = null;
+for (const link of document.querySelectorAll('a[data-camera]')) {
+  const name = link.textContent;
+  const button = Object.assign(document.createElement('button'), { type: 'button', className: 'camera', textContent: name });
+  const box = document.createElement('div');
+  const stop = () => {
+    const player = box.querySelector('video');
+    if (player) { player.pause(); player.removeAttribute('src'); player.load(); } // arrête aussi le téléchargement
+    box.replaceChildren();
+    button.setAttribute('aria-expanded', 'false');
+    playing = null;
+  };
+  button.setAttribute('aria-expanded', 'false');
+  button.addEventListener('click', () => {
+    const open = button.getAttribute('aria-expanded') === 'true';
+    playing?.();
+    if (open) return;
+    const player = Object.assign(document.createElement('video'), { controls: true, loop: true, playsInline: true, width: 352, height: 240 });
+    player.muted = true; // sans cela, le navigateur refuse la lecture automatique
+    player.autoplay = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    player.setAttribute('aria-label', `Caméra : ${name}`);
+    const state = Object.assign(document.createElement('p'), { className: 'soft' });
+    state.setAttribute('role', 'status');
+    player.addEventListener('error', () => {
+      if (!player.isConnected) return;
+      player.hidden = true;
+      state.textContent = 'Vidéo indisponible pour le moment.';
+    });
+    link.textContent = 'Voir chez Québec 511';
+    box.append(player, state, link);
+    button.setAttribute('aria-expanded', 'true');
+    playing = stop;
+    player.src = `https://www.quebec511.info/Carte/Fenetres/camera.ashx?id=${link.dataset.camera}&format=mp4`;
+  });
+  link.replaceWith(button, box);
+}
