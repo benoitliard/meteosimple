@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
-import { BIRDS, CELLS, PERIODS, bestMonths, birdColors, daysOf, oneIn, parseBirds, periodOf, shareAt, written } from '../public/birds.js';
+import { BIRDS, CELLS, PERIODS, bestMonths, birdColors, daysOf, oneIn, parseBirds, periodOf, seasonOf, shareAt, written } from '../public/birds.js';
 
 const { birds } = parseBirds(JSON.parse(readFileSync(new URL('../public/oiseaux.json', import.meta.url), 'utf8')));
 const HERE = [-70.505, 47.441]; // Baie-Saint-Paul
@@ -30,6 +30,16 @@ test('oiseaux : les saisons connues ressortent des données', () => {
   assert.equal(shareAt(birds.oie, 6, -77, 52.8), null); // Baie-James : trop peu de gens
   assert.deepEqual(bestMonths(flat(0.05), ...HERE), { all: true, spans: [] });
   assert.deepEqual(bestMonths(flat(null), ...HERE), { all: false, spans: [] });
+});
+
+test('oiseaux : ceux du moment passent en premier', () => {
+  const on = (month, day) => seasonOf(birds, periodOf(new Date(2026, month, day)), ...HERE);
+  const [winter, spring, summer] = [on(0, 10), on(4, 20), on(6, 10)];
+  assert.ok(['harfang', 'jaseur'].every((key) => winter.now.includes(key)) && ['colibri', 'jaune', 'flamboyante'].every((key) => winter.later.includes(key)));
+  assert.ok(['jaune', 'croupion', 'flamboyante'].every((key) => spring.now.includes(key)) && spring.later.includes('harfang'));
+  assert.ok(summer.now.includes('colibri') && summer.later.includes('plectrophane'));
+  for (const { now, later } of [winter, spring, summer]) assert.deepEqual([...now, ...later].sort(), BIRDS.map(([key]) => key).sort());
+  assert.deepEqual(seasonOf(birds, 6, 2.35, 48.85).now, []); // hors de la carte : aucun ordre
 });
 
 test('oiseaux : sans observation, la carte reste nue', () => {

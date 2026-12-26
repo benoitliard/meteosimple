@@ -11,7 +11,7 @@ En ligne : **[meteosimple.org](https://meteosimple.org)**
 - **Météo :** conditions actuelles, prochaines heures, prochains jours et avis d'Environnement Canada.
 - **Pour les curieux :** records du jour, neige au sol, chances d'aurores boréales et accord entre quatre modèles.
 - **Carte à onglets :** radar avec la prochaine heure, satellite et foudre, prix de l'essence, bornes de recharge, neige à venir jusqu'à 10 jours, température, nuages et vent prévus, circulation, cours d'eau avec les courants du Saint-Laurent, feux et fumée, et oiseaux. L'onglet « Feux et fumée » réunit la fumée prévue près du sol, les foyers vus par satellite et les interdictions du Québec.
-- **Oiseaux :** où et quand huit espèces passent au Québec, par demi-mois. C'est une moyenne de 2021 à 2025, pas un suivi en direct.
+- **Oiseaux :** où et quand treize espèces passent au Québec, par demi-mois. Celles du moment sont en premier dans la liste. C'est une moyenne de 2021 à 2025, pas un suivi en direct.
 - **Routes :** état des routes, fermetures, travaux et caméras de Québec 511.
 - **Mesures :** humidité, pression, visibilité, plafond des nuages et extrêmes de la veille, si une station les mesure à moins de 25 km.
 - **Eau :** niveau et débit des cours d'eau, météo maritime et marées estimées, là où elles ont du sens.

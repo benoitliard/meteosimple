@@ -18,8 +18,11 @@ export const BIRDS = [
   ['carouge', 'Carouge à épaulettes', 'Agelaius phoeniceus'], ['merle', 'Merle d’Amérique', 'Turdus migratorius'],
   ['hirondelle', 'Hirondelle bicolore', 'Tachycineta bicolor'], ['colibri', 'Colibri à gorge rubis', 'Archilochus colubris'],
   ['heron', 'Grand héron', 'Ardea herodias'], ['harfang', 'Harfang des neiges', 'Bubo scandiacus'],
+  ['jaune', 'Paruline jaune', 'Setophaga aestiva'], // « petechia » avant 2025 : ce nom n'a plus d'observation au Québec
+  ['croupion', 'Paruline à croupion jaune', 'Setophaga coronata'], ['flamboyante', 'Paruline flamboyante', 'Setophaga ruticilla'],
+  ['jaseur', 'Jaseur boréal', 'Bombycilla garrulus'], ['plectrophane', 'Plectrophane des neiges', 'Plectrophenax nivalis'],
 ];
-/** Oiseau montré d'abord, de janvier à décembre. */
+/** Oiseau montré d'abord, de janvier à décembre, si les données ne le disent pas. */
 const SEASON = ['harfang', 'harfang', 'bernache', 'oie', 'hirondelle', 'colibri', 'colibri', 'colibri', 'heron', 'oie', 'oie', 'harfang'];
 export const birdOf = (date) => SEASON[date.getMonth()];
 
@@ -88,6 +91,16 @@ export function bestMonths(bird, lon, lat) {
     spans.push([month, end % 12]);
   }
   return { all: false, spans };
+}
+
+/** Clés des oiseaux notés ici à cette période, les plus près de leur meilleur moment d'abord, puis les autres. `now` est vide si trop peu de gens observent ici. */
+export function seasonOf(birds, period, lon, lat) {
+  const near = new Map(BIRDS.map(([key]) => {
+    const shares = PERIODS.map((one) => shareAt(birds[key], one, lon, lat) ?? 0);
+    return [key, oneIn(shares[period]) === null ? 0 : shares[period] / Math.max(...shares)];
+  }));
+  const keys = [...near.keys()].sort((a, b) => near.get(b) - near.get(a));
+  return { now: keys.filter((key) => near.get(key) >= 0.25), later: keys.filter((key) => near.get(key) < 0.25) };
 }
 
 /** Force -> couleur et opacité. Sans couleur : presque aucune observation, ou trop peu de gens pour le dire. */

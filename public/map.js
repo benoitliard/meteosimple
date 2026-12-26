@@ -1,6 +1,6 @@
 // Carte à onglets : radar, vent prévu, circulation et cours d'eau, centrée sur le lieu.
 // Tout se charge au besoin : la bibliothèque quand la carte approche de l'écran, chaque couche à l'ouverture de son onglet.
-import { BIRDS, BIRD_BOX, BIRD_SCALE, PERIODS, bestMonths, birdColors, birdOf, daysOf, oneIn, parseBirds, periodOf, shareAt } from './birds.js';
+import { BIRDS, BIRD_BOX, BIRD_SCALE, PERIODS, bestMonths, birdColors, birdOf, daysOf, oneIn, parseBirds, periodOf, seasonOf, shareAt } from './birds.js';
 import { cameraPage, openCamera } from './camera.js';
 import { AROUND, cheapest, energyMarks, nearestFast, readEnergy, routeTo } from './energy.js';
 import { DRAWN_WEST, LAND, latOf, lonOf, xOf, yOf } from './geo.js';
@@ -281,7 +281,17 @@ export function start(section) {
   const birds = node('select', { class: 'bird', 'aria-label': tr('Oiseau') }, ...BIRDS.map(([key, text]) => node('option', { value: key }, tr(text))));
   birds.value = bird;
   birds.hidden = true;
-  birds.addEventListener('change', () => { bird = birds.value; update(); });
+  let picked = false; // oiseau choisi par la personne
+  birds.addEventListener('change', () => { bird = birds.value; picked = true; update(); });
+  /** Les oiseaux du moment d'abord, selon les observations autour du lieu de la page. */
+  const sortBirds = (data) => {
+    const { now: here, later } = seasonOf(data.birds, periodOf(now), lon, lat);
+    if (!here.length) return;
+    if (!picked) [bird] = here;
+    birds.replaceChildren(...[[tr('En ce moment'), here], [tr('Surtout à un autre moment'), later]].filter(([, keys]) => keys.length)
+      .map(([label, keys]) => node('optgroup', { label }, ...keys.map((key) => node('option', { value: key }, tr(BIRDS.find(([one]) => one === key)[1]))))));
+    birds.value = bird;
+  };
   const group = `couche-${slug}`;
   const tabs = node('div', { class: 'layers', role: 'radiogroup', 'aria-label': tr('Couche de la carte') }, ...layers.map(([key, text]) => {
     const input = node('input', { class: 'sr', type: 'radio', name: group, value: key });
@@ -390,7 +400,7 @@ export function start(section) {
   const monthOf = (month) => new Date(Date.UTC(2025, month, 15)).toLocaleDateString(locale, { timeZone: 'UTC', month: 'long' });
   const birdLine = {
     at: null, times: [], failure: tr('Les données sur les oiseaux ne se chargent pas.'),
-    async open() { await readBirds(); this.times = PERIODS; this.at ??= periodOf(now); },
+    async open() { if (!this.times.length) sortBirds(await readBirds()); this.times = PERIODS; this.at ??= periodOf(now); },
     read: () => readBirds(),
     label: (period) => { const [from, to] = daysOf(period); return shown(new Intl.DateTimeFormat(locale, { timeZone: 'UTC', day: 'numeric', month: 'long' }).formatRange(from, to)); },
     show(period, data) {
@@ -536,7 +546,7 @@ export function start(section) {
     ...Object.fromEntries(Object.keys(KINDS).map((kind) => [kind, seaLine(kind)])),
   };
   const readSatellite = lasting(() => get('/api/satellite'));
-  const readBirds = once(async () => parseBirds(await get('/oiseaux.json?v=1')));
+  const readBirds = once(async () => parseBirds(await get('/oiseaux.json?v=2')));
   const readGas = lasting(async () => { const data = await get('/api/essence'); const known = readEnergy(data); return { date: data.date, ...known, marks: energyMarks(known, ENERGY_WORDS) }; });
   const readRoads = lasting(() => get(`${base}/api/routes`));
   const readWater = lasting(() => get(`${base}/api/eau`));
