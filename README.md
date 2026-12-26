@@ -75,6 +75,7 @@ La mise en ligne exige un domaine géré par Cloudflare. Le cache des Workers ne
 
 - L'espagnol et l'arabe attendent la relecture d'une personne qui parle la langue.
 - Les heures de marée sont estimées à environ 30 minutes près, d'après un modèle d'Environnement Canada. **Elles ne servent pas à la navigation.**
+- À Québec, à Neuville, à Portneuf et au Saguenay, le modèle s'arrête avant la ville. L'heure vient du point le plus proche, plus un retard mesuré sur 30 jours. En amont de Portneuf et aux Îles-de-la-Madeleine, la marée n'est pas montrée.
 - La carte ne couvre pas encore les Îles-de-la-Madeleine, Blanc-Sablon et le Nunavik.
 - Les lacs de l'Ontario ne sont pas dessinés.
 - Pour une décision de sécurité, consulte la source officielle : [meteo.gc.ca](https://meteo.gc.ca), [Québec 511](https://www.quebec511.info/fr/) ou les autorités locales.

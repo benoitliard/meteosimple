@@ -12,7 +12,8 @@ import { buoysUrl, isSea, packSea, parseBuoys, seaTimesUrl, seaUrls } from './se
 import type { SeaKind } from '../public/sea.js';
 import { SEA } from '../public/sea.js';
 import { download, kept, message, reuse, seconds, shared } from './source.ts';
-import { MARINE_URL, PORTS, STATIONS_URL, parseMarine, parseSea, parseStations, portNear, seaUrl, stationsNear, turnsOf, zoneNear } from './water.ts';
+import { DELAYS, MARINE_URL, PORTS, STATIONS_URL, parseMarine, parseSea, parseStations, portNear, seaUrl, stationsNear, tideAt, turnsOf, zoneNear } from './water.ts';
+import type { Tide } from './water.ts';
 import { ALERTS_URL, airStation, airUrl, alertsAt, cityUrl, currentAt, parseAir, parseAlerts, parseCity } from './weather.ts';
 import { WINDS_URL, isBlowing, packWind, parseTiff, parseWinds, windUrl } from './wind.ts';
 
@@ -54,7 +55,7 @@ const readSea = async (kind: Parameters<typeof seaUrl>[0], port: string, t: numb
  * Une hauteur par heure, quatre lectures à la fois. Les heures passées peuvent manquer : le modèle commence à son dernier calcul.
  * Ensuite, une heure manquante ferait naître une fausse marée : tout est refusé.
  */
-const readTide = (ctx: ExecutionContext, port: string) => reuse(ctx, `maree/${port}`, async () => {
+const readTide = (ctx: ExecutionContext, port: string) => reuse(ctx, `maree2/${port}`, async (): Promise<Tide> => {
   const now = seconds();
   const times = Array.from({ length: 38 }, (_, i) => (Math.floor(now / HOUR) - 7 + i) * HOUR);
   const heights: (number | null)[] = [];
@@ -64,7 +65,7 @@ const readTide = (ctx: ExecutionContext, port: string) => reuse(ctx, `maree/${po
   const from = heights.findIndex((height) => height !== null);
   const points = times.map((t, i) => [t, heights[i]] as [number, number]).slice(from);
   if (from < 0 || (times[from] as number) > now - HOUR || heights.slice(from).includes(null)) throw new Error('marée incomplète');
-  return turnsOf(points);
+  return { from: times[from] as number, turns: turnsOf(points) };
 }, 6 * HOUR);
 const readState = (ctx: ExecutionContext, port: string) => reuse(ctx, `mer/${port}`, async () => {
   const t = Math.round(seconds() / HOUR) * HOUR;
@@ -179,8 +180,10 @@ async function route(request: Request, ctx: ExecutionContext): Promise<Response>
   if (pathname.startsWith('/api/maree/')) {
     const port = pathname.slice('/api/maree/'.length);
     if (!Object.hasOwn(PORTS, port)) return json({ error: 'Lieu inconnu.' }, 404);
-    const [turns, state] = await Promise.all([orNull(readTide(ctx, port)), orNull(readState(ctx, port))]);
-    return json(tideBlock(say, port, turns?.data ?? null, state?.data ?? null, seconds()).text);
+    const source = DELAYS[port]?.from ?? port;
+    // L'état de la mer vaut seulement là où le modèle a un point.
+    const [tide, state] = await Promise.all([orNull(readTide(ctx, source)), source === port ? orNull(readState(ctx, port)) : null]);
+    return json(tideBlock(say, port, tide && tideAt(port, tide.data, seconds()), state?.data ?? null, seconds()).text);
   }
   if (pathname === '/sitemap.xml') {
     const urls = ['', '/en', '/es', '/ar'].flatMap((base) => [base || '/', `${base}/fleuve`, ...slugs().map((slug) => `${base}/${slug}`)]).map((path) => `<url><loc>${origin}${path}</loc></url>`).join('');

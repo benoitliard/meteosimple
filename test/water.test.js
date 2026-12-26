@@ -8,7 +8,7 @@ import { moonAltitude, moonAt, moonEvents, nextFull } from '../src/moon.ts';
 import { cityPage, homePage, isChecked, tideBlock } from '../src/pages.ts';
 import { placeOf } from '../src/places.ts';
 import { parseCover } from '../src/radar.ts';
-import { parseSea, parseStations, portNear, stationsNear, turnsOf, zoneNear } from '../src/water.ts';
+import { parseSea, parseStations, portNear, stationsNear, tideAt, turnsOf, zoneNear } from '../src/water.ts';
 import { packWind } from '../src/wind.ts';
 
 const HOUR = 3600;
@@ -73,6 +73,14 @@ test('marées : pleines et basses mers à quelques minutes près', () => {
   assert.ok(Math.abs(turns[1].t - top - period / 2) < 180);
   assert.ok(Math.abs(turns[0].height - 2) < 0.05);
   assert.throws(() => parseSea('{"features":[{"properties":{"value":1e20}}]}'));
+});
+
+test('marées en amont : retard ajouté, et rien si une marée récente peut manquer', () => {
+  const tide = { from: NOW - 5 * HOUR, turns: [{ t: NOW, high: true, height: 2 }, { t: NOW + 6 * HOUR, high: false, height: -2 }] };
+  assert.deepEqual(tideAt('quebec', tide, NOW).map(({ t }) => (t - NOW) / 60), [40, 410]);
+  assert.equal(tideAt('rimouski', tide, NOW), tide.turns);
+  assert.equal(tideAt('portneuf', { ...tide, from: NOW - 3 * HOUR }, NOW), null);
+  for (const [slug, port] of [['quebec', 'quebec'], ['levis', 'quebec'], ['donnacona', 'portneuf'], ['saguenay', 'chicoutimi'], ['tadoussac', 'tadoussac'], ['montmagny', 'saint-francois'], ['lac-beauport', null], ['trois-rivieres', null]]) assert.equal(portNear(placeOf(slug).at), port, slug);
 });
 
 test('marées et zones maritimes : seulement près de la mer', () => {

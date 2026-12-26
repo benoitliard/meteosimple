@@ -104,6 +104,8 @@ export function zoneNear(zones: Zone[], at: Point, now: number): Zone | null {
 /* Marées estimées et état de la mer : modèles CIOPS-East et RDWPS d'Environnement Canada, une valeur par heure. */
 /** Endroits où l'heure estimée reste à environ 30 min de la table officielle, sur 42 h comparées le 26 décembre 2026. Le point est dans l'eau du modèle. */
 export const PORTS: Record<string, [name: string, lon: number, lat: number]> = {
+  portneuf: ['Portneuf', -71.877, 46.681], neuville: ['Neuville', -71.573, 46.697], quebec: ['Québec', -71.202, 46.811],
+  chicoutimi: ['Chicoutimi', -71.055, 48.431], 'la-baie': ['La Baie', -70.869, 48.334], 'anse-saint-jean': ['L’Anse-Saint-Jean', -70.18, 48.245], tadoussac: ['Tadoussac', -69.7, 48.11],
   'saint-francois': ['Saint-François, île d’Orléans', -70.808, 46.996], 'saint-jean-port-joli': ['Saint-Jean-Port-Joli', -70.275, 47.216],
   'saint-joseph': ['Saint-Joseph-de-la-Rive', -70.365, 47.449], 'pointe-au-pic': ['Pointe-au-Pic', -70.141, 47.622], 'saint-simeon': ['Saint-Siméon', -69.873, 47.841],
   'riviere-du-loup': ['Rivière-du-Loup', -69.572, 47.847], escoumins: ['Les Escoumins', -69.389, 48.346], 'trois-pistoles': ['Trois-Pistoles', -69.187, 48.135],
@@ -113,9 +115,28 @@ export const PORTS: Record<string, [name: string, lon: number, lat: number]> = {
   'riviere-au-renard': ['Rivière-au-Renard', -64.38, 48.997], 'sainte-therese': ['Sainte-Thérèse-de-Gaspé', -64.395, 48.415], chandler: ['Chandler', -64.657, 48.342],
   paspebiac: ['Paspébiac', -65.257, 48.019], bonaventure: ['Bonaventure', -65.481, 48.038], carleton: ['Carleton', -66.131, 48.1], harrington: ['Harrington Harbour', -59.476, 50.496],
 };
+/**
+ * Le modèle s'arrête à l'île d'Orléans et à l'entrée du Saguenay. Plus haut, la marée arrive plus tard, avec un retard stable : minutes pour la pleine
+ * et la basse mer, et rapport des hauteurs. Mesuré sur 30 jours à partir du 26 décembre 2026 : le retard varie d'au plus 21 min autour de ces valeurs.
+ */
+export const DELAYS: Record<string, { from: string; high: number; low: number; scale: number }> = {
+  quebec: { from: 'saint-francois', high: 40, low: 50, scale: 1.14 }, neuville: { from: 'saint-francois', high: 114, low: 125, scale: 1 }, portneuf: { from: 'saint-francois', high: 150, low: 188, scale: 0.95 },
+  tadoussac: { from: 'tadoussac', high: 29, low: 32, scale: 1 }, 'anse-saint-jean': { from: 'tadoussac', high: 49, low: 53, scale: 1.08 },
+  'la-baie': { from: 'tadoussac', high: 42, low: 46, scale: 1.18 }, chicoutimi: { from: 'tadoussac', high: 61, low: 123, scale: 1.08 },
+};
+export interface Tide { from: number; turns: Turn[] } // `from` : première heure connue
+/** Marée du port, ou null si une pleine ou basse mer récente peut manquer : la suivante passerait pour la prochaine. */
+export function tideAt(port: string, { from, turns }: Tide, now: number): Turn[] | null {
+  const delay = DELAYS[port];
+  if (!delay) return turns;
+  if (from > now - HOUR - Math.max(delay.high, delay.low) * 60) return null;
+  return turns.map(({ t, high, height }) => ({ t: t + (high ? delay.high : delay.low) * 60, high, height: height * delay.scale }));
+}
+const REACH = 30; // km
+const NARROW = 15; // km : le long du fleuve étroit et du Saguenay, l'arrière-pays est vite loin de l'eau
 export function portNear(at: Point): string | null {
   const [best] = Object.entries(PORTS).map(([id, [, lon, lat]]) => ({ id, km: distance(at, [lon, lat]) })).sort((a, b) => a.km - b.km);
-  return best && best.km <= 30 ? best.id : null;
+  return best && best.km <= (DELAYS[best.id] ? NARROW : REACH) ? best.id : null;
 }
 
 const LAYERS = { tide: 'CIOPS-East_2km_SeaSfcHeight', water: 'CIOPS-East_2km_SeaWaterPotentialTemp_0.5m', ice: 'CIOPS-East_2km_SeaIceAreaFraction', waves: 'RDWPS_2.5km_SignificantWaveHeight' };

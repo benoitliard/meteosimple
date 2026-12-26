@@ -27,6 +27,8 @@ const NAMES: Record<Lang, string> = { fr: 'Français', en: 'English', es: 'Espa�
 const urlIn = (say: Say, path: string) => (path === '/' ? say.base || '/' : `${say.base}${path}`);
 
 const RIVER_PATH = '/fleuve';
+/** Page de dons. Sans adresse, le site ne montre rien. */
+const SUPPORT: string | null = null;
 type Anchor = [id: string, title: string];
 interface Page { title: string; description: string; path: string; origin: string; body: Html; index?: boolean; query?: string; parts?: Anchor[] }
 function layout(say: Say, { title, description, path, origin, body, index = true, query = '', parts = [] }: Page): string {
@@ -58,9 +60,10 @@ ${LANGS.map((lang) => html`<link rel="alternate" hreflang="${lang}" href="${orig
 <header class="top"><a class="brand" href="${urlIn(say, '/')}">${SITE}</a><button class="burger" type="button" popovertarget="menu" aria-label="${say('Menu')}">${icon('menu')}</button></header>
 <nav id="menu" popover aria-label="${say('Menu')}">
 <ul class="langs" aria-label="${say('Langue')}">${LANGS.map((lang) => html`<li><a data-lang="${lang}" href="${urlIn(SAY[lang], path)}${query}" lang="${lang}" hreflang="${lang}"${lang === say.lang && html` aria-current="true"`}>${NAMES[lang]}${lang === say.lang && icon('check')}</a></li>`)}</ul>
-<ul>${path !== '/' && html`<li><a href="${urlIn(say, '/')}">${say('Accueil')}</a></li>`}${shown.map(([id, name]) => html`<li><a href="#${id}">${name}</a></li>`)}${path !== RIVER_PATH && html`<li><a href="${say.base}${RIVER_PATH}">${say('Fleuve et météo maritime')}</a></li>`}<li><a href="#sources">${say('Sources et vie privée')}</a></li></ul>
+<ul>${path !== '/' && html`<li><a href="${urlIn(say, '/')}">${say('Accueil')}</a></li>`}${shown.map(([id, name]) => html`<li><a href="#${id}">${name}</a></li>`)}${path !== RIVER_PATH && html`<li><a href="${say.base}${RIVER_PATH}">${say('Fleuve et météo maritime')}</a></li>`}${SUPPORT && html`<li><a href="#soutien">${say('Aider à payer les serveurs')}</a></li>`}<li><a href="#sources">${say('Sources et vie privée')}</a></li></ul>
 </nav>
 ${body}
+${SUPPORT && supportBlock(say, SUPPORT)}
 <footer id="sources">
 <p>${say.rich('Données : {canada}. Noms de lieux : Ressources naturelles Canada, {open}. Routes : ministère des Transports et de la Mobilité durable du Québec, données simplifiées, {cc}. Cours d’eau : {vigilance}, ministère de la Sécurité publique du Québec, données simplifiées, licence CC-BY 4.0. Fond de carte : Natural Earth.', {
     canada: link(`https://eccc-msc.github.io/open-data/${say.official}/licence/`, say('Environnement et Changement climatique Canada')),
@@ -74,6 +77,10 @@ ${say.lang !== 'fr' && html`<p>${say('Environnement Canada publie en français e
 </body>
 </html>`.text;
 }
+
+export const supportBlock = (say: Say, url: string) => html`<aside id="soutien"><p><strong>${say('Ce site est gratuit, sans pub envahissante.')}</strong> ${say('Les serveurs coûtent quelques dollars par mois. Si le site te sert, tu peux aider à payer la facture. Tu donnes ce que tu veux.')}</p>
+<p><a class="give" href="${url}" rel="noopener">${say('Aider à payer les serveurs')}</a></p>
+<p class="soft">${say('Ce n’est pas un organisme de charité : il n’y a pas de reçu d’impôt.')}</p></aside>`;
 
 const search = (say: Say, value = '') => html`<form class="search" action="${say.base}/recherche" role="search">
 <label class="sr" for="q">${say('Ville ou village')}</label>
@@ -152,7 +159,7 @@ export function cityPage(say: Say, origin: string, place: Place, city: Copy<City
   return layout(say, {
     origin, path: `/${place.slug}`, title: `${say('Météo {name} : prévisions, avis et radar', { name })} – ${SITE}`,
     description: say('La météo à {name} : température, prochaines heures, 7 jours, avis officiels et radar.', { name }),
-    parts: [['heures', say('Prochaines heures')], ['jours', say('Prochains jours')], ['carte', say('Carte')], ['routes', say('Routes')], ['eau', say('Cours d’eau')]],
+    parts: [['heures', say('Prochaines heures')], ['jours', say('Prochains jours')], ['carte', say('Carte')], ['routes', say('Routes')], ['maree', say('Marée')], ['eau', say('Cours d’eau')]],
     body: html`<main class="place" data-slug="${place.slug}" data-name="${name}">
 <div class="whole">${search(say)}
 <div class="title"><div><h1>${name}</h1>${place.region && html`<p class="soft">${place.region}</p>`}</div><button id="star" type="button" aria-pressed="false" hidden>${icon('star')}<span>${say('Garder')}</span></button></div>
@@ -351,13 +358,13 @@ function waterBlock(say: Say, { stations, zone, port, marine, stationsAt, marine
   // Un état inconnu ne devient jamais « normal ».
   const lead = !stations ? say('Niveau des cours d’eau inconnu pour le moment.') : flooding.length ? names(flooding) : watched.length ? names(watched)
     : normal.length ? say('Niveaux normaux là où l’état est connu.') : null;
-  return html`<section id="eau" class="water panel"><h2>${say(zone || port ? 'Fleuve et cours d’eau' : 'Cours d’eau')}</h2>
+  const tide = port && html`<section id="maree" class="water panel"><h2>${say('Marée')}</h2><div id="tide" data-port="${port}"><p class="soft">${say('Calcul de la marée…')}</p></div></section>`;
+  return html`${tide}<section id="eau" class="water panel"><h2>${say(zone || port ? 'Fleuve et cours d’eau' : 'Cours d’eau')}</h2>
 ${lead && html`<p class="ahead">${lead}</p>`}
 ${stationsAt !== null && html`<p class="warn">${say('Vigilance ne répond pas. Dernière lecture {when}.', { when: time.when(stationsAt) })}</p>`}
 ${stations && stations.length > 0 && html`<ul>${stations.map((station) => html`<li><strong><i class="water-${station.state}"></i>${station.name}</strong> <span class="soft">${say(station.label)}</span><p>${measured(say, station)}</p>
 <p class="soft">${say.french(station.where)}${say(', ')}${station.away < 1 ? say('à moins de 1 km') : say('à {km} km', { km: say.number(station.away) })}. ${say('Mesuré {when}.', { when: time.when(station.t) })}${station.url && html` ${link(station.url, say('Voir sur Vigilance'))}`}</p></li>`)}</ul>
 <p class="soft">${say('Une station par cours d’eau, la plus préoccupante d’abord, à moins de {km} km.', { km: NEAR_WATER })}</p>`}
-${port && html`<h3>${say('Marée')}</h3><div id="tide" data-port="${port}"><p class="soft">${say('Calcul de la marée…')}</p></div>`}
 ${!marine && html`<p class="warn">${say('Impossible de vérifier la météo maritime et ses avertissements.')}</p>`}
 ${zone && marineBlock(say, zone, marineAt, time)}
 ${(zone || port) && html`<p><a class="more" href="${say.base}${RIVER_PATH}${port && `?port=${port}`}">${say('Voir tout le fleuve')}</a></p>`}</section>`;
@@ -386,7 +393,7 @@ export function tideBlock(say: Say, port: string, turns: Turn[] | null, sea: { t
   });
   // Un état de la mer de plus de 2 h n'est plus « maintenant ».
   const state = sea && Math.abs(now - sea.t) < 2 * 3600 && [sea.water !== null && say('eau à {v} °C', { v: say.number(sea.water) }), sea.waves !== null && say('vagues de {v} m', { v: say.number(sea.waves, 1) }), sea.ice !== null && (sea.ice < 0.05 ? say('pas de glace') : say('glace sur {v} de la surface', { v: say.percent(sea.ice * 100) }))].filter(Boolean).join(say(', '));
-  return html`${next[0] ? html`<p class="ahead">${say(next[0].high ? 'La mer monte.' : 'La mer baisse.')}</p><ul>${rows}</ul>` : html`<p>${say('Marée indisponible pour le moment.')}</p>`}
+  return html`${next[0] ? html`<p class="ahead">${say(next[0].high ? 'La marée monte.' : 'La marée baisse.')}</p><ul>${rows}</ul>` : html`<p>${say('Marée indisponible pour le moment.')}</p>`}
 ${state && html`<p>${say('Au large, prévu maintenant : {state}.', { state })}</p>`}
 <p class="soft">${name}. ${say('Heures estimées à environ 30 min près, d’après un modèle d’Environnement Canada. Ne sert pas à la navigation.')}</p>`;
 }

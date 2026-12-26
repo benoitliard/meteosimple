@@ -26,7 +26,7 @@ button:disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 2px solid var(--water); outline-offset: 2px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.top, main, footer { max-width: 680px; margin: 0 auto; padding: 0 16px; }
+.top, main, footer, #soutien { max-width: 680px; margin: 0 auto; padding: 0 16px; }
 .top { display: flex; justify-content: space-between; align-items: center; padding-top: env(safe-area-inset-top); }
 .burger { display: grid; place-items: center; width: 44px; height: 44px; margin-inline-end: -10px; }
 .brand { display: inline-flex; align-items: center; min-height: 48px; font-weight: 700; text-decoration: none; }
@@ -52,6 +52,9 @@ main, .side, #here { display: grid; grid-template-columns: minmax(0, 1fr); align
 .warn { padding: 6px 0; font-weight: 700; }
 .blind { padding: 28px 0; font-size: 22px; font-weight: 700; }
 footer { margin-top: 28px; padding-block: 20px calc(24px + env(safe-area-inset-bottom)); font-size: 14px; color: var(--soft); }
+#soutien { margin-top: 28px; }
+#soutien p + p { margin-top: 10px; }
+.give { display: inline-block; padding: 11px 18px; border: 1.5px solid var(--ink); border-radius: 12px; color: var(--ink); font-weight: 700; text-decoration: none; }
 footer p + p { margin-top: 8px; }
 
 /* Recherche */
@@ -229,6 +232,7 @@ i[class^=water-] { display: inline-block; width: 14px; height: 14px; margin-inli
 .sheet li:first-child { padding-inline-end: 56px; }
 .sheet li:first-child:has(video) { padding-inline-end: 0; }
 .sheet li:first-child:has(video) strong { display: block; min-height: 40px; padding-inline-end: 56px; }
+.sheet .link { display: block; }
 .sheet li p { font-size: 16px; white-space: pre-line; }
 .sheet li .soft { font-size: 15px; }
 .sheet video { display: block; width: 100%; height: auto; aspect-ratio: 352 / 240; margin: 8px 0; background: #000; }
@@ -296,7 +300,7 @@ i[class^=water-] { display: inline-block; width: 14px; height: 14px; margin-inli
 
 /* Grand écran : le temps d'un côté, la carte et le terrain de l'autre */
 @media (min-width: 1000px) {
-  body:has(.place) :is(.top, main, footer, .offer) { max-width: 1120px; }
+  body:has(.place) :is(.top, main, footer, #soutien, .offer) { max-width: 1120px; }
   body:has(.place) #menu { inset-inline-end: max(12px, 50vw - 548px); }
   .place { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
   .place .whole { grid-column: 1 / -1; }
