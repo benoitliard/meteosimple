@@ -130,6 +130,7 @@ En local, remplace `--remote` par `--local`. Les mesures à l'heure restent un a
 | Interdictions liées aux feux de forêt | [Mesures préventives](https://www.donneesquebec.ca/recherche/dataset/mesures_preventives_feux_foret), ministère de la Sécurité publique du Québec | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Prix de l'essence | [Régie de l'énergie](https://www.donneesquebec.ca/recherche/dataset/reqc-prix) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Bornes de recharge | [Circuit électrique](https://www.donneesquebec.ca/recherche/dataset/liste-des-bornes-de-recharge) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
+| Qualité de l'air, stations du Québec | [RSQAQ, indice horaire](https://www.donneesquebec.ca/recherche/dataset/rsqaq-indice-de-la-qualite-de-l-air), ministère de l'Environnement du Québec | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Indice Kp des aurores | [NOAA](https://www.swpc.noaa.gov) | Domaine public |
 | Observations d'oiseaux | [EOD – eBird Observation Dataset](https://doi.org/10.15468/aomfnb), Cornell Lab of Ornithology, par GBIF, données simplifiées | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Fond de carte | [Natural Earth](https://www.naturalearthdata.com) | Domaine public |

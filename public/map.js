@@ -2,7 +2,7 @@
 // Tout se charge au besoin : la bibliothèque quand la carte approche de l'écran, chaque couche à l'ouverture de son onglet.
 import { BIRDS, BIRD_BOX, BIRD_SCALE, PERIODS, bestMonths, birdColors, birdOf, daysOf, oneIn, parseBirds, periodOf, shareAt } from './birds.js';
 import { cameraPage, openCamera } from './camera.js';
-import { AROUND, cheapest, energyMarks, nearestFast, readEnergy } from './energy.js';
+import { AROUND, cheapest, energyMarks, nearestFast, readEnergy, routeTo } from './energy.js';
 import { DRAWN_WEST, LAND, latOf, lonOf, xOf, yOf } from './geo.js';
 import { base, lang, locale, shown, tr } from './lang.js';
 import { tint, typesOf } from './nextradar.js';
@@ -199,7 +199,7 @@ function seaPicture(kind, grid) {
 function openSheet(marks) {
   const cameras = [];
   const crowd = marks.filter(({ kind }) => kind === 'camera').length > 4; // trop de vidéos à la fois : chacune attend un toucher
-  const rows = marks.slice(0, crowd ? 40 : 8).map(({ kind, id, state, label, url, head, text, more, of, headOf }) => {
+  const rows = marks.slice(0, crowd ? 40 : 8).map(({ kind, id, state, label, url, head, text, more, of, headOf, lon: east, lat: north }) => {
     const row = node('li', {}, node('strong', {}, ...(kind === 'road' ? [node('i', { class: `road-${state}` })] : kind === 'station' ? [node('i', { class: `water-${state}` })] : []), headOf ? node('bdi', { lang: headOf }, head) : head));
     if (label) row.append(node('p', {}, label));
     if (text) row.append(node('p', of ? { lang: of, dir: 'ltr' } : {}, text));
@@ -212,6 +212,7 @@ function openSheet(marks) {
       } else row.append(...play());
     }
     if (more) row.append(node('p', { class: 'soft' }, more));
+    if (kind === 'gas' || kind === 'charger') row.append(node('p', {}, node('a', { class: 'go', href: routeTo([east, north]), target: '_blank', rel: 'noopener', 'aria-label': `${tr('Itinéraire')} – ${head}` }, tr('Itinéraire'))));
     const link = kind === 'camera' ? [cameraPage(id), tr('Voir chez Québec 511')] : url ? [url, tr('Voir sur Vigilance')] : null;
     if (link && !(crowd && kind === 'camera')) row.append(node('p', {}, node('a', { href: link[0], rel: 'noopener' }, link[1])));
     return row;

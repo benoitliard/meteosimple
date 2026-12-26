@@ -11,6 +11,7 @@ export const TEXTS = {
   'Position introuvable. Cherche ta ville par son nom.': ['Location not found. Search for your town by name.', 'Ubicación no encontrada. Busca tu ciudad por su nombre.', 'تعذّر تحديد الموقع. ابحث عن مدينتك باسمها.'],
   'La liste des lieux ne se charge pas. Réessaie plus tard.': ['The list of places will not load. Try again later.', 'La lista de lugares no se carga. Inténtalo más tarde.', 'تعذّر تحميل قائمة الأماكن. حاول لاحقًا.'],
   'Selon la position de ton appareil.': ['Based on your device’s location.', 'Según la ubicación de tu dispositivo.', 'حسب موقع جهازك.'],
+  'Itinéraire': ['Directions', 'Cómo llegar', 'الاتجاهات'],
   'Le premier de tes lieux.': ['The first of your places.', 'El primero de tus lugares.', 'أول أماكنك.'],
   'Ta dernière position connue.': ['Your last known location.', 'Tu última ubicación conocida.', 'آخر موقع معروف لك.'],
   // Favoris

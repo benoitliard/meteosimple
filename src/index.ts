@@ -28,7 +28,8 @@ import { snowAt } from '../public/snow.js';
 import { download, kept, message, reuse, seconds, shared, visitorOf } from './source.ts';
 import { DELAYS, MARINE_URL, PORTS, STATIONS_URL, parseMarine, parseSea, parseStations, portNear, seaUrl, stationsNear, tideAt, turnsOf, zoneNear } from './water.ts';
 import type { Tide } from './water.ts';
-import { ALERTS_URL, airStation, airUrl, alertsAt, cityUrl, currentAt, parseAir, parseAlerts, parseCity } from './weather.ts';
+import { ALERTS_URL, IQA_URL, airAt, airStation, airUrl, alertsAt, cityUrl, currentAt, iqaAt, parseAir, parseAlerts, parseCity, parseIqa } from './weather.ts';
+import type { Quality } from './weather.ts';
 import { WINDS_URL, isBlowing, packWind, parseTiff, parseWinds, windUrl } from './wind.ts';
 
 const MAIN = ['montreal', 'quebec', 'gatineau', 'sherbrooke', 'trois-rivieres', 'saguenay', 'rimouski', 'gaspe', 'rouyn-noranda', 'sept-iles'];
@@ -41,6 +42,17 @@ const readAlerts = (ctx: ExecutionContext, { official }: Say) => shared(ctx, `av
 const readTimes = (ctx: ExecutionContext) => shared(ctx, 'radar', TIMES_URL, 'xml', parseTimes, 2 * MINUTE);
 const readRun = (ctx: ExecutionContext) => shared(ctx, 'radar-prevu', NEXT_URL, 'xml', parseRun, 2 * MINUTE);
 const readAir = (ctx: ExecutionContext, id: string, { official }: Say) => shared(ctx, `air/${official}/${id}`, airUrl(id), 'json', (body) => parseAir(body, official), 60 * MINUTE);
+const readIqa = (ctx: ExecutionContext) => shared(ctx, 'iqa', IQA_URL, 'json', parseIqa, 20 * MINUTE);
+/** Cote air santé prévue près des trois villes couvertes ; sinon, indice mesuré par le Québec. Null : source injoignable. */
+async function readQuality(ctx: ExecutionContext, { at }: Place, say: Say): Promise<Quality | null> {
+  const id = airStation(at);
+  const air = id && await orNull(readAir(ctx, id, say));
+  const now = air && airAt(air.data, seconds());
+  if (now) return { kind: 'forecast', station: now.station, value: now.value };
+  const iqa = await orNull(readIqa(ctx));
+  const here = iqa && iqaAt(iqa.data, at, seconds());
+  return here?.kind === 'none' && id ? null : here; // près d'une ville couverte, l'absence est une panne
+}
 const readWinds = (ctx: ExecutionContext) => shared(ctx, 'vent', WINDS_URL, 'xml', parseWinds, 10 * MINUTE);
 const readForecast = (ctx: ExecutionContext, kind: SeaKind) => shared(ctx, `mer-prevue/${kind}`, seaTimesUrl(kind), 'xml', parseWinds, 10 * MINUTE);
 const readSky = (ctx: ExecutionContext, kind: SkyKind) => shared(ctx, `ciel/${kind}`, skyTimesUrl(kind), 'xml', parseWinds, 10 * MINUTE);
@@ -145,8 +157,8 @@ async function briefs(ctx: ExecutionContext, say: Say, places: Place[]): Promise
   return { list, sure: isChecked(await alerts, now) };
 }
 async function here(ctx: ExecutionContext, say: Say, place: Place) {
-  const [city, alerts, observed] = await Promise.all([orNull(readCity(ctx, place.station, say)), orNull(readAlerts(ctx, say)), readObserved(ctx, place)]);
-  return hereBlock(say, place, city, alerts, seconds(), observed);
+  const [city, alerts, observed, quality] = await Promise.all([orNull(readCity(ctx, place.station, say)), orNull(readAlerts(ctx, say)), readObserved(ctx, place), readQuality(ctx, place, say)]);
+  return hereBlock(say, place, city, alerts, seconds(), observed, quality);
 }
 const lieux = (say: Say, { list, sure }: Awaited<ReturnType<typeof briefs>>) => json({ sure, rows: list.map((brief) => briefRow(say, brief).text) });
 const placesOf = (list: string[]) => list.slice(0, MOST).map(placeOf).filter((place) => place !== null);
@@ -284,7 +296,7 @@ async function assistant(request: Request, env: Env, ctx: ExecutionContext, orig
   const handler = createMcp({
     city: (place) => orNull(readCity(ctx, place.station, say)),
     observed: (place) => readObserved(ctx, place),
-    air: async ({ at }) => { const id = airStation(at); return id ? orNull(readAir(ctx, id, say)) : null; },
+    air: (place) => readQuality(ctx, place, say),
     alerts: () => orNull(readAlerts(ctx, say)), fires: () => readFires(ctx), tide: (port) => readPort(ctx, port), roads: () => readRoads(ctx, say),
     marine: () => orNull(readMarine(ctx, say)), buoys: () => orNull(readBuoys(ctx)), stations: () => orNull(readStations(ctx)), snow: (place) => orNull(snowHere(ctx, place)), energy: () => orNull(energy(ctx)), curious: (place) => readCurious(ctx, say, place),
     past: (place, from, to, hourly) => orNull(reuse(ctx, `passe/${place.slug}/${from}/${to}/${hourly ? 'heure' : 'jour'}`, () => pastOf(env.HISTORY, place.at, from, to, hourly), 10 * MINUTE)),
@@ -376,9 +388,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   }
   const place = placeOf(pathname.slice(1));
   if (!place) return page(messagePage(say, origin, say('Page introuvable'), say('Cherche ta ville ou ton village.')), 404);
-  const air = airStation(place.at);
-  const [city, alerts, quality, roads, water, observed] = await Promise.all([orNull(readCity(ctx, place.station, say)), orNull(readAlerts(ctx, say)), air ? orNull(readAir(ctx, air, say)) : null, readRoads(ctx, say), readWater(ctx, say, place), readObserved(ctx, place)]);
-  return page(cityPage(say, origin, place, city, alerts, seconds(), quality?.data ?? null, roadsAt(roads, place.at, seconds()), water, observed), city ? 200 : 503);
+  const [city, alerts, quality, roads, water, observed] = await Promise.all([orNull(readCity(ctx, place.station, say)), orNull(readAlerts(ctx, say)), readQuality(ctx, place, say), readRoads(ctx, say), readWater(ctx, say, place), readObserved(ctx, place)]);
+  return page(cityPage(say, origin, place, city, alerts, seconds(), quality, roadsAt(roads, place.at, seconds()), water, observed), city ? 200 : 503);
 }
 
 const HOME = 'meteosimple.org';

@@ -22,8 +22,8 @@ import { message } from './source.ts';
 import type { Copy } from './source.ts';
 import { PORTS, RIVER, portNear, stationsNear, zoneNear, zonesOf } from './water.ts';
 import type { Station, Turn, Zone } from './water.ts';
-import { airAt, airRisk, alertsAt, currentAt, isRecent } from './weather.ts';
-import type { Air, Alert, City } from './weather.ts';
+import { airRisk, iqaLevel, alertsAt, currentAt, isRecent } from './weather.ts';
+import type { Quality, Alert, City } from './weather.ts';
 
 const BODY_LIMIT = 64_000; // octets : les demandes n'ont presque pas d'arguments
 const MOST = 30; // éléments par liste
@@ -34,7 +34,7 @@ const LATE = 6 * HOUR; // s : une copie plus vieille ne dit plus rien
 export interface Reads {
   city: (place: Place) => Promise<Copy<City> | null>;
   observed: (place: Place) => Promise<Observed>;
-  air: (place: Place) => Promise<Copy<Air[]> | null>;
+  air: (place: Place) => Promise<Quality | null>;
   alerts: () => Promise<Copy<Alert[]> | null>;
   fires: () => Promise<{ fires: Copy<Fire[]> | null; bans: (Copy<Ban[]> | null)[] }>;
   tide: (port: string) => Promise<{ turns: Turn[] | null; sea: { t: number; water: number | null; waves: number | null; ice: number | null } | null }>;
@@ -86,10 +86,9 @@ export function createMcp(reads: Reads, origin: string, clock = () => Math.floor
   async function weather(place: Place) {
     const now = clock();
     const when = timeIn(zoneOf(place.at));
-    const [city, observed, air] = await Promise.all([reads.city(place), reads.observed(place), reads.air(place)]);
+    const [city, observed, quality] = await Promise.all([reads.city(place), reads.observed(place), reads.air(place)]);
     const current = city && currentAt(city.data, place.at, now);
     const recent = city && isRecent(city.data, now) ? city.data : null;
-    const quality = air && airAt(air.data, now);
     const { humidity, pressure, sight, ceiling, yesterday } = observed;
     return {
       maintenant: !current ? unknown('aucune mesure récente ni prévision de l’heure') : {
@@ -110,7 +109,9 @@ export function createMcp(reads: Reads, origin: string, clock = () => Math.floor
         heures: recent.hours.filter(({ t }) => t > now - HOUR / 2).slice(0, 24).map((hour) => ({ a: when(hour.t), temperature_c: hour.temp, ciel: hour.condition, probabilite_pct: hour.chance, vent_kmh: hour.wind, rafales_kmh: hour.gust })),
         jours: recent.days.map(({ day, night }) => Object.fromEntries([['jour', day], ['nuit', night]].flatMap(([key, part]) => (part && typeof part === 'object' ? [[key, { nom: part.name, temperature_c: part.temp, texte_officiel: part.text }]] : [])))),
       },
-      qualite_de_l_air: quality ? { cote_air_sante: quality.value, risque: airRisk(quality.value), station: quality.station, note: 'prévision' } : unknown('aucune cote publiée près d’ici'),
+      qualite_de_l_air: quality?.kind === 'forecast' ? { cote_air_sante: quality.value, risque: airRisk(quality.value), station: quality.station, note: 'prévision' }
+        : quality?.kind === 'measured' ? { indice_iqa: quality.value, niveau: iqaLevel(quality.value).toLowerCase(), station: quality.station, distance_km: round(quality.away, 0), mesure_a: when(quality.t), note: 'mesure ; bon jusqu’à 25, acceptable jusqu’à 50, mauvais au-delà', source: 'Ministère de l’Environnement du Québec (RSQAQ), CC-BY 4.0' }
+        : unknown(quality?.kind === 'none' ? 'aucune station à moins de 40 km' : 'la source ne répond pas'),
       sources: SOURCE,
     };
   }

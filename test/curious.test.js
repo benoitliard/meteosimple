@@ -1,7 +1,7 @@
 // Records, neige au sol, aurores, essence et bornes : une donnée douteuse ne passe pas, une source muette se dit.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cheapest, energyMarks, nearestFast, readEnergy } from '../public/energy.js';
+import { cheapest, energyMarks, nearestFast, readEnergy, routeTo } from '../public/energy.js';
 import { afternoons, chanceAt, curiousBlock, kpNeeded, magneticLatitude, nightsOf, parseGround, parseKp, parseRecords, sample, sunAltitude, titled } from '../src/curious.ts';
 import { parseChargers, parseGas } from '../src/energy.ts';
 import { SAY } from '../src/lang.ts';
@@ -82,4 +82,9 @@ test('satellite : six images au plus, et aucune heure inventée', () => {
   const times = satelliteTimes(latest);
   assert.ok(times.length <= 6 && times.at(-1) === latest && times.every((t) => isSeen(latest, t)));
   assert.ok(!isSeen(latest, latest + 600) && !isSeen(latest, latest - 4 * 3600) && !isSeen(latest, latest - 1));
+});
+
+test('itinéraire : Plans chez Apple, Google Maps ailleurs, latitude en premier', () => {
+  assert.equal(routeTo([-70.5, 47.44], 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X)'), 'https://maps.apple.com/?daddr=47.44000,-70.50000');
+  assert.equal(routeTo([-70.5, 47.44], 'Mozilla/5.0 (Linux; Android 15)'), 'https://www.google.com/maps/dir/?api=1&destination=47.44000%2C-70.50000');
 });

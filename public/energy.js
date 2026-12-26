@@ -16,7 +16,13 @@ export const nearestFast = (sites, at) => near(sites.filter(({ fast }) => fast >
 export function energyMarks({ gas, sites }, words) {
   const point = (at, properties) => ({ type: 'Feature', properties, geometry: { type: 'Point', coordinates: at } });
   return { type: 'FeatureCollection', features: [
-    ...(gas ?? []).map((one, i) => point(one.at, { kind: 'gas', key: `e${i}`, order: one.regular ?? 999, price: words.price(one.regular), ...words.gas(one) })),
-    ...(sites ?? []).map((one, i) => point(one.at, { kind: 'charger', key: `b${i}`, fast: one.fast > 0, order: -one.power, ...words.site(one) })),
+    ...(gas ?? []).map((one, i) => point(one.at, { kind: 'gas', key: `e${i}`, lon: one.at[0], lat: one.at[1], order: one.regular ?? 999, price: words.price(one.regular), ...words.gas(one) })),
+    ...(sites ?? []).map((one, i) => point(one.at, { kind: 'charger', key: `b${i}`, lon: one.at[0], lat: one.at[1], fast: one.fast > 0, order: -one.power, ...words.site(one) })),
   ] };
+}
+
+/** Itinéraire vers un point : Plans chez Apple, Google Maps ailleurs. Sur un téléphone, le lien ouvre l'application. */
+export function routeTo([lon, lat], agent = navigator.userAgent) {
+  const to = `${lat.toFixed(5)},${lon.toFixed(5)}`;
+  return /iPhone|iPad|iPod|Macintosh/.test(agent) ? `https://maps.apple.com/?daddr=${to}` : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(to)}`;
 }

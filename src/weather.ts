@@ -190,6 +190,29 @@ export function parseAir(body: string, official: Official = 'fr'): Air[] {
 export const airAt = (air: Air[], now: number): Air | null => air.find(({ t }) => Math.abs(t - now) <= HOUR / 2) ?? null;
 export const airRisk = (value: number): string => (value <= 3 ? 'faible' : value <= 6 ? 'modéré' : value <= 10 ? 'élevé' : 'très élevé');
 
+/* Indice de la qualité de l'air (IQA) du Québec : mesuré chaque heure à une quarantaine de stations, hors de l'île de Montréal. */
+export const IQA_URL = 'https://services3.arcgis.com/0lL78GhXbg1Po7WO/arcgis/rest/services/IQA_resultat_REST/FeatureServer/0/query?where=1%3D1&outFields=NOM_STATION,LATITUDE,LONGITUDE,DATE_HEURE,IQA&returnGeometry=false&f=json';
+const IQA_LATE = 3 * HOUR;
+export interface Iqa { station: string; at: Point; t: number; value: number }
+export function parseIqa(body: string): Iqa[] {
+  const rows = array((JSON.parse(body) as { features?: unknown }).features).flatMap(({ attributes: p }) => {
+    const [station, lon, lat, t, value] = [text(p?.NOM_STATION), finite(p?.LONGITUDE), finite(p?.LATITUDE), finite(p?.DATE_HEURE), finite(p?.IQA)];
+    // Une valeur négative (-99) veut dire « non mesuré ».
+    return station && lon !== null && lat !== null && t !== null && value !== null && value >= 0 && value < 2000 ? [{ station, at: [lon, lat] as Point, t: t / 1000, value }] : [];
+  });
+  if (!rows.length) throw new Error('aucun indice de la qualité de l’air');
+  return rows;
+}
+/** `none` : aucune station à moins de 40 km. `late` : la station proche ne répond plus. */
+export type Quality = { kind: 'forecast'; station: string; value: number } | { kind: 'measured'; station: string; value: number; away: number; t: number } | { kind: 'none' } | { kind: 'late' };
+export function iqaAt(rows: Iqa[], at: Point, now: number): Quality {
+  const near = rows.map((row) => ({ ...row, away: distance(at, row.at) })).filter(({ away }) => away <= AIR_NEAR).sort((a, b) => a.away - b.away);
+  const fresh = near.find(({ t }) => now - t <= IQA_LATE && t - now <= HOUR);
+  return fresh ? { kind: 'measured', station: fresh.station, value: fresh.value, away: fresh.away, t: fresh.t } : { kind: near.length ? 'late' : 'none' };
+}
+/** Catégories du ministère : bon jusqu'à 25, acceptable jusqu'à 50, mauvais au-delà. */
+export const iqaLevel = (value: number): string => (value <= 25 ? 'Bonne' : value <= 50 ? 'Acceptable' : 'Mauvaise');
+
 const LIKELY = 60; // % : à partir de là, la prévision parle de précipitations plutôt que d'une possibilité
 export function kindOf(condition: string | null): string {
   const name = (condition ?? '').split(/\. Risque/)[0] ?? ''; // un risque n'est pas la prévision principale

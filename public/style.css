@@ -234,6 +234,7 @@ i[class^=water-] { display: inline-block; width: 14px; height: 14px; margin-inli
 .sheet li:first-child:has(video) { padding-inline-end: 0; }
 .sheet li:first-child:has(video) strong { display: block; min-height: 40px; padding-inline-end: 56px; }
 .sheet .link { display: block; }
+.sheet .go { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
 .sheet li p { font-size: 16px; white-space: pre-line; }
 .sheet li .soft { font-size: 15px; }
 .sheet video { display: block; width: 100%; height: auto; aspect-ratio: 352 / 240; margin: 8px 0; background: #000; }

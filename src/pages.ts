@@ -12,8 +12,8 @@ import type { Place } from './places.ts';
 import { NEAR, isGood } from './roads.ts';
 import type { RoadEvent, Roads, Segment, Work } from './roads.ts';
 import type { Copy } from './source.ts';
-import { airAt, airRisk, alertsAt, currentAt, isRecent, outlook } from './weather.ts';
-import type { Air, Alert, City, Hour, Part } from './weather.ts';
+import { airRisk, iqaLevel, alertsAt, currentAt, isRecent, outlook } from './weather.ts';
+import type { Quality, Alert, City, Hour, Part } from './weather.ts';
 import { BUOYS_PAGE, BUOY_FRESH } from './sea.ts';
 import type { Buoy } from './sea.ts';
 import { INLAND, NEAR_WATER, PORTS, RIVER, zonesOf } from './water.ts';
@@ -80,7 +80,7 @@ ${SUPPORT && supportBlock(say, SUPPORT)}
     open: link(say.official === 'fr' ? 'https://ouvert.canada.ca/fr/licence-du-gouvernement-ouvert-canada' : 'https://open.canada.ca/en/open-government-licence-canada', say('licence du gouvernement ouvert')),
     cc: link(`https://creativecommons.org/licenses/by/4.0/deed.${say.lang}`, say('licence CC-BY 4.0')),
     vigilance: link('https://www.donneesquebec.ca/recherche/dataset/station-et-bassin-debit-niveau-grand-public', 'Vigilance'),
-  })} ${say('Interdictions liées aux feux de forêt : ministère de la Sécurité publique du Québec, tracés simplifiés, licence CC-BY 4.0.')} ${say('Prix de l’essence : Régie de l’énergie, et bornes de recharge : Circuit électrique, données simplifiées, licence CC-BY 4.0. Indice Kp des aurores : NOAA, domaine public.')} ${say('Observations d’oiseaux : eBird, publié par GBIF, données simplifiées, licence CC-BY 4.0.')}</p>
+  })} ${say('Interdictions liées aux feux de forêt : ministère de la Sécurité publique du Québec, tracés simplifiés, licence CC-BY 4.0.')} ${say('Prix de l’essence : Régie de l’énergie, et bornes de recharge : Circuit électrique, données simplifiées, licence CC-BY 4.0. Indice Kp des aurores : NOAA, domaine public.')} ${say('Qualité de l’air hors de Montréal, Québec et Gatineau : ministère de l’Environnement du Québec, données simplifiées, licence CC-BY 4.0.')} ${say('Observations d’oiseaux : eBird, publié par GBIF, données simplifiées, licence CC-BY 4.0.')}</p>
 ${say.lang !== 'fr' && html`<p>${say('Environnement Canada publie en français et en anglais. Québec 511 et Vigilance publient certains textes en français seulement. Ces textes officiels ne sont pas traduits ici.')}</p>`}
 <p>${say('Aucun compte, aucun témoin. L’accueil estime ta ville selon ta connexion Internet. Ta position exacte ne quitte pas ton appareil. Tes lieux, ta langue et ta dernière ville y sont gardés : le serveur reçoit seulement le nom des lieux, pour lire leur météo. La vidéo d’une caméra vient directement de Québec 511.')}</p>
 </footer>
@@ -112,13 +112,13 @@ const failing = (say: Say, city: Copy<City> | null, time: Clock) => city?.failin
 const noTemperature = (say: Say) => html`<p class="blind">${say('Température indisponible pour le moment.')}</p>`;
 
 /** Météo du lieu du visiteur, à l'accueil. public/app.js reçoit ce même fragment pour la position de l'appareil. */
-export function hereBlock(say: Say, place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number, observed: Observed | null = null): Html {
+export function hereBlock(say: Say, place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number, observed: Observed | null = null, quality: Quality | null = null): Html {
   const time = clock(say, zoneOf(place.at), now);
   const current = city && currentAt(city.data, place.at, now);
   return html`<div class="intro"><h2><a href="${say.base}/${place.slug}">${place.name}</a></h2>
 <p class="soft"><span id="here-how">${say('Endroit estimé selon ta connexion Internet.')}</span> <button id="here-exact" type="button" hidden>${say('Utiliser ma position')}</button></p></div>
 ${alertBlock(say, place, alerts, now, time)}
-${city && current ? nowBlock(say, place, city.data, current, now, time, null, observed) : noTemperature(say)}
+${city && current ? nowBlock(say, place, city.data, current, now, time, quality, observed) : noTemperature(say)}
 ${failing(say, city, time)}
 ${forecast(say, place, city, now, time)}
 ${mapBlock(say, place)}
@@ -183,7 +183,7 @@ export const isChecked = (alerts: Copy<Alert[]> | null, now: number): boolean =>
 const officialPage = (say: Say, { at: [lon, lat] }: Place, text: string) => link(`https://${say.official === 'fr' ? 'meteo.gc.ca/fr' : 'weather.gc.ca/en'}/location/index.html?coords=${lat},${lon}`, text);
 const seeOfficial = (say: Say, place: Place) => officialPage(say, place, say('Voir le site officiel'));
 
-export function cityPage(say: Say, origin: string, place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number, air: Air[] | null = null, roads: Roads | null = null, water: Water | null = null, observed: Observed | null = null): string {
+export function cityPage(say: Say, origin: string, place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number, quality: Quality | null = null, roads: Roads | null = null, water: Water | null = null, observed: Observed | null = null): string {
   const time = clock(say, zoneOf(place.at), now);
   const data = city?.data ?? null;
   const current = data && currentAt(data, place.at, now);
@@ -197,7 +197,7 @@ export function cityPage(say: Say, origin: string, place: Place, city: Copy<City
 <div class="whole">${search(say)}
 <div class="title"><div><h1>${name}</h1>${place.region && html`<p class="soft">${place.region}</p>`}</div><button id="star" type="button" aria-pressed="false" hidden>${icon('star')}<span>${say('Garder')}</span></button></div>
 ${alertBlock(say, place, alerts, now, time)}</div>
-<div class="side">${data && current ? nowBlock(say, place, data, current, now, time, air, observed) : noTemperature(say)}
+<div class="side">${data && current ? nowBlock(say, place, data, current, now, time, quality, observed) : noTemperature(say)}
 ${failing(say, city, time)}
 ${forecast(say, place, city, now, time)}</div>
 <div class="side">${mapBlock(say, place)}
@@ -219,7 +219,7 @@ ${sure ? !active.length && html`<p class="soft">${say('Aucun avis officiel en vi
     : html`<p class="warn">${say('Impossible de vérifier les avis officiels.')} ${seeOfficial(say, place)}</p>`}`;
 }
 
-function nowBlock(say: Say, place: Place, city: City, current: NonNullable<ReturnType<typeof currentAt>>, now: number, time: Clock, air: Air[] | null, observed: Observed | null): Html {
+function nowBlock(say: Say, place: Place, city: City, current: NonNullable<ReturnType<typeof currentAt>>, now: number, time: Clock, quality: Quality | null, observed: Observed | null): Html {
   const { temp, wind, direction } = current.measured ? current.now : current.hour;
   const measured = current.measured ? current.now : null;
   const tile = (name: string | Html, label: string, value: Html | string, ...more: (string | null | undefined)[]) => html`<div>${name instanceof Html ? name : icon(name)}<dt>${label}</dt><dd><b>${value}</b>${more.filter(Boolean).map((text) => html` <span>${text}</span>`)}</dd></div>`;
@@ -228,7 +228,6 @@ function nowBlock(say: Say, place: Place, city: City, current: NonNullable<Retur
   const shown = current.measured ? current.now : current.hour;
   const [sky, condition] = [shown.sky ?? near?.sky ?? null, shown.condition ?? near?.condition ?? null];
   const ahead = isRecent(city, now) ? outlook(city.hours.filter(({ t }) => t > now)) : null;
-  const quality = air && airAt(air, now);
   const uv = isRecent(city, now) ? city.days[0]?.day?.uv : null;
   const moon = moonAt(now);
   const rises = moonEvents(now, place.at);
@@ -257,7 +256,9 @@ ${uv && tile('uv', say('Indice UV'), uv.split(', ')[0] ?? uv, say.label(uv.split
 <dl class="tiles panel">
 ${sunrise && sunset && tile('sun', sunrise < now || dayOf(sunrise) === dayOf(now) ? say('Lever du soleil') : `${say('Lever du soleil')}${say(', ')}${say('demain')}`, time.time(sunrise),
     say('coucher à {time}', { time: time.time(sunset) }), say('{h} h {m} min de jour', { h: Math.floor(daylight / 60), m: daylight % 60 }))}
-${quality && tile('air', place.name === quality.station ? say('Qualité de l’air') : say('Air, prévu à {name}', { name: quality.station }), quality.value > 10 ? '10+' : say.number(quality.value), say(`risque ${airRisk(quality.value)}`))}
+${quality?.kind === 'forecast' ? tile('air', place.name === quality.station ? say('Qualité de l’air') : say('Air, prévu à {name}', { name: quality.station }), quality.value > 10 ? '10+' : say.number(quality.value), say(`risque ${airRisk(quality.value)}`))
+    : quality?.kind === 'measured' ? tile('air', say('Qualité de l’air'), say(iqaLevel(quality.value)), say('indice {v}', { v: say.number(quality.value) }), far(quality.away))
+    : tile('air', say('Qualité de l’air'), say('Inconnue'), quality?.kind === 'none' ? say('aucune station à moins de 40 km') : say('la source ne répond pas'))}
 ${tile(moonDisc(moon.age), say('Lune'), say.percent(moon.lit * 100), say(moon.name), moon.name === 'Pleine lune' ? null : say('pleine le {date}', { date: dayOf(nextFull(now)) }),
     ...rises.map(({ t, rises: up }) => say(up ? 'lever {when}' : 'coucher {when}', { when: time.soon(t) })))}
 </dl>`;

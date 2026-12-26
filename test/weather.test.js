@@ -10,7 +10,7 @@ import { cityPage, hereBlock } from '../src/pages.ts';
 import { moonAt } from '../src/moon.ts';
 import { placeOf, slugs, zoneOf } from '../src/places.ts';
 import { isOffered, nextTimes, parseRun, parseTimes, tileUrl } from '../src/radar.ts';
-import { airAt, airStation, alertsAt, amountsOf, currentAt, kindOf, outlook, parseAir, parseAlerts, parseCity } from '../src/weather.ts';
+import { airAt, airStation, alertsAt, amountsOf, currentAt, kindOf, outlook, parseAir, iqaAt, iqaLevel, parseIqa, parseAlerts, parseCity } from '../src/weather.ts';
 
 const read = (name) => readFileSync(join(import.meta.dirname, 'fixtures', name), 'utf8');
 const city = parseCity(read('city.json'));
@@ -107,6 +107,19 @@ test('air : la publication la plus récente, et seulement près d’une ville co
   assert.equal(airAt(air, Date.parse('2026-12-26T00:10:00Z') / 1000), null);
   assert.equal(airStation(placeOf('laval').at), 'EHHUN');
   assert.equal(airStation(placeOf('gaspe').at), null);
+});
+
+test('air : indice du Québec, mesuré, récent et proche', () => {
+  const t = Date.parse('2026-12-26T16:00:00Z');
+  const row = (NOM_STATION, LONGITUDE, LATITUDE, IQA, DATE_HEURE = t) => ({ attributes: { NOM_STATION, LONGITUDE, LATITUDE, IQA, DATE_HEURE } });
+  const rows = parseIqa(JSON.stringify({ features: [row('Sherbrooke', -71.8827, 45.4144, 17), row('Saint-Faustin', -74.4808, 46.035, -99), row('Saguenay', -71.18, 48.43, 60, t - 9 * 3600e3)] }));
+  assert.equal(rows.length, 2);
+  const at = (slug) => iqaAt(rows, placeOf(slug).at, t / 1000 + 1800);
+  assert.equal(at('sherbrooke').value, 17);
+  assert.equal(at('saguenay').kind, 'late');
+  assert.equal(at('gaspe').kind, 'none');
+  assert.deepEqual([25, 26, 50, 51].map(iqaLevel), ['Bonne', 'Acceptable', 'Acceptable', 'Mauvaise']);
+  assert.throws(() => parseIqa('{"features":[]}'));
 });
 
 test('lune : phases connues', () => {
