@@ -298,21 +298,41 @@ ${lines('wind', hours.map(({ wind }) => wind), hours.map(({ gust }) => gust), pl
 const forecast = (say: Say, place: Place, city: Copy<City> | null, now: number, time: Clock) => (city && isRecent(city.data, now) ? forecastBlock(say, place, city.data, now, time)
   : html`<section class="panel"><h2>${say('Prévisions')}</h2><p>${say('Aucune prévision récente.')} ${seeOfficial(say, place)}</p></section>`);
 
+const WEEK = [/^(dimanche|sunday)/i, /^(lundi|monday)/i, /^(mardi|tuesday)/i, /^(mercredi|wednesday)/i, /^(jeudi|thursday)/i, /^(vendredi|friday)/i, /^(samedi|saturday)/i];
+/** Nom très court d'une période : « lun. », « auj. », « nuit ». */
+function shortName(say: Say, part: Part, isDay: boolean): string {
+  const i = WEEK.findIndex((name) => name.test(part.name));
+  return i < 0 ? say(isDay ? 'auj.' : 'nuit') : new Intl.DateTimeFormat(say.locale, { timeZone: 'UTC', weekday: 'short' }).format(Date.UTC(2023, 0, 1 + i)); // le 1er janvier 2023 est un dimanche
+}
+
 function forecastBlock(say: Say, place: Place, city: City, now: number, time: Clock): Html {
   const hours = city.hours.filter(({ t }) => t > now);
   const temps = city.days.flatMap(({ day, night }) => [day?.temp ?? null, night?.temp ?? null]).filter((v) => v !== null);
   const [low, high] = [Math.min(...temps), Math.max(...temps)];
+  const amountsOf = ({ day, night }: { day?: Part; night?: Part }) => ((day ?? night) as Part).amounts.length ? ((day ?? night) as Part).amounts.map(say.amount) : (night?.amounts ?? []).map((amount) => say('{v} la nuit', { v: say.amount(amount) }));
+  const textOf = ({ day, night }: { day?: Part; night?: Part }) => html`<p${say.foreign}>${((day ?? night) as Part).text}</p>${day && night && html`<p${say.foreign}><strong>${capital(night.name)}${say.official === 'fr' ? '\u00a0' : ''}:</strong> ${night.text}</p>`}`;
   const row = ({ day, night }: { day?: Part; night?: Part }) => {
     const main = (day ?? night) as Part;
+    const amounts = amountsOf({ day, night });
     const [a, b] = [day?.temp ?? null, night?.temp ?? null];
-    const amounts = main.amounts.length ? main.amounts.map(say.amount) : (night?.amounts ?? []).map((amount) => say('{v} la nuit', { v: say.amount(amount) }));
     return html`<details><summary><span class="name">${capital(say.label(main.name))}</span>${icon(main.sky)}<span class="mid"><span class="soft">${main.short && say.label(main.short)}</span>${amounts.length > 0 && html`<span class="amount">${capital(amounts.join(say(', ')))}</span>`}${a !== null && b !== null && span(Math.min(a, b), Math.max(a, b), low, high)}</span><b>${say.degrees(main.temp)}</b><span class="soft low">${day && night && html`<span class="sr">${say('nuit')} </span>${say.degrees(night.temp)}`}</span></summary>
-<p${say.foreign}>${main.text}</p>${day && night && html`<p${say.foreign}><strong>${capital(night.name)}${say.official === 'fr' ? '\u00a0' : ''}:</strong> ${night.text}</p>`}</details>`;
+${textOf({ day, night })}</details>`;
+  };
+  // Téléphone : tous les jours côte à côte, et le texte d'un seul. Grand écran : la liste.
+  const pick = ({ day, night }: { day?: Part; night?: Part }, i: number) => {
+    const main = (day ?? night) as Part;
+    return html`<label><input class="sr" type="radio" name="jour" value="${String(i)}"${i === 0 && ' checked'}><span class="sr">${capital(say.label(main.name))}${say(', ')}${main.short && say.label(main.short)}${say(', ')}</span><span aria-hidden="true">${shortName(say, main, Boolean(day))}</span>${icon(main.sky)}<b>${say.degrees(main.temp)}</b><span class="soft">${day && night ? html`<span class="sr">${say('nuit')} </span>${say.degrees(night.temp)}` : '\u00a0'}</span></label>`;
+  };
+  const chosen = ({ day, night }: { day?: Part; night?: Part }) => {
+    const main = (day ?? night) as Part;
+    const amounts = amountsOf({ day, night });
+    return html`<div><p><strong>${capital(say.label(main.name))}</strong>${amounts.length > 0 && html` <span class="amount">${capital(amounts.join(say(', ')))}</span>`}</p>${textOf({ day, night })}</div>`;
   };
   const near = place.stationDistance < 5 && place.stationName === place.name;
   const issued = { name: place.stationName, km: say.number(place.stationDistance), when: time.when(city.issued) };
   return html`${hours.length > 0 && hoursBlock(say, hours, time)}
 <section id="jours" class="panel"><h2>${say('Prochains jours')}</h2>
+<div class="week"><div class="picks" role="radiogroup" aria-label="${say('Prochains jours')}">${city.days.map(pick)}</div><div class="chosen">${city.days.map(chosen)}</div></div>
 <div class="days">${city.days.map(row)}</div>
 <p class="soft">${city.normals && `${say('Normales de saison : {high} le jour, {low} la nuit.', { high: say.degrees(city.normals.high), low: say.degrees(city.normals.low) })} `}${say(near ? 'Bulletin officiel, émis {when}.' : 'Bulletin officiel de {name}, à {km} km, émis {when}.', issued)}</p></section>`;
 }

@@ -93,6 +93,7 @@ export const TEXTS: Table = {
   'Indice UV': ['UV index', 'Índice UV', 'مؤشر الأشعة فوق البنفسجية'],
   'Qualité de l’air': ['Air quality', 'Calidad del aire', 'جودة الهواء'],
   'Air, prévu à {name}': ['Air, forecast for {name}', 'Aire, previsto en {name}', 'الهواء، متوقع في {name}'],
+  'auj.': ['today', 'hoy', 'اليوم'],
   'Bonne': ['Good', 'Buena', 'جيدة'],
   'Acceptable': ['Acceptable', 'Aceptable', 'مقبولة'],
   'Mauvaise': ['Poor', 'Mala', 'سيئة'],
