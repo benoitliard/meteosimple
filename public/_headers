@@ -1,5 +1,7 @@
 /maplibre-gl*.mjs
   Cache-Control: public, max-age=604800
+/oiseaux.json
+  Cache-Control: public, max-age=604800
 /land.json
   Cache-Control: public, max-age=604800
 /barlow-*.woff2

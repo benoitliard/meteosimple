@@ -150,9 +150,9 @@ export async function createMap(container, { places, box, limits, bounds, label 
       map.setLayoutProperty('wind', 'visibility', key ? 'visible' : 'none');
     },
     /** Fumée, température ou nuages : une seule à la fois. */
-    setAir(key, image) {
+    setAir(key, image, box = SMOKE.box) {
       if (!fresh('air', key)) return;
-      if (key) map.getSource('air').updateImage({ image: image(), coordinates: cornersOf(SMOKE.box) });
+      if (key) map.getSource('air').updateImage({ image: image(), coordinates: cornersOf(box) });
       map.setLayoutProperty('air', 'visibility', key ? 'visible' : 'none');
     },
     setSea(key, image) {

@@ -10,7 +10,8 @@ En ligne : **[meteosimple.org](https://meteosimple.org)**
 
 - **Météo :** conditions actuelles, prochaines heures, prochains jours et avis d'Environnement Canada.
 - **Pour les curieux :** records du jour, neige au sol, chances d'aurores boréales et accord entre quatre modèles.
-- **Carte à onglets :** radar avec la prochaine heure, satellite et foudre, prix de l'essence, bornes de recharge, neige à venir jusqu'à 10 jours, température, nuages et vent prévus, circulation, cours d'eau avec les courants du Saint-Laurent, et feux et fumée. Ce dernier onglet réunit la fumée prévue près du sol, les foyers vus par satellite et les interdictions du Québec.
+- **Carte à onglets :** radar avec la prochaine heure, satellite et foudre, prix de l'essence, bornes de recharge, neige à venir jusqu'à 10 jours, température, nuages et vent prévus, circulation, cours d'eau avec les courants du Saint-Laurent, feux et fumée, et oiseaux. L'onglet « Feux et fumée » réunit la fumée prévue près du sol, les foyers vus par satellite et les interdictions du Québec.
+- **Oiseaux :** où et quand huit espèces passent au Québec, par demi-mois. C'est une moyenne de 2021 à 2025, pas un suivi en direct.
 - **Routes :** état des routes, fermetures, travaux et caméras de Québec 511.
 - **Mesures :** humidité, pression, visibilité, plafond des nuages et extrêmes de la veille, si une station les mesure à moins de 25 km.
 - **Eau :** niveau et débit des cours d'eau, météo maritime et marées estimées, là où elles ont du sens.
@@ -64,6 +65,7 @@ Le site répond sur <http://localhost:8790>. Aucune clé d'API n'est nécessaire
 | `npm run dev` | Lance le site en local |
 | `npm run check` | Génère les types du Worker, puis vérifie TypeScript |
 | `npm test` | Lance les tests, sans appel réseau |
+| `npm run birds` | Refait la moyenne des oiseaux, `public/oiseaux.json`, une fois par an |
 | `npm run places` | Refait la liste des lieux, `public/places.json` |
 | `npm run deploy` | Publie sur Cloudflare |
 
@@ -129,6 +131,7 @@ En local, remplace `--remote` par `--local`. Les mesures à l'heure restent un a
 | Prix de l'essence | [Régie de l'énergie](https://www.donneesquebec.ca/recherche/dataset/reqc-prix) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Bornes de recharge | [Circuit électrique](https://www.donneesquebec.ca/recherche/dataset/liste-des-bornes-de-recharge) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Indice Kp des aurores | [NOAA](https://www.swpc.noaa.gov) | Domaine public |
+| Observations d'oiseaux | [EOD – eBird Observation Dataset](https://doi.org/10.15468/aomfnb), Cornell Lab of Ornithology, par GBIF, données simplifiées | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Fond de carte | [Natural Earth](https://www.naturalearthdata.com) | Domaine public |
 | Carte interactive | [MapLibre GL JS](https://maplibre.org) | [BSD-3-Clause](public/maplibre-LICENSE.txt) |
 | Serveur MCP | [@modelcontextprotocol/server](https://github.com/modelcontextprotocol/typescript-sdk) et [Zod](https://zod.dev) | Apache-2.0 et MIT |

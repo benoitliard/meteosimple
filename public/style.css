@@ -259,7 +259,9 @@ i[class^=water-] { display: inline-block; width: 14px; height: 14px; margin-inli
 .to-river img { flex: none; width: 34%; max-width: 190px; height: 84px; object-fit: cover; object-position: 20%; }
 .to-river > span { padding-block: 10px; padding-inline-end: 16px; }
 .to-river strong { display: block; font-size: 19px; }
-.pick select { width: 100%; min-height: 48px; margin-bottom: 10px; padding: 0 12px; font: inherit; color: inherit; background: var(--page); border: 1px solid var(--soft); border-radius: 14px; }
+.pick select, select.bird { width: 100%; min-height: 48px; margin-bottom: 10px; padding: 0 12px; font: inherit; color: inherit; background: var(--page); border: 1px solid var(--soft); border-radius: 14px; }
+
+select.bird { min-height: 44px; margin: 12px 0 0; font-weight: 700; }
 
 /* Tes lieux */
 .head { display: flex; justify-content: space-between; align-items: center; }

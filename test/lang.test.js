@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { CLOUD_LEVELS } from '../public/sky.js';
 import { SMOKE_LEVELS } from '../public/smoke.js';
+import { BIRDS } from '../public/birds.js';
 import { TEXTS as BROWSER } from '../public/texts.js';
 import { SAY, clock, languageOf } from '../src/lang.ts';
 import { moonAt } from '../src/moon.ts';
@@ -51,6 +52,7 @@ test('dictionnaires : aucun texte du code n’y manque', () => {
   assert.deepEqual(browser.filter((text) => text && !Object.hasOwn(BROWSER, text)), []);
   // Textes choisis dans une liste, puis traduits plus loin.
   const lists = [...file('public', 'map.js').matchAll(/^const (?:LAYERS|RIVER_LAYERS|ICE_LEVELS|DIRECTIONS|TOWARDS)[^\n]*|^  (?:radar|roads|smoke|water|satellite): \[\[.*$|(?<=note: )'[^']+'/gm)].flatMap(([line]) => [...line.matchAll(/'([^']*)'/g)].map(([, text]) => text)).filter((text) => !/^[a-z]+(-[a-z]+)?$/.test(text) || ['du nord'].includes(text));
+  lists.push(...BIRDS.map(([, text]) => text));
   lists.push(...[...SMOKE_LEVELS, ...CLOUD_LEVELS].map(([, text]) => text));
   assert.ok(lists.length > 20, String(lists.length));
   assert.deepEqual(lists.filter((text) => !Object.hasOwn(BROWSER, text)), []);

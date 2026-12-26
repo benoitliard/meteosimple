@@ -105,9 +105,21 @@ if (locate && navigator.geolocation) {
   });
 }
 
-// Accueil : la météo d'ici. Le serveur estime la ville ; l'appareil la précise s'il en a déjà la permission.
+/* Favoris : gardés sur l'appareil, dans l'ordre choisi. À l'accueil, la liste passe avant tout le reste. */
+const KEY = 'lieux';
+const MOST = 12;
+function favourites() {
+  try {
+    const list = JSON.parse(localStorage.getItem(KEY) ?? '[]');
+    return Array.isArray(list) ? list.filter((slug) => typeof slug === 'string') : [];
+  } catch { return []; }
+}
+
+// Accueil : la météo d'ici. L'appareil la précise s'il en a déjà la permission. Sinon : sa dernière position,
+// puis le premier lieu gardé. La ville estimée par le serveur ne sert qu'à un visiteur sans lieu gardé.
 const here = $('here');
 if (here) {
+  here.dataset.known = last() ?? ''; // position donnée par l'appareil : elle seule porte « Ici » dans la liste
   const label = (text, exact) => {
     if (text) $('here-how').textContent = text;
     const button = $('here-exact');
@@ -125,6 +137,7 @@ if (here) {
     });
   };
   const show = async (slug, text, exact) => {
+    if (exact) here.dataset.known = slug;
     if (slug !== here.dataset.slug) {
       const response = await fetch(`${base}/api/ici/${encodeURIComponent(slug)}`);
       if (!response.ok) throw new Error(`réponse ${response.status}`);
@@ -132,8 +145,8 @@ if (here) {
       here.dataset.slug = slug;
       here.hidden = false;
       watchMap();
-      listPlaces();
     }
+    listPlaces();
     if (exact) $('here-exact').hidden = true;
     label(text, exact);
   };
@@ -145,19 +158,12 @@ if (here) {
       if (slug) return show(slug, tr('Selon la position de ton appareil.'), true);
     }
     const slug = last();
-    return slug ? show(slug, tr('Ta dernière position connue.'), false) : label('', false);
+    if (slug) return show(slug, tr('Ta dernière position connue.'), false);
+    const [first] = favourites();
+    return first ? show(first, tr('Le premier de tes lieux.'), false) : label('', false);
   })().catch((error) => { console.warn('Météo d’ici :', error); label('', false); });
 }
 
-/* Favoris : gardés sur l'appareil, dans l'ordre choisi. À l'accueil, la liste passe avant tout le reste. */
-const KEY = 'lieux';
-const MOST = 12;
-function favourites() {
-  try {
-    const list = JSON.parse(localStorage.getItem(KEY) ?? '[]');
-    return Array.isArray(list) ? list.filter((slug) => typeof slug === 'string') : [];
-  } catch { return []; }
-}
 function keep(list) {
   try { localStorage.setItem(KEY, JSON.stringify(list)); return true; } catch { state.textContent = tr('Cet appareil refuse de garder tes lieux.'); return false; }
 }
@@ -195,7 +201,7 @@ async function listPlaces() {
   for (const link of document.querySelectorAll('.cities:not(#favourites ul) a')) link.parentElement.hidden = false;
   const mine = ++asked;
   if (!list.length) return;
-  const near = here.dataset.slug;
+  const near = here.dataset.known;
   const all = [...(near ? [near] : []), ...list.filter((slug) => slug !== near)];
   const box = kept.querySelector('ul');
   if (!box.children.length) box.replaceChildren(...all.map(() => document.createElement('li'))); // la place est déjà prise : rien ne saute
