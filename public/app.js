@@ -60,19 +60,73 @@ input.addEventListener('keydown', (event) => {
 document.addEventListener('pointerdown', (event) => { if (!event.target.closest('.search')) close(); });
 
 // La position reste ici : seul le nom du lieu trouvé part au serveur.
+const LAST = 'ici';
+const last = () => { try { return localStorage.getItem(LAST); } catch { return null; } };
+const OUTSIDE = 'Ta position est hors du Québec. Cherche un lieu par son nom.';
+const position = () => new Promise((resolve, reject) => { navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 15_000, maximumAge: 600_000 }); });
+/** Lieu le plus proche de l'appareil, ou null hors du Québec. */
+async function nearest() {
+  const { coords: { longitude, latitude } } = await position();
+  const far = ({ lon, lat }) => Math.hypot((lon - longitude) * Math.cos(latitude * Math.PI / 180), lat - latitude) * 111.2;
+  const found = (await readPlaces()).reduce((best, place) => (far(place) < far(best) ? place : best));
+  if (far(found) > 150) return null;
+  try { localStorage.setItem(LAST, found.slug); } catch { /* cet appareil refuse : la prochaine visite repart de l'estimation */ }
+  return found.slug;
+}
 if (navigator.geolocation) {
   locate.hidden = false;
-  locate.addEventListener('click', () => {
+  locate.addEventListener('click', async () => {
     state.textContent = 'Recherche de ta position…';
-    navigator.geolocation.getCurrentPosition(async ({ coords: { longitude, latitude } }) => {
-      try {
-        const far = ({ lon, lat }) => Math.hypot((lon - longitude) * Math.cos(latitude * Math.PI / 180), lat - latitude) * 111.2;
-        const nearest = (await readPlaces()).reduce((best, place) => (far(place) < far(best) ? place : best));
-        if (far(nearest) > 150) state.textContent = 'Ta position est hors du Québec. Cherche un lieu par son nom.';
-        else location.href = `/${nearest.slug}`;
-      } catch { state.textContent = 'La liste des lieux ne se charge pas. Réessaie plus tard.'; }
-    }, ({ code }) => { state.textContent = code === 1 ? 'Position refusée. Cherche ta ville par son nom.' : 'Position introuvable. Cherche ta ville par son nom.'; }, { timeout: 15_000, maximumAge: 600_000 });
+    try {
+      const slug = await nearest();
+      if (slug) location.href = `/${slug}`;
+      else state.textContent = OUTSIDE;
+    } catch ({ code }) {
+      state.textContent = code === 1 ? 'Position refusée. Cherche ta ville par son nom.' : code ? 'Position introuvable. Cherche ta ville par son nom.' : 'La liste des lieux ne se charge pas. Réessaie plus tard.';
+    }
   });
+}
+
+// Accueil : la météo d'ici. Le serveur estime la ville ; l'appareil la précise s'il en a déjà la permission.
+const here = $('here');
+if (here) {
+  const label = (text, exact) => {
+    if (text) $('here-how').textContent = text;
+    const button = $('here-exact');
+    if (!button || exact || !navigator.geolocation) return;
+    button.hidden = false;
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      state.textContent = '';
+      try {
+        const slug = await nearest();
+        if (slug) await show(slug, 'Selon la position de ton appareil.', true);
+        else state.textContent = OUTSIDE;
+      } catch ({ code }) { state.textContent = code === 1 ? 'Position refusée. Cherche ta ville par son nom.' : 'Position introuvable. Cherche ta ville par son nom.'; }
+      button.disabled = false;
+    });
+  };
+  const show = async (slug, text, exact) => {
+    if (slug !== here.dataset.slug) {
+      const response = await fetch(`/api/ici/${encodeURIComponent(slug)}`);
+      if (!response.ok) throw new Error(`réponse ${response.status}`);
+      here.innerHTML = await response.json(); // fragment déjà échappé par notre serveur
+      here.dataset.slug = slug;
+      here.hidden = false;
+    }
+    if (exact) $('here-exact').hidden = true;
+    label(text, exact);
+  };
+  const allowed = async () => (await navigator.permissions?.query({ name: 'geolocation' }))?.state === 'granted';
+  (async () => {
+    // Sans permission déjà donnée, rien n'est demandé à l'arrivée.
+    if (navigator.geolocation && await allowed().catch(() => false)) {
+      const slug = await nearest().catch(() => null);
+      if (slug) return show(slug, 'Selon la position de ton appareil.', true);
+    }
+    const slug = last();
+    return slug ? show(slug, 'Ta dernière position connue.', false) : label('', false);
+  })().catch((error) => { console.warn('Météo d’ici :', error); label('', false); });
 }
 
 const KEY = 'lieux';

@@ -49,7 +49,7 @@ ${index ? html`<link rel="canonical" href="${origin}${path}">` : html`<meta name
 ${body}
 <footer>
 <p>Données : <a href="${LICENCE}" rel="noopener">Environnement et Changement climatique Canada</a>. Noms de lieux : Ressources naturelles Canada, <a href="https://ouvert.canada.ca/fr/licence-du-gouvernement-ouvert-canada" rel="noopener">licence du gouvernement ouvert</a>. Routes : ministère des Transports et de la Mobilité durable du Québec, données simplifiées, <a href="https://creativecommons.org/licenses/by/4.0/deed.fr" rel="noopener">licence CC-BY 4.0</a>. Fond de carte : Natural Earth.</p>
-<p>Aucun compte, aucun témoin. Ta position ne quitte pas ton appareil. Tes lieux y sont gardés aussi : le serveur reçoit seulement leur nom, pour lire leur météo.</p>
+<p>Aucun compte, aucun témoin. L’accueil estime ta ville selon ta connexion Internet. Ta position exacte ne quitte pas ton appareil. Tes lieux et ta dernière ville y sont gardés : le serveur reçoit seulement leur nom, pour lire leur météo. La vidéo d’une caméra vient directement de Québec 511.</p>
 </footer>
 </body>
 </html>`.text;
@@ -68,12 +68,25 @@ export interface Brief { slug: string; name: string; temp: number | null; sky: s
 /** Une ligne de la liste. public/app.js reçoit ce même fragment pour les favoris. */
 export const briefRow = ({ slug, name, temp, sky, condition, alert }: Brief) => html`<li><a href="/${slug}">${icon(sky)}<span class="name">${name}${alert && html`<span class="flag">${capital(alert)}</span>`}</span><span class="soft">${condition}</span><b>${degrees(temp)}</b></a></li>`;
 
-export const homePage = (origin: string, cities: Brief[]) => layout({
+/** Météo du lieu du visiteur, à l'accueil. public/app.js reçoit ce même fragment pour la position de l'appareil. */
+export function hereBlock(place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number): Html {
+  const time = clock(zoneOf(place.at), now);
+  const current = city && currentAt(city.data, place.at, now);
+  return html`<h2><a href="/${place.slug}">${place.name}</a></h2>
+<p class="soft"><span id="here-how">Endroit estimé selon ta connexion Internet.</span> <button id="here-exact" type="button" hidden>Utiliser ma position</button></p>
+${alertBlock(place, alerts, now, time)}
+${city && current ? nowBlock(place, city.data, current, now, time, null) : html`<p class="blind">Température indisponible pour le moment.</p>`}
+${city?.failing && html`<p class="warn">Environnement Canada ne répond pas. Dernière lecture ${time.when(city.at)}.</p>`}
+<p><a class="more" href="/${place.slug}">Prévisions, radar et routes</a></p>`;
+}
+
+export const homePage = (origin: string, cities: Brief[], here: { slug: string; block: Html } | null) => layout({
   origin, path: '/', title: `${SITE} : la météo du Québec, sans détour`,
   description: 'Prévisions, avis officiels et radar pour toutes les municipalités du Québec. Sans compte.',
   body: html`<main>
 <h1 class="lead">La météo du Québec, sans détour</h1>
 ${search()}
+<section id="here" data-slug="${here?.slug ?? ''}"${here ? '' : html` hidden`}>${here?.block}</section>
 <section id="favourites" hidden><h2>Tes lieux</h2><ul class="cities"></ul></section>
 <section><h2>Ailleurs au Québec</h2><ul class="cities">${cities.map(briefRow)}</ul></section>
 </main>`,

@@ -1,6 +1,6 @@
-import { briefRow, cityPage, homePage, messagePage, searchPage } from './pages.ts';
+import { briefRow, cityPage, hereBlock, homePage, messagePage, searchPage } from './pages.ts';
 import type { Brief } from './pages.ts';
-import { placeOf, slugs } from './places.ts';
+import { guess, placeOf, slugs } from './places.ts';
 import type { Place } from './places.ts';
 import { GRID, NEXT_URL, TIMES_URL, isOffered, nextTimes, parseRun, parseTimes, tileUrl } from './radar.ts';
 import { find } from '../public/search.js';
@@ -35,7 +35,7 @@ const HEADERS = {
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
 };
-const page = (body: string, status = 200) => new Response(body, { status, headers: { ...HEADERS, 'content-type': 'text/html; charset=utf-8', 'cache-control': status === 200 ? 'public, max-age=60' : 'no-store' } });
+const page = (body: string, status = 200, scope = 'public') => new Response(body, { status, headers: { ...HEADERS, 'content-type': 'text/html; charset=utf-8', 'cache-control': status === 200 ? `${scope}, max-age=60` : 'no-store' } });
 const json = (value: unknown, status = 200, age = 60) => Response.json(value, { status, headers: { ...HEADERS, 'cache-control': status === 200 ? `public, max-age=${age}` : 'no-store' } });
 
 async function briefs(ctx: ExecutionContext, places: Place[]): Promise<Brief[]> {
@@ -51,6 +51,10 @@ async function briefs(ctx: ExecutionContext, places: Place[]): Promise<Brief[]> 
       alert: all ? alertsAt(all.data, place.at, now)[0]?.name ?? null : null,
     };
   }));
+}
+async function here(ctx: ExecutionContext, place: Place) {
+  const [city, alerts] = await Promise.all([orNull(readCity(ctx, place.station)), orNull(readAlerts(ctx))]);
+  return hereBlock(place, city, alerts, seconds());
 }
 const placesOf = (list: string[]) => list.slice(0, MOST).map(placeOf).filter((place) => place !== null);
 
@@ -72,7 +76,16 @@ async function radarTile(ctx: ExecutionContext, t: number, column: number, row: 
 async function route(request: Request, ctx: ExecutionContext): Promise<Response> {
   const { pathname, searchParams, origin } = new URL(request.url);
   if (request.method !== 'GET' && request.method !== 'HEAD') return json({ error: 'Méthode refusée.' }, 405);
-  if (pathname === '/') return page(homePage(origin, await briefs(ctx, placesOf(MAIN))));
+  if (pathname === '/') {
+    const { longitude, latitude, city } = request.cf ?? {};
+    const place = guess(longitude, latitude, city);
+    const [cities, block] = await Promise.all([briefs(ctx, placesOf(MAIN)), place && here(ctx, place)]);
+    return page(homePage(origin, cities, place && block && { slug: place.slug, block }), 200, 'private'); // propre à chaque visiteur
+  }
+  if (pathname.startsWith('/api/ici/')) {
+    const place = placeOf(pathname.slice('/api/ici/'.length));
+    return place ? json((await here(ctx, place)).text) : json({ error: 'Lieu inconnu.' }, 404);
+  }
   if (pathname === '/recherche') {
     const query = (searchParams.get('q') ?? '').slice(0, 80);
     const found = find(slugs().map((slug) => placeOf(slug) as Place), query, 20);
