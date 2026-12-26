@@ -4,6 +4,8 @@ import { Html, html, icon } from './html.ts';
 import { moonAt } from './moon.ts';
 import { zoneOf } from './places.ts';
 import type { Place } from './places.ts';
+import { NEAR, isGood } from './roads.ts';
+import type { RoadEvent, Roads, Segment } from './roads.ts';
 import type { Copy } from './source.ts';
 import { airAt, airRisk, alertsAt, currentAt, isRecent, outlook } from './weather.ts';
 import type { Air, Alert, City, Hour, Part } from './weather.ts';
@@ -46,7 +48,7 @@ ${index ? html`<link rel="canonical" href="${origin}${path}">` : html`<meta name
 <header class="top"><a class="brand" href="/">${SITE}</a></header>
 ${body}
 <footer>
-<p>Données : <a href="${LICENCE}" rel="noopener">Environnement et Changement climatique Canada</a>. Noms de lieux : Ressources naturelles Canada, <a href="https://ouvert.canada.ca/fr/licence-du-gouvernement-ouvert-canada" rel="noopener">licence du gouvernement ouvert</a>. Fond de carte : Natural Earth.</p>
+<p>Données : <a href="${LICENCE}" rel="noopener">Environnement et Changement climatique Canada</a>. Noms de lieux : Ressources naturelles Canada, <a href="https://ouvert.canada.ca/fr/licence-du-gouvernement-ouvert-canada" rel="noopener">licence du gouvernement ouvert</a>. Routes : ministère des Transports et de la Mobilité durable du Québec, données simplifiées, <a href="https://creativecommons.org/licenses/by/4.0/deed.fr" rel="noopener">licence CC-BY 4.0</a>. Fond de carte : Natural Earth.</p>
 <p>Aucun compte, aucun témoin. Ta position ne quitte pas ton appareil. Tes lieux y sont gardés aussi : le serveur reçoit seulement leur nom, pour lire leur météo.</p>
 </footer>
 </body>
@@ -92,7 +94,7 @@ export const messagePage = (origin: string, title: string, text: string) => layo
 const ALERT_CHECK = 15 * 60; // s : au-delà, l'absence d'avis n'est plus sûre
 export const official = ({ at: [lon, lat] }: Place) => `https://meteo.gc.ca/fr/location/index.html?coords=${lat},${lon}`;
 
-export function cityPage(origin: string, place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number, air: Air[] | null = null): string {
+export function cityPage(origin: string, place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number, air: Air[] | null = null, roads: Roads | null = null): string {
   const time = clock(zoneOf(place.at), now);
   const data = city?.data ?? null;
   const recent = data && isRecent(data, now) ? data : null;
@@ -110,6 +112,7 @@ ${city?.failing && html`<p class="warn">Environnement Canada ne répond pas. Der
 ${recent ? forecastBlock(place, recent, now, time) : html`<h2>Prévisions</h2><p>Aucune prévision récente. <a href="${official(place)}" rel="noopener">Voir meteo.gc.ca</a></p>`}
 <h2>Radar</h2>
 <section id="radar" data-lon="${place.at[0]}" data-lat="${place.at[1]}"><noscript>Le radar a besoin de JavaScript.</noscript></section>
+${roads && roadsBlock(roads, now, time)}
 </main>`,
   });
 }
@@ -197,4 +200,50 @@ function forecastBlock(place: Place, city: City, now: number, time: Clock): Html
 <h2>Prochains jours</h2>
 <div class="days">${city.days.map(row)}</div>
 <p class="soft">${city.normals && html`Normales de saison : ${degrees(city.normals.high)} le jour, ${degrees(city.normals.low)} la nuit. `}Bulletin officiel${place.stationDistance >= 5 || place.stationName !== place.name ? ` de ${place.stationName}, à ${number(place.stationDistance)} km` : ''}, émis ${time.when(city.issued)}.</p>`;
+}
+
+const MOST_ROADS = 5; // lignes visibles d'abord
+const CAMERAS = 6;
+/** Au Québec, les routes vont de 100 à 399. Le reste est une autoroute. */
+const roadName = (route: string) => (/^[1-3]\d\d$/.test(route) ? `route ${route}` : /^\d+$/.test(route) ? `autoroute ${route}` : route);
+const plural = (n: number, one: string, many: string) => (n > 1 ? many : one);
+
+function roadsText({ segments, events, season }: Roads): string {
+  const closed = events?.filter((event) => event.closed).length ?? 0;
+  const bad = segments?.filter((segment) => !isGood(segment)).length ?? 0;
+  const care = `Prudence sur ${bad} ${plural(bad, 'tronçon', 'tronçons')} sur ${segments?.length ?? 0}.`;
+  if (closed) return `${closed} ${plural(closed, 'fermeture', 'fermetures')} à moins de ${NEAR} km.${bad ? ` ${care}` : ''}`;
+  if (!segments) return 'État des routes inconnu pour le moment.';
+  if (!segments.length) return season ? `Québec 511 ne suit aucune route à moins de ${NEAR} km.` : 'Québec 511 publie l’état des routes en hiver seulement.';
+  if (!bad) return 'Chaussée dégagée et bonne visibilité.';
+  return bad === segments.length ? 'Prudence sur toutes les routes suivies.' : care;
+}
+
+function roadsBlock(roads: Roads, now: number, time: Clock): Html {
+  const { segments, events, works, cameras } = roads;
+  // Loin dans le temps, le jour de la semaine ne suffit plus.
+  const date = new Intl.DateTimeFormat('fr-CA', { timeZone: 'America/Toronto', dateStyle: 'long' });
+  const when = (t: number) => (Math.abs(t - now) < 6 * 86400 ? time.when(t) : `le ${date.format(t * 1000)}`);
+  const row = (head: string, text: string, more: string) => html`<li><strong>${head}</strong><p>${text}</p>${more && html`<p class="soft">${more}</p>`}</li>`;
+  const segment = ({ route, from, to, surface, sightCode, sight, drifts, since }: Segment) => row(
+    [surface || 'État inconnu', sightCode !== 'B' && `visibilité ${sight.toLowerCase() || 'inconnue'}`, drifts && 'lames de neige'].filter(Boolean).join(', '),
+    `${capital(roadName(route))}, ${from} – ${to}`, since ? `Mis à jour ${when(since)}` : '');
+  const event = ({ route, what, where, cause, detour, since }: RoadEvent) => row(
+    [what || 'Avertissement', roadName(route)].filter(Boolean).join(', '), where,
+    [cause, detour && `Détour : ${detour}`, since && `Depuis ${when(since).replace(/^à /, '')}`].filter(Boolean).join('. '));
+  const first = [...(events ?? []).filter(({ closed }) => closed).map(event), ...(segments ?? []).filter((one) => !isGood(one)).map(segment)];
+  const notes = [...(events ?? []).filter(({ closed }) => !closed).map(event), ...(works ?? []).map(({ route, text, from, to }) => row(
+    [from && from > now ? 'Travaux à venir' : 'Travaux', roadName(route)].filter(Boolean).join(', '), text,
+    [from && from > now && `À partir de : ${when(from)}`, to && `Fin prévue ${when(to)}`].filter(Boolean).join('. ')))];
+  const good = (segments ?? []).filter(isGood).map(segment);
+  const fold = (title: string, rows: Html[]) => rows.length > 0 && html`<details><summary>${title} <span class="soft">${rows.length}</span></summary><ul>${rows}</ul></details>`;
+  return html`<h2>Routes</h2>
+<section class="roads"><p class="ahead">${roadsText(roads)}</p>
+${(!events || !works) && html`<p class="warn">Certaines fermetures ou certains travaux sont inconnus pour le moment.</p>`}
+${first.length > 0 && html`<ul>${first.slice(0, MOST_ROADS)}</ul>`}
+${fold('Autres tronçons à surveiller', first.slice(MOST_ROADS))}
+${fold('Tronçons dégagés', good)}
+${fold('Travaux et avertissements', notes)}
+${fold('Caméras de circulation', cameras.slice(0, CAMERAS).map(({ id, name }) => html`<li><a href="https://www.quebec511.info/Carte/Fenetres/FenetreVideo.html?id=${id}" rel="noopener">${name}</a></li>`))}
+<p class="soft">À moins de ${NEAR} km${roads.at !== null && `, lu ${time.when(roads.at)}`}. Avant de partir, vérifie sur <a href="https://www.quebec511.info/fr/" rel="noopener">Québec 511</a>.</p></section>`;
 }

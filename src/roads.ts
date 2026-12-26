@@ -1,0 +1,104 @@
+// État des routes, travaux, avertissements et caméras de Québec 511.
+// Données ouvertes du ministère des Transports et de la Mobilité durable (CC-BY 4.0), simplifiées ici. Codes et règles repris du projet acurite.
+import { distance } from './places.ts';
+import type { Point } from './places.ts';
+import type { Copy } from './source.ts';
+
+export const NEAR = 25; // km autour du lieu
+const LIFE = 2 * 3600; // s : lu il y a plus longtemps, un état est inconnu
+const STEP = 2; // km entre deux points gardés d'un tracé : il sert seulement à mesurer une distance
+
+type Layer = 'conditions_routieres' | 'evenements' | 'chantiers_mtmdet' | 'infos_cameras';
+export const roadsUrl = (layer: Layer) => `https://ws.mapserver.transports.gouv.qc.ca/swtq?${new URLSearchParams({
+  service: 'wfs', version: '2.0.0', request: 'getfeature', typename: `ms:${layer}`, srsname: 'EPSG:4326', outputformat: 'geojson',
+})}`;
+
+interface Traced { path: Point[] }
+export interface Segment extends Traced { route: string; from: string; to: string; region: string; code: string; surface: string; sightCode: string; sight: string; drifts: boolean; since: number | null }
+export interface RoadEvent extends Traced { route: string; region: string; what: string; closed: boolean; where: string; cause: string; detour: string; since: number | null }
+export interface Work extends Traced { route: string; text: string; from: number | null; to: number | null }
+export interface Camera extends Traced { id: string; name: string }
+
+type Properties = Record<string, unknown>;
+const clean = (value: unknown) => (typeof value === 'string' || typeof value === 'number' ? String(value).replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').replace(/[ \t]+/g, ' ').replace(/ ?\n[ \n]*/g, '\n').trim() : '');
+const inline = (value: unknown) => clean(value).replace(/([.,;:]?)\n/g, (_, end: string) => `${end || ','} `);
+
+const clock = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+/** « 2026-12-25T04:46:41 » ou « 2026/12/28 08:00:00 », heure du Québec -> secondes, ou null */
+export function quebecTime(value: unknown): number | null {
+  const p = /^(\d{4})[-/](\d\d)[-/](\d\d)[T ](\d\d):(\d\d)/.exec(clean(value))?.slice(1).map(Number) as [number, number, number, number, number] | undefined;
+  if (!p) return null;
+  const wanted = Date.UTC(p[0], p[1] - 1, p[2], p[3], p[4]);
+  let guess = wanted;
+  for (let i = 0; i < 2; i++) guess += wanted - Date.parse(`${clock.format(guess).replace(', ', 'T')}Z`);
+  return guess / 1000;
+}
+
+function pathOf(geometry: unknown): Point[] {
+  const { type, coordinates } = (geometry ?? {}) as { type?: string; coordinates?: unknown };
+  const lines = (type === 'Point' ? [[coordinates]] : type === 'LineString' ? [coordinates] : type === 'MultiLineString' ? coordinates : []) as number[][][];
+  const kept: Point[] = [];
+  for (const line of lines) {
+    let last: Point | null = null;
+    line.forEach(([x, y], i) => {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      const point: Point = [Math.round(x as number * 1e3) / 1e3, Math.round(y as number * 1e3) / 1e3];
+      if (last && i < line.length - 1 && distance(last, point) < STEP) return;
+      kept.push(last = point);
+    });
+  }
+  return kept;
+}
+
+const reader = <T>(read: (p: Properties, path: Point[]) => T | null) => (body: string): T[] => {
+  const { features } = JSON.parse(body) as { features?: { properties?: Properties; geometry?: unknown }[] };
+  if (!Array.isArray(features)) throw new Error('réponse inattendue');
+  return features.flatMap(({ properties, geometry }) => {
+    const path = pathOf(geometry);
+    const item = properties && path.length ? read(properties, path) : null;
+    return item ? [item] : [];
+  });
+};
+
+export const parseSegments = reader<Segment>((p, path) => ({
+  route: clean(p.NumeroRoute), from: clean(p.LocalisationDebutFR), to: clean(p.LocalisationFinFR), region: clean(p.NomRegion),
+  code: clean(p.CodeEtatChaussee), surface: clean(p.DescriptionEtatChausseeFR), sightCode: clean(p.CodeVisibilite), sight: clean(p.DescriptionVisibiliteFR),
+  drifts: p.IndicateurPresenceLamesNeige === 'O', since: quebecTime(p.EnVigueurDepuis), path,
+}));
+export const parseEvents = reader<RoadEvent>((p, path) => {
+  const [what, where] = [inline(p.entrave), [inline(p.localisation), inline(p.municipalite)].filter(Boolean).join(', ')];
+  // Parfois, seul le texte dit que la route ou le pont est fermé.
+  const closed = what ? /^fermeture$/i.test(what) : /(^|[^\p{L}])fermée?s?([^\p{L}]|$)/u.test(where);
+  return what || where ? { route: clean(p.numeroRoute), region: clean(p.regions), what: what || (closed ? 'Fermeture' : ''), closed, where, cause: inline(p.cause), detour: inline(p.detour), since: quebecTime(p.enVigueurDepuis), path } : null;
+});
+export const parseWorks = reader<Work>((p, path) => ({ route: clean(p.routeAutoroute), text: clean(p.descriptionFrancais), from: quebecTime(p.debut), to: quebecTime(p.fin), path }));
+export const parseCameras = reader<Camera>((p, path) => {
+  const id = /^\d{1,8}$/.exec(clean(p.IDEcamera))?.[0]; // il entre dans un lien
+  return id ? { id, name: clean(p.DescriptionLocalisationFr), path } : null;
+});
+
+/** Rien à signaler : seulement si tout est connu. Un code nouveau n'est jamais une route dégagée. */
+export const isGood = ({ code, sightCode, drifts }: Segment) => (code === 'Ds' || code === 'Dm') && sightCode === 'B' && !drifts;
+
+const far = (at: Point, { path }: Traced) => Math.min(...path.map((point) => distance(at, point)));
+const around = <T extends Traced>(at: Point, items: T[]): T[] => items.map((item) => [far(at, item), item] as const).filter(([km]) => km <= NEAR).sort((a, b) => a[0] - b[0]).map(([, item]) => item);
+const isSouth = (region: string) => /Bas-Saint-Laurent|Chaudière/.test(region);
+
+export type Reading<T> = Copy<T[]> | null;
+export interface Sources { segments: Reading<Segment>; events: Reading<RoadEvent>; works: Reading<Work>; cameras: Reading<Camera> }
+export interface Roads { at: number | null; season: boolean; segments: Segment[] | null; events: RoadEvent[] | null; works: Work[] | null; cameras: Camera[] }
+
+/** Ce qui est vrai maintenant près du lieu, du plus proche au plus loin. `null` : inconnu. */
+export function roadsAt({ segments, events, works, cameras }: Sources, at: Point, now: number): Roads {
+  const known = <T extends Traced>(copy: Reading<T>) => (copy && now - copy.at < LIFE ? around(at, copy.data) : null);
+  const [near, notes] = [known(segments), known(events)];
+  // En aval de l'île d'Orléans, aucun pont : l'autre rive est proche à vol d'oiseau, pas par la route.
+  const south = near?.[0] && at[0] > -70.85 ? isSouth(near[0].region) : null;
+  const reachable = ({ region }: { region: string }) => south === null || isSouth(region) === south;
+  return {
+    at: near && segments ? segments.at : null, season: Boolean(segments?.data.length),
+    segments: near?.filter(reachable) ?? null, events: notes?.filter(reachable) ?? null,
+    works: known(works)?.filter(({ to }) => to === null || to > now) ?? null,
+    cameras: around(at, cameras?.data ?? []), // une caméra ne bouge pas
+  };
+}

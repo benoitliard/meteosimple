@@ -4,6 +4,7 @@ import { placeOf, slugs } from './places.ts';
 import type { Place } from './places.ts';
 import { GRID, NEXT_URL, TIMES_URL, isOffered, nextTimes, parseRun, parseTimes, tileUrl } from './radar.ts';
 import { find } from '../public/search.js';
+import { parseCameras, parseEvents, parseSegments, parseWorks, roadsAt, roadsUrl } from './roads.ts';
 import { download, message, seconds, shared } from './source.ts';
 import { ALERTS_URL, airStation, airUrl, alertsAt, cityUrl, currentAt, parseAir, parseAlerts, parseCity } from './weather.ts';
 
@@ -16,6 +17,15 @@ const readAlerts = (ctx: ExecutionContext) => shared(ctx, 'avis', ALERTS_URL, 'j
 const readTimes = (ctx: ExecutionContext) => shared(ctx, 'radar', TIMES_URL, 'xml', parseTimes, 2 * MINUTE);
 const readRun = (ctx: ExecutionContext) => shared(ctx, 'radar-prevu', NEXT_URL, 'xml', parseRun, 2 * MINUTE);
 const readAir = (ctx: ExecutionContext, id: string) => shared(ctx, `air/${id}`, airUrl(id), 'json', parseAir, 60 * MINUTE);
+async function readRoads(ctx: ExecutionContext) {
+  const [segments, events, works, cameras] = await Promise.all([
+    orNull(shared(ctx, 'routes/etat', roadsUrl('conditions_routieres'), 'json', parseSegments, 5 * MINUTE)),
+    orNull(shared(ctx, 'routes/avis', roadsUrl('evenements'), 'json', parseEvents, 5 * MINUTE)),
+    orNull(shared(ctx, 'routes/travaux', roadsUrl('chantiers_mtmdet'), 'json', parseWorks, 30 * MINUTE)),
+    orNull(shared(ctx, 'routes/cameras', roadsUrl('infos_cameras'), 'json', parseCameras, 360 * MINUTE)),
+  ]);
+  return { segments, events, works, cameras };
+}
 /** Une source en panne ne bloque pas les autres. */
 const orNull = <T>(reading: Promise<T>): Promise<T | null> => reading.catch(() => null);
 
@@ -83,8 +93,8 @@ async function route(request: Request, ctx: ExecutionContext): Promise<Response>
   const place = placeOf(pathname.slice(1));
   if (!place) return page(messagePage(origin, 'Page introuvable', 'Cherche ta ville ou ton village.'), 404);
   const air = airStation(place.at);
-  const [city, alerts, quality] = await Promise.all([orNull(readCity(ctx, place.station)), orNull(readAlerts(ctx)), air ? orNull(readAir(ctx, air)) : null]);
-  return page(cityPage(origin, place, city, alerts, seconds(), quality?.data ?? null), city ? 200 : 503);
+  const [city, alerts, quality, roads] = await Promise.all([orNull(readCity(ctx, place.station)), orNull(readAlerts(ctx)), air ? orNull(readAir(ctx, air)) : null, readRoads(ctx)]);
+  return page(cityPage(origin, place, city, alerts, seconds(), quality?.data ?? null, roadsAt(roads, place.at, seconds())), city ? 200 : 503);
 }
 
 export default {

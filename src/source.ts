@@ -8,7 +8,7 @@ export const seconds = () => Date.now() / 1000;
 export const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export async function download(url: string, type: string): Promise<Response> {
-  const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15_000), headers: { 'User-Agent': 'meteo-sans-pub/0.1' } });
+  const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15_000), headers: { 'User-Agent': 'site-meteo/1.0' } });
   if (!response.ok || !response.headers.get('content-type')?.includes(type) || Number(response.headers.get('content-length')) > LIMIT) {
     await response.body?.cancel();
     throw new Error(`réponse inattendue (${response.status})`);
