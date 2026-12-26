@@ -166,18 +166,22 @@ function seaPicture(kind, grid) {
 /** Fenêtre par-dessus la page : ce qui a été touché. Plusieurs éléments peuvent être au même endroit. */
 function openSheet(marks) {
   const cameras = [];
-  const rows = marks.slice(0, 8).map(({ kind, id, state, label, url, head, text, more, of, headOf }) => {
+  const crowd = marks.filter(({ kind }) => kind === 'camera').length > 4; // trop de vidéos à la fois : chacune attend un toucher
+  const rows = marks.slice(0, crowd ? 40 : 8).map(({ kind, id, state, label, url, head, text, more, of, headOf }) => {
     const row = node('li', {}, node('strong', {}, ...(kind === 'road' ? [node('i', { class: `road-${state}` })] : kind === 'station' ? [node('i', { class: `water-${state}` })] : []), headOf ? node('bdi', { lang: headOf }, head) : head));
     if (label) row.append(node('p', {}, label));
     if (text) row.append(node('p', of ? { lang: of, dir: 'ltr' } : {}, text));
     if (kind === 'camera') {
-      const camera = openCamera(id, head);
-      cameras.push(camera);
-      row.append(...camera.nodes);
+      const play = () => { const camera = openCamera(id, head); cameras.push(camera); return camera.nodes; };
+      if (crowd) {
+        const see = node('button', { type: 'button', class: 'link', 'aria-label': `${tr('Voir')} – ${head}` }, tr('Voir'));
+        see.addEventListener('click', () => see.replaceWith(...play(), node('p', {}, node('a', { href: cameraPage(id), rel: 'noopener' }, tr('Voir chez Québec 511')))));
+        row.append(see);
+      } else row.append(...play());
     }
     if (more) row.append(node('p', { class: 'soft' }, more));
     const link = kind === 'camera' ? [cameraPage(id), tr('Voir chez Québec 511')] : url ? [url, tr('Voir sur Vigilance')] : null;
-    if (link) row.append(node('p', {}, node('a', { href: link[0], rel: 'noopener' }, link[1])));
+    if (link && !(crowd && kind === 'camera')) row.append(node('p', {}, node('a', { href: link[0], rel: 'noopener' }, link[1])));
     return row;
   });
   const dialog = node('dialog', { class: 'sheet', 'aria-label': tr('Détails') });
@@ -466,7 +470,7 @@ export function start(section) {
     }
     const notes = {
       radar: [tr('Sans couleur, le radar ne détecte rien, ou la zone est hors de sa portée.')],
-      roads: [`${tr('Données de Québec 511. Approche-toi pour voir toutes les caméras. Avant de partir, vérifie sur le site officiel :')} `, node('a', { href: `https://www.quebec511.info/${lang === 'fr' ? 'fr' : 'en'}/`, rel: 'noopener' }, 'Québec 511'), '.'],
+      roads: [`${tr('Données de Québec 511. Un nombre réunit des caméras voisines : touche-le. Avant de partir, vérifie sur le site officiel :')} `, node('a', { href: `https://www.quebec511.info/${lang === 'fr' ? 'fr' : 'en'}/`, rel: 'noopener' }, 'Québec 511'), '.'],
       water: [tr('Un état inconnu ne veut pas dire normal. Source : Vigilance, sécurité publique du Québec.')],
     };
     legend.replaceChildren(node('ul', { class: 'legend' }, ...LEGENDS[mode].map(([text, kind]) => node('li', {}, node('i', { class: kind }), tr(text)))), node('p', { class: 'soft small' }, ...notes[mode], ...(lon < DRAWN_WEST + 2 ? [` ${tr('Les lacs de l’Ontario ne sont pas dessinés.')}`] : [])));
@@ -527,11 +531,12 @@ export function start(section) {
       particles = createParticles(made.map);
       pin = new made.Marker({ element: node('div', { class: 'wind-pin' }), anchor: 'bottom' });
       fit();
-      made.map.on('click', ({ lngLat, point: spot }) => {
+      made.map.on('click', async ({ lngLat, point: spot }) => {
         if (mode === 'wind' || KINDS[mode]) { point = [lngLat.lng, lngLat.lat]; update(); return; }
         if (mode === 'radar') return;
-        const marks = made.marksAt(spot);
-        if (marks.length) openSheet(marks);
+        const asked = mode;
+        const marks = await made.marksAt(spot).catch((error) => { console.warn('Carte :', error); return []; }); // les groupes ont pu changer entre-temps
+        if (marks.length && !ended && mode === asked) openSheet(marks);
       });
       made.map.on('zoomend', () => { zoomIn.disabled = made.map.getZoom() >= made.map.getMaxZoom() - 0.01; });
       status.textContent = '';

@@ -7,6 +7,7 @@ import { WIND_BOX } from './wind.js';
 
 const MAX_ZOOM = 11.5; // plus près, le rivage devient grossier
 const RADAR_OPACITY = 0.75;
+const FEW = 4; // caméras : un groupe plus grand s'ouvre d'abord en approchant la carte
 const EMPTY = { type: 'FeatureCollection', features: [] };
 const ALERT = 'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01';
 const CAMERA = 'm16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2';
@@ -24,20 +25,20 @@ const COLORS = [
 const pick = (property, prefix, names, other) => ['match', ['get', property], ...names.flatMap((name) => [name, css(`--${prefix}-${name}`)]), css(other)];
 
 /** Repère carré, lisible sur les deux thèmes. */
-function pin(path, paper, ink) {
+function pin(path, paper, ink, width = 52) {
   const side = 52;
-  const canvas = Object.assign(document.createElement('canvas'), { width: side, height: side });
+  const canvas = Object.assign(document.createElement('canvas'), { width, height: side });
   const context = canvas.getContext('2d');
   Object.assign(context, { fillStyle: paper, strokeStyle: ink, lineWidth: 3 });
   context.beginPath();
-  context.roundRect(2, 2, side - 4, side - 4, 12);
+  context.roundRect(2, 2, width - 4, side - 4, 12);
   context.fill();
   context.stroke();
   context.translate(10, 10);
   context.scale(32 / 24, 32 / 24);
   Object.assign(context, { lineWidth: 2.2, lineCap: 'round', lineJoin: 'round' });
   context.stroke(new Path2D(path));
-  return context.getImageData(0, 0, side, side);
+  return context.getImageData(0, 0, width, side);
 }
 
 function style(places, box) {
@@ -65,9 +66,12 @@ function style(places, box) {
       'text-field': ['get', 'name'], 'text-font': ['Barlow Bold', 'Barlow'], 'text-size': 15, 'symbol-sort-key': ['get', 'rank'],
       'text-variable-anchor': ['left', 'right', 'top', 'bottom', 'top-left', 'bottom-left', 'top-right', 'bottom-right'], 'text-radial-offset': 0.6, 'text-justify': 'auto',
     }, paint: { 'text-halo-width': 2 } },
-    // Vue de loin, les caméras se cachent les unes les autres : elles se montrent en approchant. Un avertissement passe avant.
-    { id: 'pins', type: 'symbol', source: 'marks', filter: only('camera', 'note'),
-      layout: { 'icon-image': ['get', 'kind'], 'icon-size': 0.72, 'icon-padding': 0, 'symbol-sort-key': ['match', ['get', 'kind'], 'note', 0, 1] } },
+    // Les caméras voisines forment un groupe, avec leur nombre. Un avertissement passe par-dessus.
+    { id: 'cameras', type: 'symbol', source: 'cameras', filter: ['!', ['has', 'point_count']], layout: { 'icon-image': 'camera', 'icon-size': 0.72, 'icon-allow-overlap': true } },
+    { id: 'groups', type: 'symbol', source: 'cameras', filter: ['has', 'point_count'], layout: {
+      'icon-image': 'group', 'icon-size': 0.86, 'icon-allow-overlap': true, 'text-field': ['to-string', ['get', 'point_count']], 'text-font': ['Barlow Bold', 'Barlow'], 'text-size': 14, 'text-offset': [0.7, 0], 'text-allow-overlap': true,
+    }, paint: { 'text-color': '#ffffff' } },
+    { id: 'pins', type: 'symbol', source: 'marks', filter: only('note'), layout: { 'icon-image': 'note', 'icon-size': 0.72, 'icon-padding': 0 } },
   ];
   const names = layers.find(({ id }) => id === 'names');
   names.filter = ['all', ['>', ['get', 'rank'], 0], layers.find(({ id }) => id === 'places').filter];
@@ -80,6 +84,7 @@ function style(places, box) {
       land: { type: 'geojson', data: new URL('land.json', import.meta.url).href, tolerance: 0.3 },
       places: { type: 'geojson', data: { type: 'FeatureCollection', features: places.map(({ name, rank, at }) => ({ type: 'Feature', properties: { name, rank }, geometry: { type: 'Point', coordinates: at } })) } },
       marks: { type: 'geojson', data: EMPTY },
+      cameras: { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 44 },
       wind: { type: 'image', coordinates: cornersOf(WIND_BOX) },
       water: { type: 'image', coordinates: cornersOf(SEA.box) },
       radar: { type: 'image', coordinates: cornersOf(box) },
@@ -108,11 +113,12 @@ export async function createMap(container, { places, box, limits, bounds, label 
   map.on('error', ({ error }) => console.warn('Carte :', error));
   await new Promise((resolve) => { map.once('load', resolve); });
   map.addImage('camera', pin(CAMERA, '#14202b', '#ffffff'), { pixelRatio: 2 });
+  map.addImage('group', pin(CAMERA, '#14202b', '#ffffff', 104), { pixelRatio: 2 }); // place pour le nombre, à droite
   map.addImage('note', pin(ALERT, '#ffd23c', '#14202b'), { pixelRatio: 2 });
   const dark = matchMedia('(prefers-color-scheme: dark)');
   const repaint = () => { for (const [id, property, name] of COLORS) map.setPaintProperty(id, property, css(name)); };
   dark.addEventListener('change', repaint);
-  const TOUCH = ['road', 'road-closed', 'pins', 'stations'];
+  const TOUCH = ['road', 'road-closed', 'pins', 'stations', 'cameras', 'groups'];
   for (const id of TOUCH) {
     map.on('mousemove', id, () => { map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', id, () => { map.getCanvas().style.cursor = ''; });
@@ -146,11 +152,27 @@ export async function createMap(container, { places, box, limits, bounds, label 
       map.setLayoutProperty(front, 'visibility', 'visible');
     },
     /** Routes et caméras, ou stations des cours d'eau. */
-    setMarks(data) { if (fresh('marks', data)) map.getSource('marks').setData(data ?? EMPTY); },
-    /** Ce qui est sous le doigt : d'abord les repères, sinon les routes. */
-    marksAt({ x, y }) {
+    setMarks(data) {
+      if (!fresh('marks', data)) return;
+      const [cameras, others] = [true, false].map((wanted) => ({ ...EMPTY, features: (data?.features ?? []).filter(({ properties }) => (properties.kind === 'camera') === wanted) }));
+      map.getSource('cameras').setData(cameras);
+      map.getSource('marks').setData(others);
+    },
+    /** Ce qui est sous le doigt : d'abord les repères, sinon les routes. Un grand groupe de caméras approche la carte et ne rend rien. */
+    async marksAt({ x, y }) {
       const under = (reach, layers) => [...new globalThis.Map(map.queryRenderedFeatures([[x - reach, y - reach], [x + reach, y + reach]], { layers }).map(({ properties }) => [properties.key, properties])).values()];
-      const pins = under(8, ['pins', 'stations']);
+      const [group] = map.queryRenderedFeatures([[x - 4, y - 4], [x + 4, y + 4]], { layers: ['groups'] });
+      const pins = under(8, ['pins', 'stations', 'cameras']);
+      if (group && !pins.some(({ kind }) => kind === 'note')) { // un avertissement passe avant le groupe qu'il recouvre
+        const source = map.getSource('cameras');
+        const { cluster_id: id, point_count: count } = group.properties;
+        const zoom = await source.getClusterExpansionZoom(id);
+        if (count > FEW && zoom <= map.getMaxZoom()) {
+          map.easeTo({ center: group.geometry.coordinates, zoom, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 500 });
+          return [];
+        }
+        return (await source.getClusterLeaves(id, count, 0)).map(({ properties }) => properties);
+      }
       return pins.length ? pins : under(14, ['road', 'road-closed']);
     },
     remove() { dark.removeEventListener('change', repaint); map.remove(); },
