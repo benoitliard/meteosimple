@@ -1,0 +1,87 @@
+# Météo simple
+
+La météo du Québec, sans détour : prévisions, avis officiels, radar, routes et cours d'eau pour plus de 1 100 municipalités.
+
+Aucun compte, aucun témoin (*cookie*), aucune régie publicitaire. S'il y a un jour des commandites, elles seront locales et discrètes.
+
+> Projet en développement. Le site n'est pas encore en ligne, et son nom est provisoire.
+
+## Ce que le site montre
+
+- **Météo :** conditions actuelles, prochaines heures, prochains jours et avis d'Environnement Canada.
+- **Carte à onglets :** radar avec la prochaine heure, vent prévu, circulation et cours d'eau.
+- **Routes :** état des routes, fermetures, travaux et caméras de Québec 511.
+- **Eau :** niveau et débit des cours d'eau, météo maritime et marées estimées, là où elles ont du sens.
+- **Lune :** phase, lever, coucher et prochaine pleine lune.
+- **Favoris :** la liste des lieux gardés passe en haut de l'accueil.
+
+## Principes
+
+- **Dire ce qu'on ne sait pas.** Une source en panne ou un lieu hors de portée du radar s'affiche comme tel. Un état inconnu ne devient jamais « normal ».
+- **Lisible tout de suite.** Le serveur envoie la météo dans la première réponse, même sans JavaScript. La carte se charge quand elle approche de l'écran.
+- **Vie privée.** La position exacte et les favoris restent sur l'appareil. Le serveur reçoit seulement le nom des lieux à lire.
+- **Peu de dépendances.** Aucun cadriciel. La seule bibliothèque servie au navigateur est MapLibre GL JS.
+
+## Démarrer
+
+Il faut Node 22.19 ou plus récent. Le projet utilise la version 24.23.0, écrite dans `.nvmrc`.
+
+```bash
+npm ci
+```
+
+```bash
+npm run dev
+```
+
+Le site répond sur <http://localhost:8790>. Aucune clé d'API n'est nécessaire.
+
+| Commande | Rôle |
+| --- | --- |
+| `npm run dev` | Lance le site en local |
+| `npm run check` | Génère les types du Worker, puis vérifie TypeScript |
+| `npm test` | Lance les tests, sans appel réseau |
+| `npm run places` | Refait la liste des lieux, `public/places.json` |
+| `npm run deploy` | Publie sur Cloudflare |
+
+## Architecture
+
+Un Worker Cloudflare lit les sources, en garde une copie partagée et rend les pages en HTML.
+
+| Endroit | Contenu |
+| --- | --- |
+| `src/index.ts` | Adresses du site et lecture des sources |
+| `src/source.ts` | Copie partagée : une source est lue une fois, puis servie à tous |
+| `src/pages.ts` | Pages HTML |
+| `src/weather.ts`, `radar.ts`, `wind.ts`, `roads.ts`, `water.ts`, `moon.ts` | Un fichier par sujet |
+| `public/app.js` | Recherche, position, favoris |
+| `public/map.js`, `basemap.js` | Carte à onglets |
+| `test/` | Tests |
+
+## Publier
+
+La mise en ligne exige un domaine géré par Cloudflare. Le cache des Workers ne garde rien sur `workers.dev`, et chaque visite relirait alors les sources. Ajoute d'abord le domaine dans `wrangler.toml`, puis lance `npm run deploy`.
+
+## Limites connues
+
+- Les heures de marée sont estimées à environ 30 minutes près, d'après un modèle d'Environnement Canada. **Elles ne servent pas à la navigation.**
+- La carte ne couvre pas encore les Îles-de-la-Madeleine, Blanc-Sablon et le Nunavik.
+- Les lacs de l'Ontario ne sont pas dessinés.
+- Pour une décision de sécurité, consulte la source officielle : [meteo.gc.ca](https://meteo.gc.ca), [Québec 511](https://www.quebec511.info/fr/) ou les autorités locales.
+
+## Sources et licences
+
+| Données ou composant | Source | Licence |
+| --- | --- | --- |
+| Météo, avis, radar, vent, bulletins maritimes, modèles de mer | [Environnement et Changement climatique Canada](https://eccc-msc.github.io/open-data/fr/licence/) | Licence de la source |
+| Noms de lieux | Ressources naturelles Canada | [Licence du gouvernement ouvert](https://ouvert.canada.ca/fr/licence-du-gouvernement-ouvert-canada) |
+| Routes, travaux, caméras | Ministère des Transports et de la Mobilité durable du Québec | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
+| Cours d'eau | [Vigilance](https://www.donneesquebec.ca/recherche/dataset/station-et-bassin-debit-niveau-grand-public), ministère de la Sécurité publique du Québec | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
+| Fond de carte | [Natural Earth](https://www.naturalearthdata.com) | Domaine public |
+| Carte interactive | [MapLibre GL JS](https://maplibre.org) | [BSD-3-Clause](public/maplibre-LICENSE.txt) |
+| Police Barlow | Barlow | [SIL OFL](public/barlow-OFL.txt) |
+| Icônes | [Lucide](https://lucide.dev) | ISC |
+
+Ce site n'est affilié à aucun de ces organismes.
+
+Le code de ce dépôt n'a pas encore de licence : tous droits réservés.
