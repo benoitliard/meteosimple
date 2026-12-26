@@ -98,7 +98,7 @@ export const TEXTS: Table = {
   'risque très élevé': ['very high risk', 'riesgo muy alto', 'خطر مرتفع جدًا'],
   Lune: ['Moon', 'Luna', 'القمر'],
   'pleine le {date}': ['full on {date}', 'llena el {date}', 'بدر في {date}'],
-  'Lune : lever et coucher': ['Moonrise and moonset', 'Luna: salida y puesta', 'القمر: الشروق والغروب'],
+  'éclairée à {v}': ['{v} lit', 'iluminada al {v}', 'مضاء بنسبة {v}'],
   'lever {when}': ['rises {when}', 'sale {when}', 'الشروق {when}'],
   'coucher {when}': ['sets {when}', 'se pone {when}', 'الغروب {when}'],
   'Nouvelle lune': ['New moon', 'Luna nueva', 'محاق'],

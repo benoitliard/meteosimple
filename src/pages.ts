@@ -218,8 +218,9 @@ ${observed?.yesterday && tile('yesterday', say('Hier, max. et min.'), html`<bdi>
 ${city.sunrise && city.sunset && tile('sun', say('Soleil'), html`<span class="times">${time.time(city.sunrise)}</span> <span class="times">${say('à {end}', { end: time.time(city.sunset) })}</span>`)}
 ${uv && tile('uv', say('Indice UV'), uv.split(', ')[0] ?? uv, say.label(uv.split(', ')[1] ?? ''))}
 ${quality && tile('air', place.name === quality.station ? say('Qualité de l’air') : say('Air, prévu à {name}', { name: quality.station }), quality.value > 10 ? '10+' : say.number(quality.value), say(`risque ${airRisk(quality.value)}`))}
-${tile(moonDisc(moon.age), say('Lune'), say(moon.name), html`${say.percent(moon.lit * 100)}${moon.name !== 'Pleine lune' && html`${say(', ')}<span class="times">${say('pleine le {date}', { date: date.format(nextFull(now) * 1000) })}</span>`}`)}
-${rises.length > 0 && tile('moonrise', say('Lune : lever et coucher'), html`${rises.map(({ t, rises: up }, i) => { const text = say(up ? 'lever {when}' : 'coucher {when}', { when: time.soon(t) }); return html`${i > 0 && ' '}<span class="times">${i ? text : capital(text)}</span>`; })}`)}
+<div class="lune">${moonDisc(moon.age)}<dt>${say('Lune')}</dt><dd><b>${say(moon.name)}</b>
+<span>${say('éclairée à {v}', { v: say.percent(moon.lit * 100) })}</span>
+<span>${[moon.name !== 'Pleine lune' && say('pleine le {date}', { date: date.format(nextFull(now) * 1000) }), ...rises.map(({ t, rises: up }) => say(up ? 'lever {when}' : 'coucher {when}', { when: time.soon(t) }))].filter(Boolean).map((text) => html`<span class="times">${text}</span> `)}</span></dd></div>
 </dl>`;
 }
 

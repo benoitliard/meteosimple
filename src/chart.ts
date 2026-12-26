@@ -52,11 +52,21 @@ export function span(from: number, to: number, low: number, high: number): Html 
   return html`<svg class="span" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="rail" width="100" height="4"/><rect x="${at(x)}" width="${at(width)}" height="4"/></svg>`;
 }
 
-/** Disque de la lune : la part éclairée est pleine. */
+/** Mers et cratères de la face visible, nord en haut : cx, cy, rx, ry. */
+const SEAS = [[35, 30, 15, 13], [57, 32, 9, 8], [67, 43, 11, 9], [82, 35, 5, 6.5], [79, 53, 6.5, 9], [68, 58, 5, 5], [22, 46, 11, 18], [40, 67, 11, 8], [26, 68, 6, 6], [47, 49, 7, 4], [50, 15, 19, 2.5]];
+const CRATERS = [[46, 84, 2.6], [36, 46, 2], [22, 40, 1.5], [60, 78, 1.8], [54, 70, 1.6], [70, 74, 1.7], [38, 13, 1.5], [73, 22, 1.4]];
+/** La lune telle qu'on la voit du Québec : la part éclairée est claire, l'ombre laisse deviner le reste. */
 export function moonDisc(age: number): Html {
-  const half = Math.abs(Math.cos(age * Math.PI / 180)) * 9;
+  const half = Math.abs(Math.cos(age * Math.PI / 180)) * 48;
   const waxing = age < 180;
   const full = age > 90 && age < 270;
-  const path = `M12 3A9 9 0 0 ${waxing ? 1 : 0} 12 21A${at(half)} 9 0 0 ${waxing === full ? 1 : 0} 12 3`;
-  return html`<svg class="icon moon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="${path}"/></svg>`;
+  // Le masque dépasse le disque : seule la limite de l'ombre est floue, jamais le bord.
+  const lit = `M50 2V-20A70 70 0 0 ${waxing ? 1 : 0} 50 120V98A${at(half)} 48 0 0 ${waxing === full ? 1 : 0} 50 2`;
+  return html`<svg class="moon" viewBox="0 0 100 100" aria-hidden="true"><defs>
+<radialGradient id="moon-ball"><stop offset=".55" stop-color="#f3efe4"/><stop offset="1" stop-color="#c9c4b7"/></radialGradient>
+<filter id="moon-soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.8"/></filter>
+<clipPath id="moon-edge"><circle cx="50" cy="50" r="48"/></clipPath>
+<mask id="moon-lit" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><path d="${lit}" fill="#fff" filter="url(#moon-soft)"/></mask>
+<g id="moon-face" clip-path="url(#moon-edge)"><circle cx="50" cy="50" r="48" fill="url(#moon-ball)"/><g fill="#8f8f8d" opacity=".62" filter="url(#moon-soft)">${SEAS.map(([x, y, rx, ry]) => html`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}"/>`)}</g><g fill="#fffdf6" opacity=".6">${CRATERS.map(([x, y, r]) => html`<circle cx="${x}" cy="${y}" r="${r}"/>`)}</g></g>
+</defs><circle cx="50" cy="50" r="48" fill="#26323d"/><use href="#moon-face" opacity=".13"/><use href="#moon-face" mask="url(#moon-lit)"/></svg>`;
 }
