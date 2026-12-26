@@ -13,35 +13,40 @@ export const SMOKE_LEVELS = [[0, 'pas ou peu de fumée'], [10, 'un peu de fumée
 /** µg/m³ -> couleur et opacité. */
 export const SMOKE_SCALE = [[3, [240, 222, 160, 0]], [10, [240, 214, 140, 150]], [30, [232, 172, 88, 205]], [60, [208, 116, 62, 230]], [120, [150, 66, 62, 245]], [250, [92, 42, 66, 255]]];
 
-/** Fumée au point, en µg/m³. */
-export function smokeAt(grid, lon, lat) {
+/** Valeur au point, entre les quatre cases voisines. `read` : octet -> valeur. */
+export function mixAt(grid, lon, lat, read) {
   const [west, south, east, north] = SMOKE.box;
   const between = (value, top) => Math.max(0, Math.min(top, value));
   const x = between((lon - west) / (east - west) * SMOKE.cols - 0.5, SMOKE.cols - 1);
   const y = between((north - lat) / (north - south) * SMOKE.rows - 0.5, SMOKE.rows - 1);
   const [x0, y0] = [Math.min(Math.floor(x), SMOKE.cols - 2), Math.min(Math.floor(y), SMOKE.rows - 2)];
   const [fx, fy] = [x - x0, y - y0];
-  const at = (i, j) => unpacked(grid[(y0 + j) * SMOKE.cols + x0 + i]);
+  const at = (i, j) => read(grid[(y0 + j) * SMOKE.cols + x0 + i]);
   return (at(0, 0) * (1 - fx) + at(1, 0) * fx) * (1 - fy) + (at(0, 1) * (1 - fx) + at(1, 1) * fx) * fy;
 }
-export function smokeShade(value) {
-  const next = SMOKE_SCALE.findIndex(([limit]) => limit > value);
-  if (next < 0) return SMOKE_SCALE.at(-1)[1];
-  if (!next) return [0, 0, 0, 0];
-  const [[low, a], [high, b]] = [SMOKE_SCALE[next - 1], SMOKE_SCALE[next]];
+/** Couleur et opacité d'une valeur, entre deux repères de l'échelle. */
+export function shadeIn(scale, value) {
+  const next = scale.findIndex(([limit]) => limit > value);
+  if (next < 0) return scale.at(-1)[1];
+  if (!next) return scale[0][1];
+  const [[low, a], [high, b]] = [scale[next - 1], scale[next]];
   return a.map((part, i) => Math.round(part + (b[i] - part) * (value - low) / (high - low)));
 }
-/** Couleurs RGBA projetées comme la carte (EPSG:3857), transparentes dans l'air pur. */
-export function smokeColors(grid, width, height) {
+/** Couleurs RGBA projetées comme la carte (EPSG:3857). */
+export function colorsOf(width, height, colorAt) {
   const [west, south, east, north] = SMOKE.box;
   const pixels = new Uint8ClampedArray(width * height * 4);
   const [top, bottom] = [yOf(north), yOf(south)];
   for (let y = 0; y < height; y++) {
     const lat = latOf(top + (bottom - top) * (y + 0.5) / height);
-    for (let x = 0; x < width; x++) pixels.set(smokeShade(smokeAt(grid, west + (east - west) * (x + 0.5) / width, lat)), (y * width + x) * 4);
+    for (let x = 0; x < width; x++) pixels.set(colorAt(west + (east - west) * (x + 0.5) / width, lat), (y * width + x) * 4);
   }
   return pixels;
 }
+/** Fumée au point, en µg/m³. Transparente dans l'air pur. */
+export const smokeAt = (grid, lon, lat) => mixAt(grid, lon, lat, unpacked);
+export const smokeShade = (value) => shadeIn(SMOKE_SCALE, value);
+export const smokeColors = (grid, width, height) => colorsOf(width, height, (lon, lat) => smokeShade(smokeAt(grid, lon, lat)));
 
 /** Distance en km, assez juste à l'échelle de la carte. */
 export const kmBetween = ([aLon, aLat], [bLon, bLat]) => Math.hypot((aLon - bLon) * Math.cos((aLat + bLat) / 2 * Math.PI / 180), aLat - bLat) * 111.2;

@@ -5,6 +5,7 @@ import { DRAWN_WEST, LAND, latOf, lonOf, xOf, yOf } from './geo.js';
 import { base, lang, locale, shown, tr } from './lang.js';
 import { tint, typesOf } from './nextradar.js';
 import { KINDS, SEA, bytesOf, seaAt, seaColors } from './sea.js';
+import { CLOUD_LEVELS, SKY, SKY_BYTES, skyAt, skyColors } from './sky.js';
 import { SMOKE_BYTES, SMOKE_LEVELS, SMOKE_SCALE, isInside, kmBetween, smokeAt, smokeColors } from './smoke.js';
 import { GRID_BYTES, SCALE, fromOf, windAt, windColors } from './wind.js';
 
@@ -19,7 +20,7 @@ const STEP = 500; // ms par image
 const FADE = 250;
 const PAUSE = 1500;
 const HOUR = 3600;
-const LAYERS = [['radar', 'Radar'], ['wind', 'Vent'], ['roads', 'Circulation'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée']];
+const LAYERS = [['radar', 'Radar'], ['temperature', 'Température'], ['nuages', 'Nuages'], ['wind', 'Vent'], ['roads', 'Circulation'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée']];
 const RIVER_LAYERS = [['vagues', 'Vagues'], ['courants', 'Courants'], ['glaces', 'Glaces'], ['eau', 'Eau'], ['wind', 'Vent']];
 const RIVER_LIMITS = [-74.6, 45, LAND.east, 51.5];
 /** Du moins au plus : [à partir de (%), mots]. */
@@ -30,6 +31,10 @@ const SEA_LEGENDS = {
   courants: { from: 0, to: 8, step: 2, unit: 'km/h', note: 'Courant en surface. Il change avec la marée.' },
   glaces: { from: 0, to: 100, step: 25, unit: '%', note: 'Part de l’eau couverte de glace. Ne marche jamais sur la glace du fleuve d’après cette carte.' },
   eau: { from: -2, to: 22, step: 4, unit: '°C', note: 'Température de l’eau en surface.' },
+};
+const SKY_LEGENDS = {
+  temperature: { from: -40, to: 40, step: 20, unit: '°C', note: 'Température de l’air près du sol, prévue par Environnement Canada. Touche la carte pour lire un autre endroit.' },
+  nuages: { from: 0, to: 100, step: 25, unit: '%', note: 'Part du ciel couverte de nuages, prévue par Environnement Canada. Touche la carte pour lire un autre endroit.' },
 };
 const LEGENDS = {
   radar: [['Pluie', 'rain'], ['Mixte', 'mix'], ['Neige', 'snow'], ['Verglas', 'ice'], ['Grêle', 'hail']],
@@ -159,10 +164,10 @@ function windPicture(grid) {
   return canvas;
 }
 
-function smokePicture(grid) {
+function airPicture(colors) {
   const [width, height] = [255, 300];
   const canvas = node('canvas', { width, height });
-  canvas.getContext('2d').putImageData(new ImageData(smokeColors(grid, width, height), width, height), 0, 0);
+  canvas.getContext('2d').putImageData(new ImageData(colors(width, height), width, height), 0, 0);
   return canvas;
 }
 
@@ -222,6 +227,10 @@ export function start(section) {
     const south = clamp(y - size / 2, yOf(limits[1]), yOf(limits[3]) - size);
     return [lonOf(west), latOf(south), lonOf(west + size), latOf(south + size)];
   };
+
+  // « Cours d'eau » montre aussi les courants, si le fleuve est dans la première vue : ailleurs, rien n'est téléchargé pour rien.
+  const [seen, sea] = [around(WATER), SEA.box];
+  const flows = !river && seen[2] > sea[0] && seen[0] < sea[2] && seen[3] > sea[1] && seen[1] < sea[3];
 
   let mode = layers[0][0];
   let ended = false;
@@ -302,18 +311,33 @@ export function start(section) {
     glaces: (v) => { const text = tr('{v} %', { v: plain(v) }); return [`${tr(ICE_LEVELS.findLast(([from]) => v >= from)[1])} (${text})`, text]; },
     eau: (v) => { const text = tr('{v} °C', { v: plain(v) }); return [tr('eau à {v}', { v: text }), text]; },
   };
+  const readCurrent = (grid, x, y) => (seaAt('courants', grid, x, y, 0.5) ?? [0, 0]).map((v) => v * 12); // un courant de 4 km/h file comme un vent de 48
   const seaLine = (kind) => ({
     at: null, times: [], run: null, grids: new Map(), failure: tr('Cette prévision du fleuve ne se charge pas.'), list: lasting(() => get(`/api/fleuve/${kind}`)), url: `/api/fleuve/${kind}`, bytes: bytesOf(kind),
     form: kind === 'courants' ? Int8Array : Uint8Array, ...FORECAST,
     show(t, grid) {
       basemap.setSea(grid, () => seaPicture(kind, grid));
-      if (kind === 'courants') particles.show(grid, (from, x, y) => (seaAt(kind, from, x, y) ?? [0, 0]).map((v) => v * 12)); // un courant de 4 km/h file comme un vent de 48
+      if (kind === 'courants') particles.show(grid, readCurrent);
       else particles.show(null);
       const value = seaAt(kind, grid, ...point);
       const [text, label] = value === null ? [tr('aucune donnée'), '–'] : SEA_WORDS[kind](value);
       status.textContent = chosen() ? tr('Prévu au point choisi : {text}', { text }) : tr('Prévu au large de {name} : {text}', { name, text });
       setPin(label);
       return tr('Carte du fleuve');
+    },
+  });
+  const skyLine = (kind) => ({
+    at: null, times: [], run: null, grids: new Map(), failure: tr(kind === 'nuages' ? 'La prévision des nuages ne se charge pas.' : 'La prévision de la température ne se charge pas.'),
+    list: lasting(() => get(`/api/ciel/${kind}`)), url: `/api/ciel/${kind}`, bytes: SKY_BYTES, form: Uint8Array, ...FORECAST,
+    show(t, grid) {
+      basemap.setAir(grid, () => airPicture((width, height) => skyColors(kind, grid, width, height)));
+      particles.show(null);
+      const value = skyAt(kind, grid, ...point);
+      const label = tr(kind === 'nuages' ? '{v} %' : '{v} °C', { v: plain(value) });
+      const text = kind === 'nuages' ? `${tr(CLOUD_LEVELS.findLast(([from]) => Math.round(value) >= from)[1])} (${label})` : label;
+      status.textContent = chosen() ? tr('Prévu au point choisi : {text}', { text }) : tr('Prévu à {name} : {text}', { name, text });
+      setPin(label);
+      return tr(kind === 'nuages' ? 'Carte des nuages prévus autour de {name}' : 'Carte de la température prévue autour de {name}', { name });
     },
   });
   // Couches animées : les mêmes gestes pour le radar et pour le vent. `at` : rang de l'heure affichée.
@@ -355,7 +379,7 @@ export function start(section) {
       // Sans les foyers, la fumée reste utile : la carte dit alors ce qui manque.
       read(t) { return Promise.all([FORECAST.read.call(this, t), readFires().catch((error) => { console.warn('Foyers :', error); return null; })]); },
       show(t, [grid, known]) {
-        basemap.setSmoke(grid, () => smokePicture(grid));
+        basemap.setAir(grid, () => airPicture((width, height) => smokeColors(grid, width, height)));
         basemap.setMarks(known?.data ?? null);
         particles.show(null);
         const value = smokeAt(grid, ...point);
@@ -374,6 +398,7 @@ export function start(section) {
         return tr('Carte de la fumée et des feux autour de {name}', { name });
       },
     },
+    ...Object.fromEntries(Object.keys(SKY).map((kind) => [kind, skyLine(kind)])),
     ...Object.fromEntries(Object.keys(KINDS).map((kind) => [kind, seaLine(kind)])),
   };
   const readRoads = lasting(() => get(`${base}/api/routes`));
@@ -381,6 +406,25 @@ export function start(section) {
   const readWinds = lasting(() => get('/api/vent'));
   const readSmokes = lasting(() => get('/api/fumee'));
   const readFires = lasting(() => get(`${base}/api/feux`));
+
+  /** Courants de l'heure présente, sous les stations. Rend ce qu'il faut en dire. Une panne ne cache pas les stations. */
+  async function readFlow() {
+    const line = lines.courants;
+    await line.open();
+    return { t: line.times[0], grid: await line.read(line.times[0]) };
+  }
+  function showFlow(flow) {
+    basemap.setSea(flow?.grid ?? null, () => seaPicture('courants', flow.grid));
+    particles.show(flow?.grid ?? null, readCurrent);
+    const value = flow && seaAt('courants', flow.grid, ...point);
+    if (!value) pin.remove();
+    if (!flow) return tr('Les courants du fleuve ne se chargent pas.');
+    const said = tr('Courants prévus à {time}.', { time: clockOf(flow.t) });
+    if (!value) return said;
+    const [text, label] = SEA_WORDS.courants(value);
+    setPin(label);
+    return `${said} ${chosen() ? tr('Prévu au point choisi : {text}', { text }) : tr('Prévu au large de {name} : {text}', { name, text })}.`;
+  }
 
   function setTime(text) { time.textContent = text; slider.setAttribute('aria-valuetext', text); }
   function failed(error, text) {
@@ -392,7 +436,7 @@ export function start(section) {
     basemap?.setRadar(null);
     basemap?.setWind(null);
     basemap?.setSea(null);
-    basemap?.setSmoke(null);
+    basemap?.setAir(null);
     basemap?.setMarks(null);
     particles?.show(null);
     pin?.remove();
@@ -407,9 +451,10 @@ export function start(section) {
     slider.disabled = !line?.times.length;
     if (mode !== 'radar') basemap.setRadar(null);
     if (mode !== 'wind') basemap.setWind(null);
-    if (!KINDS[mode]) basemap.setSea(null);
-    if (mode !== 'smoke') basemap.setSmoke(null);
-    if (mode !== 'wind' && mode !== 'smoke' && !KINDS[mode]) { particles.show(null); pin.remove(); }
+    const flowing = flows && mode === 'water';
+    if (!KINDS[mode] && !flowing) basemap.setSea(null);
+    if (mode !== 'smoke' && !SKY[mode]) basemap.setAir(null);
+    if (mode !== 'wind' && mode !== 'smoke' && !SKY[mode] && !KINDS[mode] && !flowing) { particles.show(null); pin.remove(); }
     if (line && mode !== 'smoke') basemap.setMarks(null);
     try {
       if (line) {
@@ -426,7 +471,7 @@ export function start(section) {
         basemap.map.getCanvas().setAttribute('aria-label', `${line.show(t, data)}${tr(', ')}${time.textContent}`);
         return true;
       }
-      const data = await wait(mode === 'roads' ? readRoads() : readWater());
+      const [data, flow] = await wait(Promise.all([mode === 'roads' ? readRoads() : readWater(), flowing ? readFlow().catch((error) => { console.warn('Courants :', error); return null; }) : null]));
       if (mine !== turn || ended) return false;
       if (mode === 'roads') {
         basemap.setMarks(data.data);
@@ -438,7 +483,7 @@ export function start(section) {
         const known = features.filter(({ properties: { state } }) => state !== 'unknown').length;
         const over = features.filter(({ properties: { state } }) => ['minor', 'medium', 'major'].includes(state)).length;
         time.textContent = over ? tr(over > 1 ? '{n} stations en inondation au Québec' : '{n} station en inondation au Québec', { n: over }) : known ? tr('Aucune inondation signalée') : tr('État des cours d’eau inconnu');
-        status.textContent = `${data.failing ? tr('Vigilance ne répond pas. Dernière lecture : {when}.', { when: `${dayOf(data.at)}${clockOf(data.at)}` }) : tr('Lu à {time}.', { time: clockOf(data.at) })} ${tr('État connu à {n} stations sur {all}. Touche un point pour le détail.', { n: known, all: features.length })}`;
+        status.textContent = `${data.failing ? tr('Vigilance ne répond pas. Dernière lecture : {when}.', { when: `${dayOf(data.at)}${clockOf(data.at)}` }) : tr('Lu à {time}.', { time: clockOf(data.at) })} ${tr('État connu à {n} stations sur {all}. Touche un point pour le détail.', { n: known, all: features.length })}${flowing ? ` ${showFlow(flow)}` : ''}`;
       }
       basemap.map.getCanvas().setAttribute('aria-label', tr(mode === 'roads' ? 'Carte des routes autour de {name}' : 'Carte des cours d’eau autour de {name}', { name }));
       return true;
@@ -489,17 +534,21 @@ export function start(section) {
     view = wanted;
     basemap.map.fitBounds(around(wanted), { duration: still.matches ? 0 : 600 });
   }
+  /** Barre de couleurs et ses repères. */
+  function scaleOf({ from, to, step, unit }, { scale }) {
+    const bar = node('div', { class: 'bar' });
+    const share = (value) => Math.max(0, Math.min(100, (value - from) / (to - from) * 100));
+    bar.style.background = `linear-gradient(to right, ${scale.filter(([value]) => value <= to).map(([value, [r, g, b, a = 255]]) => `rgb(${r} ${g} ${b} / ${a / 255}) ${share(value)}%`).join(', ')})`;
+    const marks = Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
+    const ends = node('div', { class: 'ends' }, ...marks.map((value, i) => node('span', {}, shown(i === marks.length - 1 ? `${value} ${unit}` : String(value)))));
+    return [bar, ends];
+  }
   function setLegend() {
     if (KINDS[mode]) {
-      const { from, to, step, unit, note } = SEA_LEGENDS[mode];
-      const bar = node('div', { class: 'bar' });
-      const share = (value) => Math.max(0, Math.min(100, (value - from) / (to - from) * 100));
-      bar.style.background = `linear-gradient(to right, ${KINDS[mode].scale.filter(([value]) => value <= to).map(([value, color]) => `rgb(${color}) ${share(value)}%`).join(', ')})`;
-      const marks = Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
-      const ends = node('div', { class: 'ends' }, ...marks.map((value, i) => node('span', {}, shown(i === marks.length - 1 ? `${value} ${unit}` : String(value)))));
-      legend.replaceChildren(bar, ends, node('p', { class: 'soft small' }, `${tr(note)} ${tr('Touche l’eau pour lire un autre endroit. Sans couleur : aucune donnée. Prévision d’Environnement Canada, ne sert pas à la navigation.')}`));
+      legend.replaceChildren(...scaleOf(SEA_LEGENDS[mode], KINDS[mode]), node('p', { class: 'soft small' }, `${tr(SEA_LEGENDS[mode].note)} ${tr('Touche l’eau pour lire un autre endroit. Sans couleur : aucune donnée. Prévision d’Environnement Canada, ne sert pas à la navigation.')}`));
       return;
     }
+    if (SKY[mode]) { legend.replaceChildren(...scaleOf(SKY_LEGENDS[mode], SKY[mode]), node('p', { class: 'soft small' }, tr(SKY_LEGENDS[mode].note))); return; }
     if (mode === 'wind') {
       const bar = node('div', { class: 'bar' });
       const top = SCALE.at(-1)[0];
@@ -520,6 +569,7 @@ export function start(section) {
       scale.push(bar, node('div', { class: 'ends' }, ...['0', '30', '60', '90', '120 µg/m³'].map((text) => node('span', {}, shown(text)))));
     }
     legend.replaceChildren(...scale, node('ul', { class: 'legend' }, ...LEGENDS[mode].map(([text, kind]) => node('li', {}, node('i', { class: kind }), tr(text)))), node('p', { class: 'soft small' }, ...notes[mode], ...(lon < DRAWN_WEST + 2 ? [` ${tr('Les lacs de l’Ontario ne sont pas dessinés.')}`] : [])));
+    if (flows && mode === 'water') legend.append(...scaleOf(SEA_LEGENDS.courants, KINDS.courants), node('p', { class: 'soft small' }, tr('Couleurs et traits sur le fleuve : courant en surface, de Québec au golfe. Il change avec la marée. Touche l’eau pour le lire. Prévision d’Environnement Canada, ne sert pas à la navigation.')));
   }
   function change(next) {
     pause();
@@ -544,7 +594,7 @@ export function start(section) {
     const when = turned > 0 && clockOf(times[latest + turned]);
     const end = clockOf(times.at(-1));
     here.textContent = tr(wet[0] ? (when ? 'Les précipitations cessent ici vers {when}, selon le radar.' : 'Les précipitations continuent ici au moins jusqu’à {end}, selon le radar.')
-      : when ? 'Des précipitations arrivent ici vers {when}, selon le radar.' : 'Le radar ne voit rien venir ici d’ici {end}.', { when, end }).replace(/\blas (1:\d)/, 'la $1');
+      : when ? 'Des précipitations arrivent ici vers {when}, selon le radar.' : 'Aucune précipitation en vue avant {end}, selon le radar.', { when, end }).replace(/\blas (1:\d)/, 'la $1');
     here.hidden = false;
   }
 
@@ -579,13 +629,13 @@ export function start(section) {
       fit();
       made.map.on('click', async ({ lngLat, point: spot }) => {
         const read = () => { point = [lngLat.lng, lngLat.lat]; update(); };
-        if (mode === 'wind' || KINDS[mode]) { read(); return; }
+        if (mode === 'wind' || SKY[mode] || KINDS[mode]) { read(); return; }
         if (mode === 'radar') return;
         const asked = mode;
         const marks = await made.marksAt(spot).catch((error) => { console.warn('Carte :', error); return []; }); // les groupes ont pu changer entre-temps
         if (ended || mode !== asked) return;
         if (marks.length) openSheet(marks);
-        else if (mode === 'smoke') read();
+        else if (mode === 'smoke' || (flows && mode === 'water')) read();
       });
       made.map.on('zoomend', () => { zoomIn.disabled = made.map.getZoom() >= made.map.getMaxZoom() - 0.01; });
       status.textContent = '';

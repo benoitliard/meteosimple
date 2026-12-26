@@ -1,8 +1,13 @@
-name = "meteo-sans-pub"
+name = "meteosimple"
 main = "src/index.ts"
 compatibility_date = "2026-12-24"
-# Le cache des Workers ne garde rien sur workers.dev : la mise en ligne exige un domaine.
+# Le cache des Workers ne garde rien sur workers.dev : le site vit seulement sur son domaine.
 workers_dev = false
+preview_urls = false
+routes = [
+  { pattern = "meteosimple.org", custom_domain = true },
+  { pattern = "www.meteosimple.org", custom_domain = true },
+]
 
 [assets]
 directory = "./public"
@@ -18,3 +23,7 @@ enabled = true
 name = "MCP_LIMIT"
 namespace_id = "5110"
 simple = { limit = 120, period = 60 }
+
+# Sans cela, le site local se prendrait pour meteosimple.org et y renverrait.
+[dev]
+host = "localhost"

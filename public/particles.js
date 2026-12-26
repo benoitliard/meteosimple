@@ -21,6 +21,7 @@ export function createParticles(map) {
   let moving = false;
   let frame = 0;
   let last = 0;
+  let faded = 0; // s depuis le dernier pâlissement
   let size = [0, 0];
   let field = null; // vent en px par seconde, un point tous les CELL px
   let columns = 0;
@@ -68,9 +69,13 @@ export function createParticles(map) {
     const past = Math.min((now - last) / 1000, 0.05); // s
     last = now;
     // Les anciennes traces pâlissent.
-    pen.globalCompositeOperation = 'destination-in';
-    pen.fillStyle = `rgb(0 0 0 / ${Math.exp(-past / TRAIL)})`;
-    pen.fillRect(0, 0, ...size);
+    faded += past;
+    if (faded > 0.06) { // par pas assez grands : de trop petits s'arrondissent à rien et laissent une trace grise
+      pen.globalCompositeOperation = 'destination-in';
+      pen.fillStyle = `rgb(0 0 0 / ${Math.exp(-faded / TRAIL)})`;
+      pen.fillRect(0, 0, ...size);
+      faded = 0;
+    }
     pen.globalCompositeOperation = 'source-over';
     pen.lineWidth = 1.4;
     pen.beginPath();

@@ -8,3 +8,6 @@ export function smokeShade(value: number): number[];
 export function smokeColors(grid: ArrayLike<number>, width: number, height: number): Uint8ClampedArray;
 export function kmBetween(a: readonly [number, number], b: readonly [number, number]): number;
 export function isInside(at: readonly [number, number], area: { coordinates: [number, number][][][] }): boolean;
+export function mixAt(grid: ArrayLike<number>, lon: number, lat: number, read: (byte: number) => number): number;
+export function shadeIn(scale: [number, number[]][], value: number): number[];
+export function colorsOf(width: number, height: number, colorAt: (lon: number, lat: number) => number[]): Uint8ClampedArray;

@@ -279,4 +279,5 @@ export const TEXTS: Table = {
   '{n} détections en deux jours.': ['{n} detections in two days.', '{n} detecciones en dos días.', 'عدد مرات الرصد في يومين: {n}.'],
   'Un point chaud est parfois un brûlage agricole ou une usine.': ['A hotspot is sometimes a farm burn or a factory.', 'Un punto caliente es a veces una quema agrícola o una fábrica.', 'قد تكون النقطة الساخنة أحيانًا حرقًا زراعيًا أو مصنعًا.'],
   'Interdictions liées aux feux de forêt : ministère de la Sécurité publique du Québec, tracés simplifiés, licence CC-BY 4.0.': ['Wildfire bans: ministère de la Sécurité publique du Québec, simplified outlines, CC-BY 4.0 licence.', 'Prohibiciones por incendios forestales: ministère de la Sécurité publique du Québec, trazados simplificados, licencia CC-BY 4.0.', 'حظر متعلق بحرائق الغابات: ministère de la Sécurité publique du Québec، حدود مبسطة، رخصة CC-BY 4.0.'],
+  'Aux alentours': ['Nearby', 'Cerca de aquí', 'في الجوار'],
 };

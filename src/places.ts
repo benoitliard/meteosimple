@@ -25,6 +25,15 @@ export function placeOf(slug: string): Place | null {
   return { slug, name: row[1], region: row[2], at, station: row[5], stationName: station[0], stationDistance: distance(at, [station[1], station[2]]) };
 }
 
+const names = new Map<string, number>();
+for (const [, name] of rows.values()) names.set(name, (names.get(name) ?? 0) + 1);
+/** Nom pour un titre : la région départage les lieux du même nom. */
+export const fullName = ({ name, region }: Place): string => ((names.get(name) ?? 0) > 1 && region ? `${name} (${region})` : name);
+
+/** Les lieux les plus proches, du plus près au plus loin. */
+export const nearby = (place: Place, most: number): { slug: string; name: string; away: number }[] => [...rows.values()].filter(([slug]) => slug !== place.slug)
+  .map(([slug, name, , lon, lat]) => ({ slug, name, away: distance(place.at, [lon, lat]) })).sort((a, b) => a.away - b.away).slice(0, most);
+
 const GUESS = 50; // km : au-delà, le visiteur est sans doute hors du Québec
 /** Lieu probable d'une connexion Internet. Elle donne une ville, pas une adresse : le nom compte avant la distance. */
 export function guess(lon: unknown, lat: unknown, city: unknown): Place | null {

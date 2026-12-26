@@ -9,6 +9,8 @@ const show = (value: Value): string => {
   return value instanceof Html ? value.text : String(value).replace(/[&<>"']/g, (c) => ESCAPES[c] ?? c);
 };
 export const html = (parts: TemplateStringsArray, ...values: Value[]): Html => new Html(parts.reduce((out, part, i) => out + show(values[i - 1]) + part));
+/** Données structurées pour les moteurs de recherche. `<` est échappé : un nom ne peut pas fermer la balise. */
+export const facts = (value: object): Html => new Html(`<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', ...value }).replaceAll('<', '\\u003c')}</script>`);
 
 // Tracés de Lucide (https://lucide.dev), licence ISC, © Lucide Icons and Contributors.
 const CLOUD = 'M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242';

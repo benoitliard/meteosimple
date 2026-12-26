@@ -19,7 +19,8 @@ export const KINDS = {
 export const bytesOf = (kind) => SEA.cols * SEA.rows * (kind === 'courants' ? 2 : 1);
 
 /** Valeur au point : un nombre, ou [vers l'est, vers le nord] en km/h pour le courant. null : aucune donnée. */
-export function seaAt(kind, grid, lon, lat) {
+/** `least` : part de l'eau autour du point, de 0 à 1, sous laquelle il compte comme la terre. */
+export function seaAt(kind, grid, lon, lat, least = 0.01) {
   const [west, south, east, north] = SEA.box;
   const x = (lon - west) / (east - west) * SEA.cols - 0.5;
   const y = (north - lat) / (north - south) * SEA.rows - 0.5;
@@ -36,7 +37,7 @@ export function seaAt(kind, grid, lon, lat) {
     for (let k = 0; k < parts; k++) sums[k] += grid[at + k] * weight;
     total += weight;
   }
-  if (total < 0.01) return null;
+  if (total < least) return null;
   return parts === 2 ? sums.map((sum) => sum / total * CURRENT_UNIT) : KINDS[kind].from + sums[0] / total * KINDS[kind].step;
 }
 

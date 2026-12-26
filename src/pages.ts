@@ -1,12 +1,12 @@
 // Pages rendues par le Worker : la météo est lisible dès la première réponse, même sans JavaScript.
 import { bars, lines, moonDisc, span } from './chart.ts';
-import { Html, html, icon } from './html.ts';
+import { Html, html, icon, facts } from './html.ts';
 import { moonAt, moonEvents, nextFull } from './moon.ts';
 import { LANGS } from '../public/words.js';
 import type { Lang } from '../public/words.js';
 import { SAY, clock } from './lang.ts';
 import type { Clock, Say } from './lang.ts';
-import { distance, placeOf, slugs, zoneOf } from './places.ts';
+import { distance, placeOf, slugs, zoneOf, fullName, nearby } from './places.ts';
 import type { Observed } from './observed.ts';
 import type { Place } from './places.ts';
 import { NEAR, isGood } from './roads.ts';
@@ -31,8 +31,8 @@ const RIVER_PATH = '/fleuve';
 /** Page de dons. Sans adresse, le site ne montre rien. */
 const SUPPORT: string | null = null;
 type Anchor = [id: string, title: string];
-interface Page { title: string; description: string; path: string; origin: string; body: Html; index?: boolean; query?: string; parts?: Anchor[] }
-function layout(say: Say, { title, description, path, origin, body, index = true, query = '', parts = [] }: Page): string {
+interface Page { title: string; description: string; path: string; origin: string; body: Html; data?: object; index?: boolean; query?: string; parts?: Anchor[] }
+function layout(say: Say, { title, description, path, origin, body, data, index = true, query = '', parts = [] }: Page): string {
   // Sans réponse d'une source, sa section manque : le menu ne mène qu'à ce qui est sur la page.
   const shown = parts.filter(([id]) => body.text.includes(` id="${id}"`));
   return html`<!DOCTYPE html>
@@ -47,6 +47,14 @@ ${LANGS.map((lang) => html`<link rel="alternate" hreflang="${lang}" href="${orig
 `)}<link rel="alternate" hreflang="x-default" href="${origin}${path}">` : html`<meta name="robots" content="noindex">`}
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${description}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="${SITE}">
+<meta property="og:url" content="${origin}${urlIn(say, path)}">
+<meta property="og:image" content="${origin}/partage.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+${data && facts(data)}
 <meta name="theme-color" content="#edf1f4" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b1116" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -123,7 +131,8 @@ const mapBlock = (say: Say, place: Place) => html`<section class="panel"><h2>${s
 const unchecked = (say: Say, hidden: boolean) => html`<p class="warn unchecked"${hidden && ' hidden'}>${say('Impossible de vérifier les avis officiels pour ces lieux.')}</p>`;
 export const homePage = (say: Say, origin: string, cities: Brief[], sure: boolean, here: { slug: string; block: Html } | null) => layout(say, {
   origin, path: '/', title: `${SITE} – ${say('la météo du Québec, sans détour')}`,
-  description: say('Prévisions, avis officiels et radar pour toutes les municipalités du Québec. Sans compte.'), parts: [['heures', say('Prochaines heures')], ['jours', say('Prochains jours')], ['carte', say('Carte')]],
+  description: say('Prévisions, avis officiels et radar pour toutes les municipalités du Québec. Sans compte.'), data: { '@type': 'WebSite', name: SITE, url: `${origin}/`, inLanguage: LANGS },
+  parts: [['heures', say('Prochaines heures')], ['jours', say('Prochains jours')], ['carte', say('Carte')]],
   body: html`<main>
 <h1 class="lead">${capital(say('la météo du Québec, sans détour'))}</h1>
 <section id="favourites" class="panel" hidden><div class="head"><h2>${say('Tes lieux')}</h2><button id="arrange" class="link" type="button" aria-pressed="false">${say('Modifier')}</button></div>${unchecked(say, true)}<ul class="cities"></ul></section>
@@ -158,8 +167,9 @@ export function cityPage(say: Say, origin: string, place: Place, city: Copy<City
   const current = data && currentAt(data, place.at, now);
   const { name } = place;
   return layout(say, {
-    origin, path: `/${place.slug}`, title: `${say('Météo {name} : prévisions, avis et radar', { name })} – ${SITE}`,
-    description: say('La météo à {name} : température, prochaines heures, 7 jours, avis officiels et radar.', { name }),
+    origin, path: `/${place.slug}`, title: `${say('Météo {name} : prévisions, avis et radar', { name: fullName(place) })} – ${SITE}`,
+    description: say('La météo à {name} : température, prochaines heures, 7 jours, avis officiels et radar.', { name: fullName(place) }),
+    data: { '@type': 'BreadcrumbList', itemListElement: [[SITE, '/'], [fullName(place), `/${place.slug}`]].map(([label, path], i) => ({ '@type': 'ListItem', position: i + 1, name: label, item: `${origin}${urlIn(say, path as string)}` })) },
     parts: [['heures', say('Prochaines heures')], ['jours', say('Prochains jours')], ['carte', say('Carte')], ['routes', say('Routes')], ['maree', say('Marée')], ['eau', say('Cours d’eau')]],
     body: html`<main class="place" data-slug="${place.slug}" data-name="${name}">
 <div class="whole">${search(say)}
@@ -170,7 +180,8 @@ ${failing(say, city, time)}
 ${forecast(say, place, city, now, time)}</div>
 <div class="side">${mapBlock(say, place)}
 ${roads && roadsBlock(say, roads, now, time)}
-${water && waterBlock(say, water, time)}</div>
+${water && waterBlock(say, water, time)}
+<nav class="panel" aria-labelledby="alentours"><h2 id="alentours">${say('Aux alentours')}</h2><ul class="cities plain">${nearby(place, 6).map(({ slug, name: town, away }) => html`<li><a href="${say.base}/${slug}"><span>${town}</span><span class="soft">${say('{v} km', { v: say.number(Math.max(1, away)) })}</span></a></li>`)}</ul></nav></div>
 </main>`,
   });
 }

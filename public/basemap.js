@@ -52,7 +52,7 @@ function style(places, box) {
     picture('water', 0.9), // sous la terre : le vrai rivage découpe la couche
     { id: 'land', type: 'fill', source: 'land', filter: only('land') },
     { id: 'lake', type: 'fill', source: 'land', filter: only('lake') },
-    picture('wind', 0.8), picture('smoke', 0.85), picture('radar', RADAR_OPACITY), picture('radar-next', RADAR_OPACITY),
+    picture('wind', 0.8), picture('air', 0.85), picture('radar', RADAR_OPACITY), picture('radar-next', RADAR_OPACITY),
     { id: 'river', type: 'line', source: 'land', filter: only('river'), minzoom: 6.5, paint: { 'line-width': 0.7, 'line-opacity': 0.6 } },
     { id: 'border', type: 'line', source: 'land', filter: only('border'), paint: { 'line-width': 1, 'line-dasharray': [4, 3] } },
     { id: 'shore', type: 'line', source: 'land', filter: only('land', 'lake'), paint: { 'line-width': 1 } },
@@ -90,7 +90,7 @@ function style(places, box) {
       places: { type: 'geojson', data: { type: 'FeatureCollection', features: places.map(({ name, rank, at }) => ({ type: 'Feature', properties: { name, rank }, geometry: { type: 'Point', coordinates: at } })) } },
       marks: { type: 'geojson', data: EMPTY },
       cameras: { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 44 },
-      smoke: { type: 'image', coordinates: cornersOf(SMOKE.box) },
+      air: { type: 'image', coordinates: cornersOf(SMOKE.box) },
       wind: { type: 'image', coordinates: cornersOf(WIND_BOX) },
       water: { type: 'image', coordinates: cornersOf(SEA.box) },
       radar: { type: 'image', coordinates: cornersOf(box) },
@@ -141,10 +141,11 @@ export async function createMap(container, { places, box, limits, bounds, label 
       if (key) map.getSource('wind').updateImage({ image: image(), coordinates: cornersOf(WIND_BOX) });
       map.setLayoutProperty('wind', 'visibility', key ? 'visible' : 'none');
     },
-    setSmoke(key, image) {
-      if (!fresh('smoke', key)) return;
-      if (key) map.getSource('smoke').updateImage({ image: image(), coordinates: cornersOf(SMOKE.box) });
-      map.setLayoutProperty('smoke', 'visibility', key ? 'visible' : 'none');
+    /** Fumée, température ou nuages : une seule à la fois. */
+    setAir(key, image) {
+      if (!fresh('air', key)) return;
+      if (key) map.getSource('air').updateImage({ image: image(), coordinates: cornersOf(SMOKE.box) });
+      map.setLayoutProperty('air', 'visibility', key ? 'visible' : 'none');
     },
     setSea(key, image) {
       if (!fresh('water', key)) return;

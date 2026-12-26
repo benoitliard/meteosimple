@@ -4,12 +4,12 @@ La météo du Québec, sans détour : prévisions, avis officiels, radar, routes
 
 Aucun compte, aucun témoin (*cookie*), aucune régie publicitaire. S'il y a un jour des commandites, elles seront locales et discrètes.
 
-> Projet en développement. Le site n'est pas encore en ligne, et son nom est provisoire.
+En ligne : **[meteosimple.org](https://meteosimple.org)**
 
 ## Ce que le site montre
 
 - **Météo :** conditions actuelles, prochaines heures, prochains jours et avis d'Environnement Canada.
-- **Carte à onglets :** radar avec la prochaine heure, vent prévu, circulation, cours d'eau, et feux et fumée. Ce dernier onglet réunit la fumée prévue près du sol, les foyers vus par satellite et les interdictions du Québec.
+- **Carte à onglets :** radar avec la prochaine heure, température, nuages et vent prévus, circulation, cours d'eau avec les courants du Saint-Laurent, et feux et fumée. Ce dernier onglet réunit la fumée prévue près du sol, les foyers vus par satellite et les interdictions du Québec.
 - **Routes :** état des routes, fermetures, travaux et caméras de Québec 511.
 - **Mesures :** humidité, pression, visibilité, plafond des nuages et extrêmes de la veille, si une station les mesure à moins de 25 km.
 - **Eau :** niveau et débit des cours d'eau, météo maritime et marées estimées, là où elles ont du sens.
@@ -85,7 +85,7 @@ Le texte français sert de clé : `say('Vent')` côté serveur, `tr('Vent')` cô
 
 ## Publier
 
-La mise en ligne exige un domaine géré par Cloudflare. Le cache des Workers ne garde rien sur `workers.dev`, et chaque visite relirait alors les sources. Ajoute d'abord le domaine dans `wrangler.toml`, puis lance `npm run deploy`.
+Le site est à l'adresse [meteosimple.org](https://meteosimple.org). `npm run deploy` publie la version locale. Pour un autre domaine, change `routes` dans `wrangler.toml` et `HOME` dans `src/index.ts`. Le domaine doit être géré par Cloudflare : le cache des Workers ne garde rien sur `workers.dev`, et chaque visite relirait alors les sources.
 
 ## Limites connues
 

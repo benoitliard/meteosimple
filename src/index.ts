@@ -15,6 +15,8 @@ import { parseCameras, parseEvents, parseSegments, parseWorks, roadsAt, roadsUrl
 import { buoysUrl, isSea, packSea, parseBuoys, seaTimesUrl, seaUrls } from './sea.ts';
 import type { SeaKind } from '../public/sea.js';
 import { SEA } from '../public/sea.js';
+import { isSky, packSky, skyTimesUrl, skyUrl } from './sky.ts';
+import type { SkyKind } from '../public/sky.js';
 import { download, kept, message, reuse, seconds, shared, visitorOf } from './source.ts';
 import { DELAYS, MARINE_URL, PORTS, STATIONS_URL, parseMarine, parseSea, parseStations, portNear, seaUrl, stationsNear, tideAt, turnsOf, zoneNear } from './water.ts';
 import type { Tide } from './water.ts';
@@ -33,6 +35,7 @@ const readRun = (ctx: ExecutionContext) => shared(ctx, 'radar-prevu', NEXT_URL, 
 const readAir = (ctx: ExecutionContext, id: string, { official }: Say) => shared(ctx, `air/${official}/${id}`, airUrl(id), 'json', (body) => parseAir(body, official), 60 * MINUTE);
 const readWinds = (ctx: ExecutionContext) => shared(ctx, 'vent', WINDS_URL, 'xml', parseWinds, 10 * MINUTE);
 const readForecast = (ctx: ExecutionContext, kind: SeaKind) => shared(ctx, `mer-prevue/${kind}`, seaTimesUrl(kind), 'xml', parseWinds, 10 * MINUTE);
+const readSky = (ctx: ExecutionContext, kind: SkyKind) => shared(ctx, `ciel/${kind}`, skyTimesUrl(kind), 'xml', parseWinds, 10 * MINUTE);
 const readSmoke = (ctx: ExecutionContext) => shared(ctx, 'fumee', SMOKE_TIMES_URL, 'xml', (body) => {
   const { run, times } = parseWinds(body);
   return { run, times: times.filter((t) => t <= run + 48 * HOUR) };
@@ -165,6 +168,13 @@ async function smokeGrid(ctx: ExecutionContext, run: number, t: number): Promise
   }));
 }
 
+async function skyGrid(ctx: ExecutionContext, kind: SkyKind, run: number, t: number): Promise<Response> {
+  if (!isBlowing((await readSky(ctx, kind)).data, run, t)) return json({ error: 'Heure non offerte.' }, 404);
+  return kept(ctx, `ciel/${kind}/${run}/${t}`, async () => new Response(packSky(kind, parseTiff(await (await download(skyUrl(kind, run, t), 'image/tiff')).arrayBuffer())), {
+    headers: { ...HEADERS, 'content-type': 'application/octet-stream', 'cache-control': 'public, max-age=21600, immutable' },
+  }));
+}
+
 async function seaGrid(ctx: ExecutionContext, kind: SeaKind, run: number, t: number): Promise<Response> {
   if (!isBlowing((await readForecast(ctx, kind)).data, run, t)) return json({ error: 'Heure non offerte.' }, 404);
   return kept(ctx, `mer/${kind}/${run}/${t}`, async () => {
@@ -198,6 +208,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   const { say, path: pathname } = languageOf(asked);
   if (asked === '/mcp') return assistant(request, env, ctx, origin);
   if (request.method !== 'GET' && request.method !== 'HEAD') return json({ error: 'Méthode refusée.' }, 405);
+  // Une seule adresse par page : sans barre à la fin ni majuscules.
+  const tidy = asked.toLowerCase().replace(/(?<=.)\/+$/, '');
+  if (tidy !== asked && !asked.startsWith('/api/')) return Response.redirect(`${origin}${tidy}${new URL(request.url).search}`, 308);
   if (pathname === '/') {
     const { longitude, latitude, city } = request.cf ?? {};
     const place = guess(longitude, latitude, city);
@@ -231,6 +244,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   if (hour) return windGrid(ctx, Number(blown), Number(hour));
   const [, layer = '', computed, moment] = /^\/api\/fleuve\/(\w+)(?:\/(\d{10})\/(\d{10})\.bin)?$/.exec(pathname) ?? [];
   if (isSea(layer)) return moment ? seaGrid(ctx, layer, Number(computed), Number(moment)) : json((await readForecast(ctx, layer)).data, 200, 300);
+  const [, sky = '', skyRun, skyHour] = /^\/api\/ciel\/(\w+)(?:\/(\d{10})\/(\d{10})\.bin)?$/.exec(pathname) ?? [];
+  if (isSky(sky)) return skyHour ? skyGrid(ctx, sky, Number(skyRun), Number(skyHour)) : json((await readSky(ctx, sky)).data, 200, 300);
   if (pathname === '/api/fumee') return json((await readSmoke(ctx)).data, 200, 300);
   const [, smoked, smokedAt] = /^\/api\/fumee\/(\d{10})\/(\d{10})\.bin$/.exec(pathname) ?? [];
   if (smokedAt) return smokeGrid(ctx, Number(smoked), Number(smokedAt));
@@ -256,12 +271,18 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   return page(cityPage(say, origin, place, city, alerts, seconds(), quality?.data ?? null, roadsAt(roads, place.at, seconds()), water, observed), city ? 200 : 503);
 }
 
+const HOME = 'meteosimple.org';
 export default {
   async fetch(request, env, ctx): Promise<Response> {
+    const url = new URL(request.url);
+    // Une seule adresse : sans www, et chiffrée.
+    if (url.hostname === `www.${HOME}` || (url.hostname === HOME && url.protocol === 'http:')) {
+      return Response.redirect(`https://${HOME}${url.pathname}${url.search}`, 308);
+    }
     try {
       return await route(request, env, ctx);
     } catch (error) {
-      console.error(JSON.stringify({ message: 'demande en échec', path: new URL(request.url).pathname, error: message(error) }));
+      console.error(JSON.stringify({ message: 'demande en échec', path: url.pathname, error: message(error) }));
       return json({ error: 'Source indisponible pour le moment.' }, 502);
     }
   },

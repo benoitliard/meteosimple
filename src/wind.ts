@@ -9,11 +9,13 @@ const HOUR = 3600;
 const iso = (t: number) => new Date(t * 1000).toISOString().replace('.000', '');
 
 export interface Winds { run: number; times: number[] }
-export const WINDS_URL = `${GEOMET}?service=WMS&version=1.3.0&request=GetCapabilities&layer=${LAYER}Speed`;
-/** « Speed » en m/s ; « Dir » en degrés, d'où vient le vent. */
-export const windUrl = (kind: 'Speed' | 'Dir', run: number, t: number) => `${GEOMET}?service=WCS&version=2.0.1&request=GetCoverage&coverageid=${LAYER}${kind}`
+export const timesUrl = (layer: string) => `${GEOMET}?service=WMS&version=1.3.0&request=GetCapabilities&layer=${layer}`;
+export const gridUrl = (layer: string, run: number, t: number) => `${GEOMET}?service=WCS&version=2.0.1&request=GetCoverage&coverageid=${layer}`
   + `&subsettingcrs=EPSG:4326&outputcrs=EPSG:4326&subset=x(${WEST},${EAST})&subset=y(${SOUTH},${NORTH})&size=x(${COLS})&size=y(${ROWS})`
   + `&format=image/tiff&time=${iso(t)}&dim_reference_time=${iso(run)}`;
+export const WINDS_URL = timesUrl(`${LAYER}Speed`);
+/** « Speed » en m/s ; « Dir » en degrés, d'où vient le vent. */
+export const windUrl = (kind: 'Speed' | 'Dir', run: number, t: number) => gridUrl(`${LAYER}${kind}`, run, t);
 
 export function parseWinds(xml: string): Winds {
   const range = /<Dimension name="time"[^>]*>\s*([^<\s/]+)\/([^<\s/]+)\/PT1H\s*</.exec(xml);
