@@ -275,7 +275,7 @@ export function start(section) {
   slider.disabled = true; // jusqu'à ce que les heures soient connues
   const legend = node('div', { class: 'map-legend' });
   const group = `couche-${slug}`;
-  const tabs = node('fieldset', { class: 'layers' }, node('legend', { class: 'sr' }, tr('Couche de la carte')), ...layers.map(([key, text]) => {
+  const tabs = node('div', { class: 'layers', role: 'radiogroup', 'aria-label': tr('Couche de la carte') }, ...layers.map(([key, text]) => {
     const input = node('input', { class: 'sr', type: 'radio', name: group, value: key });
     input.checked = key === mode;
     const label = node('label', {}, input, node('span', {}, tr(text)));

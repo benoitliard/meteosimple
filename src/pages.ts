@@ -283,7 +283,7 @@ function hoursBlock(say: Say, hours: Hour[], time: Clock): Html {
     wind !== null && `${say('vent {v} km/h', { v: plain(wind) })} ${say.direction(direction)}`.trim(), gust !== null && say('rafales {v}', { v: plain(gust) }),
   ].filter(Boolean).join(say(', '));
   return html`<section id="heures" class="hourly panel"><h2>${say('Prochaines heures')}</h2>
-<fieldset class="views"><legend class="sr">${say('Mesure affichée')}</legend>${VIEWS.map(([id, name], i) => html`<label><input class="sr" type="radio" name="mesure" value="${id}"${i === 0 && ' checked'}><span>${say(name)}</span></label>`)}</fieldset>
+<div class="views" role="radiogroup" aria-label="${say('Mesure affichée')}">${VIEWS.map(([id, name], i) => html`<label><input class="sr" type="radio" name="mesure" value="${id}"${i === 0 && ' checked'}><span>${say(name)}</span></label>`)}</div>
 <div class="hours" dir="ltr" tabindex="0" role="region" aria-label="${say('Prochaines heures')}"><ul>${hours.map((hour) => html`<li><span class="soft">${time.hour(hour.t)}</span>${icon(hour.sky)}<span class="sr">${words(hour)}</span><span class="from" aria-hidden="true">${say.direction(hour.direction)}</span></li>`)}</ul>
 ${lines('temp', hours.map(({ temp }) => temp), hours.map((hour) => hour.feels), say.degrees)}
 ${bars('rain', hours.map(({ chance }) => chance), say.percent)}
