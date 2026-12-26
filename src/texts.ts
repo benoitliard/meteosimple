@@ -42,7 +42,7 @@ export const TEXTS: Table = {
   'Ailleurs au Québec': ['Elsewhere in Québec', 'En otras partes de Quebec', 'أماكن أخرى في كيبك'],
   'Endroit estimé selon ta connexion Internet.': ['Place estimated from your Internet connection.', 'Lugar estimado según tu conexión a Internet.', 'مكان مقدَّر من اتصالك بالإنترنت.'],
   'Utiliser ma position': ['Use my location', 'Usar mi ubicación', 'استخدم موقعي'],
-  'Prévisions, routes et cours d’eau': ['Forecast, roads and rivers', 'Pronóstico, carreteras y ríos', 'التوقعات والطرق والأنهار'],
+  'Routes et cours d’eau près d’ici': ['Roads and rivers nearby', 'Carreteras y ríos cercanos', 'الطرق والأنهار القريبة'],
   'Impossible de vérifier les avis officiels pour ces lieux.': ['Official alerts for these places cannot be checked.', 'No se pueden comprobar los avisos oficiales de estos lugares.', 'تعذّر التحقق من التنبيهات الرسمية لهذه الأماكن.'],
   // Lieu
   'Météo {name} : prévisions, avis et radar': ['{name} weather: forecast, alerts and radar', 'El tiempo en {name}: pronóstico, avisos y radar', 'طقس {name}: التوقعات والتنبيهات والرادار'],

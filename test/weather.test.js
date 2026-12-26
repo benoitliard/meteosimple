@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { SAY } from '../src/lang.ts';
 import { find } from '../public/search.js';
 import { html } from '../src/html.ts';
-import { cityPage } from '../src/pages.ts';
+import { cityPage, hereBlock } from '../src/pages.ts';
 import { moonAt } from '../src/moon.ts';
 import { placeOf, slugs, zoneOf } from '../src/places.ts';
 import { isOffered, nextTimes, parseRun, parseTimes, tileUrl } from '../src/radar.ts';
@@ -76,6 +76,7 @@ test('page : textes échappés, et une panne des avis est dite', () => {
   assert.match(cityPage(SAY.fr, 'https://x', placeOf('quebec'), copy, null, now), /Impossible de vérifier les avis/);
   assert.match(cityPage(SAY.fr, 'https://x', placeOf('quebec'), copy, { data: [], at: now, failing: false }, now), /Aucun avis officiel en vigueur/);
   assert.match(cityPage(SAY.fr, 'https://x', placeOf('quebec'), null, null, now), /Température indisponible/);
+  assert.match(hereBlock(SAY.fr, placeOf('quebec'), copy, null, now).text, /id="heures".*id="jours"/s); // à l'accueil, sans clic
 });
 
 test('quantités : la fourchette officielle, et rien quand la phrase est nuancée', () => {

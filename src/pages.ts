@@ -100,8 +100,9 @@ export function hereBlock(say: Say, place: Place, city: Copy<City> | null, alert
 ${alertBlock(say, place, alerts, now, time)}
 ${city && current ? nowBlock(say, place, city.data, current, now, time, null) : noTemperature(say)}
 ${failing(say, city, time)}
-<p><a class="more" href="${say.base}/${place.slug}">${say('Prévisions, routes et cours d’eau')}</a></p>
-${mapBlock(say, place)}`;
+${forecast(say, place, city, now, time)}
+${mapBlock(say, place)}
+<p><a class="more" href="${say.base}/${place.slug}">${say('Routes et cours d’eau près d’ici')}</a></p>`;
 }
 
 /** La carte se remplit dans le navigateur, quand elle approche de l'écran : public/map.js. */
@@ -111,7 +112,7 @@ const mapBlock = (say: Say, place: Place) => html`<section class="panel"><h2>${s
 const unchecked = (say: Say, hidden: boolean) => html`<p class="warn unchecked"${hidden && ' hidden'}>${say('Impossible de vérifier les avis officiels pour ces lieux.')}</p>`;
 export const homePage = (say: Say, origin: string, cities: Brief[], sure: boolean, here: { slug: string; block: Html } | null) => layout(say, {
   origin, path: '/', title: `${SITE} – ${say('la météo du Québec, sans détour')}`,
-  description: say('Prévisions, avis officiels et radar pour toutes les municipalités du Québec. Sans compte.'), parts: [['carte', say('Carte')]],
+  description: say('Prévisions, avis officiels et radar pour toutes les municipalités du Québec. Sans compte.'), parts: [['heures', say('Prochaines heures')], ['jours', say('Prochains jours')], ['carte', say('Carte')]],
   body: html`<main>
 <h1 class="lead">${capital(say('la météo du Québec, sans détour'))}</h1>
 <section id="favourites" class="panel" hidden><div class="head"><h2>${say('Tes lieux')}</h2><button id="arrange" class="link" type="button" aria-pressed="false">${say('Modifier')}</button></div>${unchecked(say, true)}<ul class="cities"></ul></section>
@@ -142,7 +143,6 @@ const seeOfficial = (say: Say, place: Place) => officialPage(say, place, say('Vo
 export function cityPage(say: Say, origin: string, place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number, air: Air[] | null = null, roads: Roads | null = null, water: Water | null = null): string {
   const time = clock(say, zoneOf(place.at), now);
   const data = city?.data ?? null;
-  const recent = data && isRecent(data, now) ? data : null;
   const current = data && currentAt(data, place.at, now);
   const { name } = place;
   return layout(say, {
@@ -155,7 +155,7 @@ export function cityPage(say: Say, origin: string, place: Place, city: Copy<City
 ${alertBlock(say, place, alerts, now, time)}</div>
 <div class="side">${data && current ? nowBlock(say, place, data, current, now, time, air) : noTemperature(say)}
 ${failing(say, city, time)}
-${recent ? forecastBlock(say, place, recent, now, time) : html`<section class="panel"><h2>${say('Prévisions')}</h2><p>${say('Aucune prévision récente.')} ${seeOfficial(say, place)}</p></section>`}</div>
+${forecast(say, place, city, now, time)}</div>
 <div class="side">${mapBlock(say, place)}
 ${roads && roadsBlock(say, roads, now, time)}
 ${water && waterBlock(say, water, time)}</div>
@@ -235,6 +235,10 @@ ${lines('wind', hours.map(({ wind }) => wind), hours.map(({ gust }) => gust), pl
 <p class="key soft small of-rain">${say('Probabilité de précipitations.')}</p>
 <p class="key soft small of-wind">${say(gusts ? 'Vent en km/h. En pointillé : rafales.' : 'Vent en km/h.')}</p></section>`;
 }
+
+/** Prévisions, ou l'aveu qu'il n'y en a pas de récentes. */
+const forecast = (say: Say, place: Place, city: Copy<City> | null, now: number, time: Clock) => (city && isRecent(city.data, now) ? forecastBlock(say, place, city.data, now, time)
+  : html`<section class="panel"><h2>${say('Prévisions')}</h2><p>${say('Aucune prévision récente.')} ${seeOfficial(say, place)}</p></section>`);
 
 function forecastBlock(say: Say, place: Place, city: City, now: number, time: Clock): Html {
   const hours = city.hours.filter(({ t }) => t > now);
