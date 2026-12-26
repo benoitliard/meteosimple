@@ -203,6 +203,11 @@ function nowBlock(say: Say, place: Place, city: City, current: NonNullable<Retur
   const speed = (v: number) => say('{v} km/h', { v: say.number(v) });
   const kPa = (v: number) => say('{v} kPa', { v: say.number(v, 1) });
   const far = (km: number) => (km < 1 ? null : say('station à {km} km', { km: say.number(km) }));
+  // Une seule tuile entre le soleil et la lune : la lune reste sous le soleil, dans les deux colonnes.
+  const beside = [
+    uv && tile('uv', say('Indice UV'), uv.split(', ')[0] ?? uv, say.label(uv.split(', ')[1] ?? '')),
+    quality && tile('air', place.name === quality.station ? say('Qualité de l’air') : say('Air, prévu à {name}', { name: quality.station }), quality.value > 10 ? '10+' : say.number(quality.value), say(`risque ${airRisk(quality.value)}`)),
+  ].filter(Boolean);
   return html`<section class="panel now" data-sky="${sky}"><div class="big"><p class="temp">${say.degrees(temp)}</p>${icon(sky)}</div>
 <p class="say">${condition && say.label(condition)}${measured?.feels != null && html` <span>${say('Ressenti {v}', { v: say.degrees(measured.feels) })}</span>`}</p>
 ${ahead && html`<p class="ahead">${aheadText(say, ahead, time)}</p>`}
@@ -216,11 +221,11 @@ ${observed?.sight && tile('sight', say('Visibilité'), say(observed.sight.most ?
 ${observed?.ceiling && tile('ceiling', say('Plafond des nuages'), observed.ceiling.value === 'none' ? say('Aucun') : say('{v} m', { v: say.number(observed.ceiling.value) }), far(observed.ceiling.away))}
 ${observed?.yesterday && tile('yesterday', say('Hier, max. et min.'), html`<bdi>${say.degrees(observed.yesterday.high)}</bdi> / <bdi>${say.degrees(observed.yesterday.low)}</bdi>`, far(observed.yesterday.away))}
 ${city.sunrise && city.sunset && tile('sun', say('Soleil'), html`<span class="times">${time.time(city.sunrise)}</span> <span class="times">${say('à {end}', { end: time.time(city.sunset) })}</span>`)}
-${uv && tile('uv', say('Indice UV'), uv.split(', ')[0] ?? uv, say.label(uv.split(', ')[1] ?? ''))}
-${quality && tile('air', place.name === quality.station ? say('Qualité de l’air') : say('Air, prévu à {name}', { name: quality.station }), quality.value > 10 ? '10+' : say.number(quality.value), say(`risque ${airRisk(quality.value)}`))}
+${beside[0]}
 <div class="lune">${moonDisc(moon.age)}<dt>${say('Lune')}</dt><dd><b>${say(moon.name)}</b>
 <span>${say('éclairée à {v}', { v: say.percent(moon.lit * 100) })}</span>
 <span>${[moon.name !== 'Pleine lune' && say('pleine le {date}', { date: date.format(nextFull(now) * 1000) }), ...rises.map(({ t, rises: up }) => say(up ? 'lever {when}' : 'coucher {when}', { when: time.soon(t) }))].filter(Boolean).map((text) => html`<span class="times">${text}</span> `)}</span></dd></div>
+${beside[1]}
 </dl>`;
 }
 

@@ -128,13 +128,10 @@ footer p + p { margin-top: 8px; }
 .tiles dd span:has(.times) { white-space: normal; }
 .tiles dd .times { display: inline-block; font-size: inherit; color: inherit; white-space: normal; }
 .ahead { padding-top: 4px; font-size: 20px; font-weight: 700; text-wrap: balance; }
-.tiles .lune { grid-column: 1 / -1; grid-template-columns: 96px 1fr; column-gap: 18px; margin-top: 6px; padding: 16px 0 12px; border-top: 1px solid var(--line); align-items: center; }
-.moon { grid-row: 1 / 3; width: 96px; height: 96px; }
-.lune dt { align-self: end; }
-.lune dd { align-self: start; }
+.tiles .moon { grid-row: 1 / 3; width: 30px; height: 30px; margin-inline-start: -6px; } /* le texte reste aligné sur les autres tuiles */
 .tiles .lune dd > span { display: block; white-space: normal; }
-.tiles .lune dd > span:first-of-type { font-size: 17px; color: var(--ink); }
-.lune .times { margin-inline-end: 14px; }
+.lune .times { margin-inline-end: 10px; }
+.tiles .lune .times:nth-last-child(3) { display: block; margin: 0; } /* la pleine lune à part : lever et coucher restent ensemble */
 
 /* Prochaines heures : une mesure à la fois */
 .views, .layers { display: flex; gap: 2px; margin-inline: -4px; padding: 3px; background: var(--ground); border: 0; border-radius: 13px; overflow-x: auto; scrollbar-width: none; }
