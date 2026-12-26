@@ -1,7 +1,7 @@
 import { FIRES_URL, OLDEST_URL, SMOKE_EVERY, SMOKE_TIMES_URL, banUrl, packSmoke, parseBans, parseFires, smokeUrl } from './fire.ts';
 import type { BanKind } from './fire.ts';
 import { firesMap, roadsMap, waterMap } from './map.ts';
-import { languageOf } from './lang.ts';
+import { SAY, languageOf } from './lang.ts';
 import type { Say } from './lang.ts';
 import { alertName, briefRow, buoysBlock, cityPage, hereBlock, homePage, isChecked, messagePage, riverPage, searchPage, tideBlock } from './pages.ts';
 import type { Brief, Water } from './pages.ts';
@@ -173,9 +173,28 @@ async function seaGrid(ctx: ExecutionContext, kind: SeaKind, run: number, t: num
   });
 }
 
+/** Serveur MCP, sur les mêmes copies que le site. Un par demande : `ctx` n'appartient qu'à elle. */
+async function assistant(request: Request, ctx: ExecutionContext, origin: string): Promise<Response> {
+  const say = SAY.fr;
+  const { createMcp } = await import('./mcp.ts'); // sa bibliothèque est lourde : les pages ne l'attendent pas
+  const handler = createMcp({
+    city: (place) => orNull(readCity(ctx, place.station, say)),
+    observed: (place) => readObserved(ctx, place),
+    air: async ({ at }) => { const id = airStation(at); return id ? orNull(readAir(ctx, id, say)) : null; },
+    alerts: () => orNull(readAlerts(ctx, say)), fires: () => readFires(ctx), tide: (port) => readPort(ctx, port), roads: () => readRoads(ctx, say),
+    marine: () => orNull(readMarine(ctx, say)), buoys: () => orNull(readBuoys(ctx)), stations: () => orNull(readStations(ctx)),
+  }, origin);
+  const response = await handler.fetch(request);
+  const headers = new Headers(response.headers);
+  headers.set('cache-control', 'no-store');
+  headers.set('x-content-type-options', 'nosniff');
+  return new Response(response.body, { status: response.status, headers });
+}
+
 async function route(request: Request, ctx: ExecutionContext): Promise<Response> {
   const { pathname: asked, searchParams, origin } = new URL(request.url);
   const { say, path: pathname } = languageOf(asked);
+  if (asked === '/mcp') return assistant(request, ctx, origin);
   if (request.method !== 'GET' && request.method !== 'HEAD') return json({ error: 'Méthode refusée.' }, 405);
   if (pathname === '/') {
     const { longitude, latitude, city } = request.cf ?? {};

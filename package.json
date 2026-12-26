@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.19" },
+  "engines": {
+    "node": ">=22.19"
+  },
   "scripts": {
     "dev": "wrangler dev --port 8790",
     "places": "node scripts/places.js",
@@ -12,7 +14,12 @@
     "deploy": "wrangler deploy"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
     "typescript": "7.1.2",
     "wrangler": "4.177.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
+    "zod": "^4.6.7"
   }
 }

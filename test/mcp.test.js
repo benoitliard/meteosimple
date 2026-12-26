@@ -1,0 +1,92 @@
+// Serveur MCP, essayé avec le client officiel. Aucun appel réseau vers l'extérieur.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { createMcp } from '../src/mcp.ts';
+import { placeOf } from '../src/places.ts';
+
+const NOW = Date.parse('2026-12-26T13:20:00Z') / 1000;
+const copy = (data, fields) => ({ data, at: NOW - 60, failing: false, ...fields });
+const around = ([lon, lat]) => [[[[lon - 1, lat - 1], [lon + 1, lat - 1], [lon + 1, lat + 1], [lon - 1, lat + 1], [lon - 1, lat - 1]]]];
+const { at } = placeOf('rimouski');
+const nothing = { humidity: null, pressure: null, sight: null, ceiling: null, yesterday: null };
+const SILENT = {
+  city: async () => null, observed: async () => nothing, air: async () => null, alerts: async () => null, fires: async () => ({ fires: null, bans: [null, null] }),
+  tide: async () => ({ turns: null, sea: null }), roads: async () => ({ segments: null, events: null, works: null, cameras: null }), marine: async () => null, buoys: async () => null, stations: async () => null,
+};
+
+async function connect(reads) {
+  const handler = createMcp({ ...SILENT, ...reads }, 'https://exemple.test', () => NOW);
+  const client = new Client({ name: 'essai', version: '1' });
+  await client.connect(new StreamableHTTPClientTransport(new URL('https://exemple.test/mcp'), { fetch: (url, init) => handler.fetch(new Request(url, init)) }));
+  return { client, call: async (name, args = {}) => JSON.parse((await client.callTool({ name, arguments: args })).content[0].text) };
+}
+
+test('cinq outils, tous en lecture seule', async () => {
+  const { client } = await connect({});
+  const { tools } = await client.listTools();
+  assert.deepEqual(tools.map(({ name }) => name), ['meteo', 'avis', 'maree', 'routes', 'fleuve']);
+  assert.ok(tools.every(({ annotations }) => annotations.readOnlyHint));
+});
+
+test('une source muette donne « inconnu », jamais « aucun »', async () => {
+  const { call } = await connect({});
+  const [weather, alerts, tide, roads, river] = [await call('meteo', { lieu: 'Rimouski' }), await call('avis', { lieu: 'Rimouski' }), await call('maree', { lieu: 'Rimouski' }), await call('routes', { lieu: 'Rimouski' }), await call('fleuve')];
+  for (const part of [weather.maintenant, weather.previsions, alerts.avis_meteo, alerts.feux_de_foret.interdictions_ici, alerts.feux_de_foret.foyer_le_plus_proche_km, tide.maree, roads.avertissements, roads.travaux, river.bulletins_maritimes, river.bouees]) assert.equal(part.etat, 'inconnu');
+  assert.equal(roads.etat.autres_troncons.etat, 'inconnu');
+});
+
+test('avis : une liste trop vieille ne dit pas « aucun »', async () => {
+  const calm = await connect({ alerts: async () => copy([]) });
+  assert.equal((await calm.call('avis', { lieu: 'Rimouski' })).avis_meteo.nombre, 0);
+  const old = await connect({ alerts: async () => copy([], { at: NOW - 3600 }) });
+  assert.equal((await old.call('avis', { lieu: 'Rimouski' })).avis_meteo.etat, 'inconnu');
+});
+
+test('avis, feux et interdictions du lieu', async () => {
+  const alert = { name: 'avertissement de neige', text: 'Texte officiel.', color: 'yellow', colorName: 'jaune', area: 'Rimouski', issued: NOW - 600, expires: NOW + 3600, shape: around(at) };
+  const { call } = await connect({ alerts: async () => copy([alert]), fires: async () => ({ fires: copy([{ at: [at[0], at[1] + 0.9], t: NOW, n: 1 }]), bans: [copy([{ kind: 'open', area: around(at) }]), null] }) });
+  const here = await call('avis', { lieu: 'Rimouski' });
+  assert.deepEqual([here.avis_meteo.liste[0].texte_officiel, here.avis_meteo.liste[0].publie_a], ['Texte officiel.', '2026-12-26 08:10']);
+  assert.deepEqual(here.feux_de_foret.interdictions_ici.liste, ['feux à ciel ouvert interdits']);
+  assert.match(here.feux_de_foret.interdictions_ici.attention, /incomplète/);
+  assert.equal(here.feux_de_foret.foyer_le_plus_proche_km, 100);
+  assert.equal((await call('avis', { lieu: 'Gatineau' })).avis_meteo.nombre, 0);
+});
+
+test('mesures : la pression reste en kPa', async () => {
+  const { call } = await connect({ observed: async () => ({ ...nothing, pressure: { value: 101.32, away: 4.6 } }) });
+  assert.deepEqual((await call('meteo', { lieu: 'Rimouski' })).mesures_proches.pression_kpa, { valeur: 101.3, distance_km: 5 });
+});
+
+test('marée : le sens, puis les prochaines', async () => {
+  const turns = [{ t: NOW - 7200, high: true, height: 1.5 }, { t: NOW + 14400, high: false, height: -1 }, { t: NOW + 36000, high: true, height: 1.2 }];
+  const { call } = await connect({ tide: async () => ({ turns, sea: null }) });
+  const { maree } = await call('maree', { lieu: 'Rimouski' });
+  assert.equal(maree.sens, 'baisse');
+  assert.deepEqual(maree.prochaines[0], { type: 'basse mer', vers: '2026-12-26 12:20', ecart_m: 2.5 });
+  assert.equal((await call('maree', { lieu: 'Sherbrooke' })).maree, 'aucune ici');
+});
+
+test('routes : une route, une fermeture ; hors saison, l’état est inconnu', async () => {
+  const event = { route: '00132', region: '', what: 'Route fermée', closed: true, where: 'À Matane', cause: 'Accident', detour: '', since: NOW, path: [at] };
+  const { call } = await connect({ roads: async () => ({ segments: copy([]), events: copy([{ ...event, route: '20', closed: false }, event]), works: copy([]), cameras: null }) });
+  const all = await call('routes', { route: '132' });
+  assert.deepEqual([all.avertissements.length, all.avertissements[0].fermeture, all.etat.etat], [1, true, 'inconnu']);
+  assert.match((await call('routes')).erreur, /Donne un lieu/);
+});
+
+test('un nom ambigu ou inconnu n’est jamais deviné', async () => {
+  const { call } = await connect({});
+  const several = await call('meteo', { lieu: 'Saint' });
+  assert.equal(several.lieu, 'à préciser');
+  assert.equal((await call('meteo', { lieu: several.lieux_possibles[0].id })).lieu.id, several.lieux_possibles[0].id);
+  assert.equal((await call('meteo', { lieu: 'Toronto' })).lieu, 'introuvable');
+});
+
+test('une panne interne ne montre pas son détail', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const { client } = await connect({ city: async () => { throw new Error('secret'); } });
+  const result = await client.callTool({ name: 'meteo', arguments: { lieu: 'Rimouski' } });
+  assert.ok(result.isError && !result.content[0].text.includes('secret'));
+});

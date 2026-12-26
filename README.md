@@ -18,13 +18,27 @@ Aucun compte, aucun témoin (*cookie*), aucune régie publicitaire. S'il y a un 
 - **Favoris :** la liste des lieux gardés passe en haut de l'accueil.
 - **Quatre langues :** français, anglais (`/en`), espagnol (`/es`) et arabe (`/ar`, de droite à gauche).
 
+## Brancher un assistant
+
+Le site offre un serveur [MCP](https://modelcontextprotocol.io) à l'adresse `/mcp`, par exemple `http://localhost:8790/mcp` en local. Il est public, sans compte et en lecture seule. Il lit les mêmes copies que le site.
+
+| Outil | Contenu |
+| --- | --- |
+| `meteo` | Mesures, 24 prochaines heures, prochains jours et qualité de l'air d'un lieu |
+| `avis` | Avis officiels d'un lieu, interdictions liées aux feux de forêt et foyer le plus proche |
+| `maree` | Prochaines pleines et basses mers estimées |
+| `routes` | État, fermetures et travaux, près d'un lieu ou pour une route |
+| `fleuve` | Bulletins maritimes, bouées et cours d'eau |
+
+Pour l'essayer en local avec Claude Code : `claude mcp add --transport http meteosimple http://localhost:8790/mcp`.
+
 ## Principes
 
 - **Dire ce qu'on ne sait pas.** Une source en panne ou un lieu hors de portée du radar s'affiche comme tel. Un état inconnu ne devient jamais « normal ».
 - **Lisible tout de suite.** Le serveur envoie la météo dans la première réponse, même sans JavaScript. La carte se charge quand elle approche de l'écran.
 - **Aucun avis traduit.** Les avis et bulletins officiels s'affichent en français ou en anglais, tels que publiés. En espagnol et en arabe, ils restent en anglais.
 - **Vie privée.** La position exacte, la langue et les favoris restent sur l'appareil. Le serveur reçoit seulement le nom des lieux à lire.
-- **Peu de dépendances.** Aucun cadriciel. La seule bibliothèque servie au navigateur est MapLibre GL JS.
+- **Peu de dépendances.** Aucun cadriciel. La seule bibliothèque servie au navigateur est MapLibre GL JS. Le serveur MCP utilise la trousse officielle et Zod.
 
 ## Démarrer
 
@@ -58,6 +72,7 @@ Un Worker Cloudflare lit les sources, en garde une copie partagée et rend les p
 | `src/source.ts` | Copie partagée : une source est lue une fois, puis servie à tous |
 | `src/pages.ts` | Pages HTML |
 | `src/weather.ts`, `observed.ts`, `radar.ts`, `wind.ts`, `roads.ts`, `water.ts`, `sea.ts`, `fire.ts`, `moon.ts` | Un fichier par sujet |
+| `src/mcp.ts` | Serveur MCP |
 | `src/lang.ts`, `texts.ts`, `labels.ts` | Langues : heures et nombres, phrases, libellés du ciel et des routes |
 | `public/app.js` | Recherche, position, favoris |
 | `public/map.js`, `basemap.js` | Carte à onglets |
@@ -94,6 +109,7 @@ La mise en ligne exige un domaine géré par Cloudflare. Le cache des Workers ne
 | Interdictions liées aux feux de forêt | [Mesures préventives](https://www.donneesquebec.ca/recherche/dataset/mesures_preventives_feux_foret), ministère de la Sécurité publique du Québec | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Fond de carte | [Natural Earth](https://www.naturalearthdata.com) | Domaine public |
 | Carte interactive | [MapLibre GL JS](https://maplibre.org) | [BSD-3-Clause](public/maplibre-LICENSE.txt) |
+| Serveur MCP | [@modelcontextprotocol/server](https://github.com/modelcontextprotocol/typescript-sdk) et [Zod](https://zod.dev) | Apache-2.0 et MIT |
 | Police Barlow | Barlow | [SIL OFL](public/barlow-OFL.txt) |
 | Icônes | [Lucide](https://lucide.dev) | ISC |
 
