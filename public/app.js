@@ -3,7 +3,7 @@ import { openCamera } from './camera.js';
 import { LANGS, base, lang, tr } from './lang.js';
 import { find } from './search.js';
 
-/* Langue : le choix reste sur l'appareil. Seul l'accueil français suit un choix déjà fait ; ailleurs, l'autre langue est offerte. */
+/* Langue : le choix reste sur l'appareil. Seul l'accueil français suit un choix déjà fait dans le menu. */
 const CHOICE = 'langue';
 const saved = () => { try { return localStorage.getItem(CHOICE); } catch { return null; } };
 const choose = (name) => { try { localStorage.setItem(CHOICE, name); } catch { /* cet appareil refuse : l'adresse porte la langue */ } };
@@ -14,19 +14,8 @@ menu.addEventListener('click', ({ target }) => {
   if (link) menu.hidePopover?.();
 });
 {
-  const OFFERS = { fr: ['Cette page existe aussi en français.', 'Fermer'], en: ['This page is also available in English.', 'Close'], es: ['Esta página también está en español.', 'Cerrar'], ar: ['هذه الصفحة متاحة أيضًا بالعربية.', 'إغلاق'] };
-  const wanted = [saved(), ...(navigator.languages ?? [])].map((name) => name?.slice(0, 2).toLowerCase()).find((name) => LANGS.includes(name));
-  const there = wanted && wanted !== lang && menu.querySelector(`[data-lang="${wanted}"]`);
-  if (there && location.pathname === '/' && saved()) location.replace(there.href);
-  else if (there) {
-    const link = Object.assign(document.createElement('a'), { href: there.href, textContent: OFFERS[wanted][0] });
-    const close = Object.assign(document.createElement('button'), { type: 'button', textContent: OFFERS[wanted][1] });
-    const offer = Object.assign(document.createElement('p'), { className: 'offer', lang: wanted, dir: wanted === 'ar' ? 'rtl' : 'ltr' });
-    link.addEventListener('click', () => choose(wanted));
-    close.addEventListener('click', () => { choose(lang); offer.remove(); });
-    offer.append(link, close);
-    document.querySelector('.top').after(offer);
-  }
+  const there = saved() !== lang && menu.querySelector(`[data-lang="${LANGS.find((name) => name === saved())}"]`);
+  if (there && location.pathname === '/') location.replace(there.href);
 }
 
 const $ = (id) => document.getElementById(id);

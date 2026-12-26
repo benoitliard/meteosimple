@@ -17,6 +17,9 @@ import type { SeaKind } from '../public/sea.js';
 import { SEA } from '../public/sea.js';
 import { isSky, packSky, skyTimesUrl, skyUrl } from './sky.ts';
 import type { SkyKind } from '../public/sky.js';
+import { MODELS, checkSnow, isPlanned, keyOf, packSnow, parseSnowRun, partsOf, smooth, planFrom, planNow, snowTimesUrl, snowUrl, stepsOf } from './snow.ts';
+import type { Model, Plan } from './snow.ts';
+import { snowAt } from '../public/snow.js';
 import { download, kept, message, reuse, seconds, shared, visitorOf } from './source.ts';
 import { DELAYS, MARINE_URL, PORTS, STATIONS_URL, parseMarine, parseSea, parseStations, portNear, seaUrl, stationsNear, tideAt, turnsOf, zoneNear } from './water.ts';
 import type { Tide } from './water.ts';
@@ -143,12 +146,12 @@ async function here(ctx: ExecutionContext, say: Say, place: Place) {
 const lieux = (say: Say, { list, sure }: Awaited<ReturnType<typeof briefs>>) => json({ sure, rows: list.map((brief) => briefRow(say, brief).text) });
 const placesOf = (list: string[]) => list.slice(0, MOST).map(placeOf).filter((place) => place !== null);
 
-async function radarTile(ctx: ExecutionContext, t: number, column: number, row: number, run: number | null): Promise<Response> {
-  if (column >= GRID.columns || row >= GRID.rows) return json({ error: 'Introuvable.' }, 404);
+async function radarTile(ctx: ExecutionContext, t: number, spot: [number, number] | null, run: number | null): Promise<Response> {
+  if (spot && (spot[0] >= GRID.columns || spot[1] >= GRID.rows)) return json({ error: 'Introuvable.' }, 404);
   // Seules les heures publiées sont lues : personne ne peut remplir le cache d'adresses inventées.
   const offered = run ? isOffered((await readRun(ctx)).data, run, t) : (await readTimes(ctx)).data.includes(t);
   if (!offered) return json({ error: 'Heure non offerte.' }, 404);
-  return kept(ctx, `radar/${run ?? 'vu'}/${t}/${column}/${row}`, async () => new Response((await download(tileUrl(t, column, row, run), 'image/png')).body, {
+  return kept(ctx, `radar/${run ?? 'vu'}/${t}/${spot?.join('/') ?? 'tout'}`, async () => new Response((await download(tileUrl(t, spot, run), 'image/png')).body, {
     headers: { ...HEADERS, 'content-type': 'image/png', 'cache-control': 'public, max-age=7200, immutable' },
   }));
 }
@@ -175,6 +178,25 @@ async function skyGrid(ctx: ExecutionContext, kind: SkyKind, run: number, t: num
   }));
 }
 
+async function readSnow(ctx: ExecutionContext): Promise<Plan> {
+  const run = (model: Model) => shared(ctx, `neige/${model}`, snowTimesUrl(model), 'xml', parseSnowRun, 10 * MINUTE);
+  const [fine, wide] = await Promise.all([run('fin'), orNull(run('mondial'))]);
+  return planNow(fine.data, wide?.data ?? null, seconds());
+}
+const GRID_HEADERS = { ...HEADERS, 'content-type': 'application/octet-stream', 'cache-control': 'public, max-age=21600, immutable' };
+/** Total d'un modèle, gardé à part : plusieurs heures de la carte s'en servent. */
+const readTotal = async (ctx: ExecutionContext, model: Model, run: number, t: number) => new Float32Array(await (await kept(ctx, `neige/cumul/${model}/${run}/${t}`, async () => new Response(
+  (model === 'mondial' ? smooth : (values: Float32Array) => values)(checkSnow(parseTiff(await (await download(snowUrl(model, run, t), 'image/tiff')).arrayBuffer()))).buffer as ArrayBuffer, { headers: GRID_HEADERS }))).arrayBuffer());
+const snowGrid = (ctx: ExecutionContext, plan: Plan, t: number) => kept(ctx, `neige/grille/${keyOf(plan)}/${t}`, async () => new Response(
+  packSnow(await Promise.all(partsOf(plan, t).map(async ({ model, run, t: at, sign }) => ({ values: await readTotal(ctx, model, run, at), sign })))), { headers: GRID_HEADERS }));
+/** Neige à venir en un lieu : [heure, cm depuis `from`]. Toutes les 12 heures pendant 3 jours, puis chaque soir. */
+async function snowHere(ctx: ExecutionContext, { at }: Place) {
+  const plan = await readSnow(ctx);
+  const times = stepsOf(plan).filter((t) => t - plan.from <= 72 * HOUR || t % (24 * HOUR) === 0);
+  const steps = await Promise.all(times.map(async (t) => [t, snowAt(new Uint8Array(await (await snowGrid(ctx, plan, t)).arrayBuffer()), ...at)] as [number, number]));
+  return { from: plan.from, fineUntil: plan.fine + MODELS.fin.reach, steps };
+}
+
 async function seaGrid(ctx: ExecutionContext, kind: SeaKind, run: number, t: number): Promise<Response> {
   if (!isBlowing((await readForecast(ctx, kind)).data, run, t)) return json({ error: 'Heure non offerte.' }, 404);
   return kept(ctx, `mer/${kind}/${run}/${t}`, async () => {
@@ -194,7 +216,7 @@ async function assistant(request: Request, env: Env, ctx: ExecutionContext, orig
     observed: (place) => readObserved(ctx, place),
     air: async ({ at }) => { const id = airStation(at); return id ? orNull(readAir(ctx, id, say)) : null; },
     alerts: () => orNull(readAlerts(ctx, say)), fires: () => readFires(ctx), tide: (port) => readPort(ctx, port), roads: () => readRoads(ctx, say),
-    marine: () => orNull(readMarine(ctx, say)), buoys: () => orNull(readBuoys(ctx)), stations: () => orNull(readStations(ctx)),
+    marine: () => orNull(readMarine(ctx, say)), buoys: () => orNull(readBuoys(ctx)), stations: () => orNull(readStations(ctx)), snow: (place) => orNull(snowHere(ctx, place)),
   }, origin);
   const response = await handler.fetch(request);
   const headers = new Headers(response.headers);
@@ -237,13 +259,20 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     const place = placeOf(pathname.slice('/api/radar/portee/'.length));
     return place ? json((await shared(ctx, `portee/${place.slug}`, coverUrl(place.at), 'json', parseCover, 24 * 60 * MINUTE)).data, 200, 3600) : json({ error: 'Lieu inconnu.' }, 404);
   }
-  const [, run, t, column, row] = /^\/api\/radar\/(?:prevu\/(\d{10})\/)?(\d{10})\/(\d)\/(\d)\.png$/.exec(pathname) ?? [];
-  if (t) return radarTile(ctx, Number(t), Number(column), Number(row), run ? Number(run) : null);
+  const [, run, t, column, row] = /^\/api\/radar\/(?:prevu\/(\d{10})\/)?(\d{10})\/(?:(\d)\/(\d)|tout)\.png$/.exec(pathname) ?? [];
+  if (t) return radarTile(ctx, Number(t), column ? [Number(column), Number(row)] : null, run ? Number(run) : null);
   if (pathname === '/api/vent') return json((await readWinds(ctx)).data, 200, 300);
   const [, blown, hour] = /^\/api\/vent\/(\d{10})\/(\d{10})\.bin$/.exec(pathname) ?? [];
   if (hour) return windGrid(ctx, Number(blown), Number(hour));
   const [, layer = '', computed, moment] = /^\/api\/fleuve\/(\w+)(?:\/(\d{10})\/(\d{10})\.bin)?$/.exec(pathname) ?? [];
   if (isSea(layer)) return moment ? seaGrid(ctx, layer, Number(computed), Number(moment)) : json((await readForecast(ctx, layer)).data, 200, 300);
+  if (pathname === '/api/neige') {
+    const plan = await readSnow(ctx);
+    return json({ run: plan.from, key: keyOf(plan), times: stepsOf(plan) }, 200, 300);
+  }
+  const [, snowKey = '', snowTime] = /^\/api\/neige\/([\d-]+)\/(\d{10})\.bin$/.exec(pathname) ?? [];
+  const plan = planFrom(snowKey);
+  if (plan) return isPlanned(plan, await readSnow(ctx), Number(snowTime)) ? snowGrid(ctx, plan, Number(snowTime)) : json({ error: 'Heure non offerte.' }, 404);
   const [, sky = '', skyRun, skyHour] = /^\/api\/ciel\/(\w+)(?:\/(\d{10})\/(\d{10})\.bin)?$/.exec(pathname) ?? [];
   if (isSky(sky)) return skyHour ? skyGrid(ctx, sky, Number(skyRun), Number(skyHour)) : json((await readSky(ctx, sky)).data, 200, 300);
   if (pathname === '/api/fumee') return json((await readSmoke(ctx)).data, 200, 300);

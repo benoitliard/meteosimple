@@ -40,10 +40,14 @@ export const nextTimes = (run: number): number[] => Array.from({ length: 6 }, (_
 /** Une page ouverte il y a moins de 30 min peut encore lire son calcul. Toute autre adresse est refusée. */
 export const isOffered = (latest: number, run: number, t: number): boolean => run <= latest && latest - run <= 1800 && (latest - run) % PACE === 0 && nextTimes(run).includes(t);
 
-export function tileUrl(t: number, column: number, row: number, run: number | null = null): string {
+/** `spot` : colonne et rangée d'une tuile, ou `null` pour tout le Québec en une image, à 2,5 km par pixel. */
+export function tileUrl(t: number, spot: [column: number, row: number] | null, run: number | null = null): string {
+  const [column, row] = spot ?? [0, 0];
   const west = GRID.west + column * GRID.size;
   const north = GRID.north - row * GRID.size;
+  const [wide, high] = spot ? [1, 1] : [GRID.columns, GRID.rows];
+  const pixels = spot ? 700 : 280; // par tuile
   return `${GEOMET}&request=GetMap&layers=${run ? NEXT_LAYER : LAYER}&styles=${run ? 'Radar-Rain_Dis-14colors_Fr' : 'SfcPrecipType_Dis_Fr'}&crs=EPSG:3857`
-    + `&bbox=${west},${north - GRID.size},${west + GRID.size},${north}&width=700&height=700&format=image/png&transparent=true`
+    + `&bbox=${west},${north - high * GRID.size},${west + wide * GRID.size},${north}&width=${wide * pixels}&height=${high * pixels}&format=image/png&transparent=true`
     + `&time=${iso(t)}${run ? `&dim_reference_time=${iso(run)}` : ''}`;
 }

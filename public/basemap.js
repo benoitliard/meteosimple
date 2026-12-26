@@ -62,7 +62,7 @@ function style(places, box) {
     { id: 'road', type: 'line', source: 'marks', filter: only('road'), layout: round, paint: { 'line-width': 5.5, 'line-color': pick('state', 'road', ['clear', 'partly', 'covered'], '--road-unknown') } },
     { id: 'road-dim', type: 'line', source: 'marks', filter: ['all', only('road'), ['get', 'dim']], paint: { 'line-width': 2, 'line-dasharray': [2, 3] } },
     { id: 'road-closed', type: 'line', source: 'marks', filter: only('closed'), layout: round, paint: { 'line-width': 5.5, 'line-color': css('--road-closed') } },
-    { id: 'places', type: 'circle', source: 'places', filter: ['any', ['<', ['get', 'rank'], 12], ['all', ['<', ['get', 'rank'], 100], ['>=', ['zoom'], 5.5]], ['>=', ['zoom'], 8.5]],
+    { id: 'places', type: 'circle', source: 'places', filter: ['any', ['<', ['get', 'rank'], 13], ['all', ['<', ['get', 'rank'], 100], ['>=', ['zoom'], 5.5]], ['>=', ['zoom'], 8.5]],
       paint: { 'circle-radius': ['case', ['==', ['get', 'rank'], 0], 5, 3], 'circle-stroke-width': 1.5 } },
     { id: 'stations', type: 'circle', source: 'marks', filter: only('station'), layout: { 'circle-sort-key': ['match', ['get', 'state'], 'unknown', 0, 'normal', 1, 2] },
       paint: { 'circle-radius': 8, 'circle-stroke-width': 2, 'circle-color': pick('state', 'water', ['normal', 'watch', 'minor', 'medium', 'major'], '--road-unknown') } },
@@ -86,7 +86,7 @@ function style(places, box) {
   return {
     version: 8,
     sources: {
-      land: { type: 'geojson', data: new URL('land.json', import.meta.url).href, tolerance: 0.3 },
+      land: { type: 'geojson', data: new URL('land.json?v=2', import.meta.url).href, tolerance: 0.3 },
       places: { type: 'geojson', data: { type: 'FeatureCollection', features: places.map(({ name, rank, at }) => ({ type: 'Feature', properties: { name, rank }, geometry: { type: 'Point', coordinates: at } })) } },
       marks: { type: 'geojson', data: EMPTY },
       cameras: { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 44 },
@@ -102,7 +102,7 @@ function style(places, box) {
 
 /**
  * Rend la carte prête, ou lance une erreur : bibliothèque absente, ou appareil sans WebGL 2.
- * `box` : étendue des images radar. `limits` : jusqu'où la carte se déplace. `bounds` : première vue.
+ * `box` : étendue des images radar au départ. `limits` : jusqu'où la carte se déplace. `bounds` : première vue.
  */
 export async function createMap(container, { places, box, limits, bounds, label }) {
   const { Map, Marker } = await import('./maplibre-gl.mjs');
@@ -153,11 +153,11 @@ export async function createMap(container, { places, box, limits, bounds, label 
       map.setLayoutProperty('water', 'visibility', key ? 'visible' : 'none');
     },
     /** `fade` : durée en ms du passage de l'ancienne image à la nouvelle. */
-    setRadar(image, fade = 0) {
+    setRadar(image, fade = 0, extent = box) {
       if (!fresh('radar', image)) return;
       if (!image) { for (const id of [front, back]) map.setLayoutProperty(id, 'visibility', 'none'); return; }
       [front, back] = [back, front];
-      map.getSource(front).updateImage({ image, coordinates: cornersOf(box) });
+      map.getSource(front).updateImage({ image, coordinates: cornersOf(extent) });
       for (const [id, opacity] of [[front, RADAR_OPACITY], [back, 0]]) {
         map.setPaintProperty(id, 'raster-opacity-transition', { duration: fade, delay: 0 });
         map.setPaintProperty(id, 'raster-opacity', opacity);

@@ -13,7 +13,7 @@ const { at } = placeOf('rimouski');
 const nothing = { humidity: null, pressure: null, sight: null, ceiling: null, yesterday: null };
 const SILENT = {
   city: async () => null, observed: async () => nothing, air: async () => null, alerts: async () => null, fires: async () => ({ fires: null, bans: [null, null] }),
-  tide: async () => ({ turns: null, sea: null }), roads: async () => ({ segments: null, events: null, works: null, cameras: null }), marine: async () => null, buoys: async () => null, stations: async () => null,
+  tide: async () => ({ turns: null, sea: null }), roads: async () => ({ segments: null, events: null, works: null, cameras: null }), marine: async () => null, buoys: async () => null, stations: async () => null, snow: async () => null,
 };
 
 async function connect(reads) {
@@ -23,10 +23,10 @@ async function connect(reads) {
   return { client, call: async (name, args = {}) => JSON.parse((await client.callTool({ name, arguments: args })).content[0].text) };
 }
 
-test('cinq outils, tous en lecture seule', async () => {
+test('six outils, tous en lecture seule', async () => {
   const { client } = await connect({});
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(({ name }) => name), ['meteo', 'avis', 'maree', 'routes', 'fleuve']);
+  assert.deepEqual(tools.map(({ name }) => name), ['meteo', 'avis', 'neige', 'maree', 'routes', 'fleuve']);
   assert.ok(tools.every(({ annotations }) => annotations.readOnlyHint));
 });
 
@@ -58,6 +58,13 @@ test('avis, feux et interdictions du lieu', async () => {
 test('mesures : la pression reste en kPa', async () => {
   const { call } = await connect({ observed: async () => ({ ...nothing, pressure: { value: 101.32, away: 4.6 } }) });
   assert.deepEqual((await call('meteo', { lieu: 'Rimouski' })).mesures_proches.pression_kpa, { valeur: 101.3, distance_km: 5 });
+});
+
+test('neige : le total, puis ce qui tombe entre deux heures', async () => {
+  const { call } = await connect({ snow: async () => ({ from: NOW, fineUntil: NOW + 48 * 3600, steps: [[NOW + 43200, 0.3], [NOW + 86400, 12.4], [NOW + 6 * 86400, 30]] }) });
+  const { cumuls } = (await call('neige', { lieu: 'Rimouski' })).neige_a_venir;
+  assert.deepEqual(cumuls.map((one) => [one.total_cm, one.dont_depuis_la_ligne_precedente_cm, one.precision]), [[0.3, 0.3, undefined], [12, 12, undefined], [30, 18, 'tendance seulement']]);
+  assert.equal((await (await connect({})).call('neige', { lieu: 'Rimouski' })).neige_a_venir.etat, 'inconnu');
 });
 
 test('marée : le sens, puis les prochaines', async () => {

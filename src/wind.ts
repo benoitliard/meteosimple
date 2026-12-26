@@ -1,6 +1,6 @@
 // Vent prévu à 10 m, modèle HRDPS-WEonG d'Environnement Canada : une grille par heure, environ 6 km par case. Repris du projet acurite.
-const [WEST, SOUTH, EAST, NORTH] = [-81, 41.5, -62, 53]; // mêmes valeurs dans public/wind.js
-const COLS = 228;
+const [WEST, SOUTH, EAST, NORTH] = [-81, 41.5, -56, 53]; // mêmes valeurs dans public/wind.js
+const COLS = 300;
 const ROWS = 200;
 const CELLS = COLS * ROWS;
 const GEOMET = 'https://geo.weather.gc.ca/geomet';

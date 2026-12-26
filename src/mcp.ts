@@ -37,9 +37,10 @@ export interface Reads {
   marine: () => Promise<Copy<Zone[]> | null>;
   buoys: () => Promise<Copy<Buoy[]> | null>;
   stations: () => Promise<Copy<Station[]> | null>;
+  snow: (place: Place) => Promise<{ from: number; fineUntil: number; steps: [number, number][] } | null>;
 }
 
-const INSTRUCTIONS = `Météo, avis, marées, routes et fleuve pour tout le Québec, lus par Météo simple.
+const INSTRUCTIONS = `Météo, neige, avis, marées, routes et fleuve pour tout le Québec, lus par Météo simple.
 Donne le nom d'une ville ou d'un village. S'il en existe plusieurs, l'outil rend une liste : reprends l'appel avec un « id ».
 Les heures sont locales. « inconnu » veut dire que la source ne répond pas : ce n'est jamais une bonne nouvelle, ni « aucun ».
 Les textes officiels sont ceux de la source : cite-les sans les changer.
@@ -127,6 +128,19 @@ export function createMcp(reads: Reads, origin: string, clock = () => Math.floor
     };
   }
 
+  async function snow(place: Place) {
+    const when = timeIn(zoneOf(place.at));
+    const known = await reads.snow(place);
+    return {
+      neige_a_venir: !known ? unknown('la prévision de neige ne se charge pas') : {
+        cumul_depuis: when(known.from),
+        cumuls: known.steps.map(([t, cm], i) => ({ d_ici: when(t), total_cm: round(cm, cm < 1 ? 1 : 0), dont_depuis_la_ligne_precedente_cm: round(Math.max(0, cm - (known.steps[i - 1]?.[1] ?? 0)), cm < 1 ? 1 : 0), ...(t > known.fineUntil ? { precision: t - known.from > 5 * 24 * HOUR ? 'tendance seulement' : 'modèle à 15 km' } : {}) })),
+      },
+      note: 'Prévision automatique des modèles, pas un avis officiel. Environ 1 cm par mm d’eau : une neige légère donne plus, une neige mouillée moins. Ce n’est pas la neige déjà au sol. Pour une tempête, lis aussi « avis ».',
+      sources: `${SOURCE} (HRDPS, puis GDPS)`,
+    };
+  }
+
   async function tide(place: Place) {
     const now = clock();
     const port = portNear(place.at);
@@ -205,6 +219,7 @@ export function createMcp(reads: Reads, origin: string, clock = () => Math.floor
   const TOOLS: [name: string, title: string, description: string, schema: z.ZodObject, read: (args: Args) => Promise<object>][] = [
     ['meteo', 'Météo d’un lieu', 'Temps qu’il fait et prévisions officielles pour un lieu du Québec : température, vent, humidité, pression, visibilité, plafond des nuages, extrêmes de la veille, 24 prochaines heures, prochains jours et qualité de l’air. Pour les tempêtes et les alertes, utilise « avis ».', needed, at(weather)],
     ['avis', 'Avis officiels', 'Avis météo d’Environnement Canada en vigueur dans un lieu du Québec (tempête, verglas, froid, chaleur, smog), interdictions liées aux feux de forêt et foyer d’incendie le plus proche.', needed, at(warnings)],
+    ['neige', 'Neige à venir', 'Centimètres de neige prévus dans un lieu du Québec, accumulés depuis maintenant : toutes les 12 heures pendant 3 jours, puis chaque soir jusqu’à 10 jours si la source le permet.', needed, at(snow)],
     ['maree', 'Marée', 'Prochaines pleines et basses mers estimées près d’un lieu, de Portneuf au golfe et au Saguenay, avec l’état de la mer au large.', needed, at(tide)],
     ['routes', 'Routes', 'État des routes, fermetures, avertissements et travaux de Québec 511, près d’un lieu ou pour une route. Donne au moins l’un des deux.',
       z.object({ lieu: lieu.optional(), route: z.string().regex(/^\d{1,3}$/).optional().describe('Numéro de la route ou de l’autoroute, par exemple 20 ou 138.') }),

@@ -66,7 +66,8 @@ test('radar : heures et tuiles', () => {
   const times = parseTimes('<Dimension name="time" units="ISO8601">2026-12-24T18:00:00Z/2026-12-24T21:00:00Z/PT6M</Dimension>');
   assert.equal(times.length, 16);
   assert.equal(times.at(-1), Date.parse('2026-12-24T21:00:00Z') / 1000);
-  assert.match(tileUrl(times[0], 0, 0), /bbox=-9000000,6400000,-8300000,7100000/);
+  assert.match(tileUrl(times[0], [0, 0]), /bbox=-9000000,6400000,-8300000,7100000&width=700&height=700/);
+  assert.match(tileUrl(times[0], null), /bbox=-9000000,5000000,-6200000,7100000&width=1120&height=840/);
   assert.throws(() => parseTimes('<x/>'));
 });
 
@@ -122,5 +123,5 @@ test('radar prévu : seuls les calculs récents sont offerts', () => {
   assert.equal(nextTimes(run).at(-1), run + 4320);
   assert.ok(isOffered(run, run - 360, nextTimes(run - 360)[0]));
   assert.ok(!isOffered(run, run - 3600, nextTimes(run - 3600)[0]) && !isOffered(run, run, run + 60) && !isOffered(run, run + 360, run + 1080));
-  assert.match(tileUrl(run + 720, 0, 0, run), /Extrapolation.*dim_reference_time=2026-12-25T03:36:00Z/);
+  assert.match(tileUrl(run + 720, [0, 0], run), /Extrapolation.*dim_reference_time=2026-12-25T03:36:00Z/);
 });

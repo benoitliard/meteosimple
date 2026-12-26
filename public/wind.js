@@ -2,8 +2,8 @@
 import { latOf, yOf } from './geo.js';
 
 /** [ouest, sud, est, nord], colonnes et rangées : mêmes valeurs dans src/wind.ts. */
-export const WIND_BOX = [-81, 41.5, -62, 53];
-const COLS = 228;
+export const WIND_BOX = [-81, 41.5, -56, 53];
+const COLS = 300;
 const ROWS = 200;
 export const GRID_BYTES = COLS * ROWS * 2;
 const [WEST, SOUTH, EAST, NORTH] = WIND_BOX;

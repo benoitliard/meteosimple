@@ -69,7 +69,7 @@ ${data && facts(data)}
 <header class="top"><a class="brand" href="${urlIn(say, '/')}">${SITE}</a><button class="burger" type="button" popovertarget="menu" aria-label="${say('Menu')}">${icon('menu')}</button></header>
 <nav id="menu" popover aria-label="${say('Menu')}">
 <ul class="langs" aria-label="${say('Langue')}">${LANGS.map((lang) => html`<li><a data-lang="${lang}" href="${urlIn(SAY[lang], path)}${query}" lang="${lang}" hreflang="${lang}"${lang === say.lang && html` aria-current="true"`}>${NAMES[lang]}${lang === say.lang && icon('check')}</a></li>`)}</ul>
-<ul>${path !== '/' && html`<li><a href="${urlIn(say, '/')}">${say('Accueil')}</a></li>`}${shown.map(([id, name]) => html`<li><a href="#${id}">${name}</a></li>`)}${path !== RIVER_PATH && html`<li><a href="${say.base}${RIVER_PATH}">${say('Fleuve et météo maritime')}</a></li>`}${SUPPORT && html`<li><a href="#soutien">${say('Aider à payer les serveurs')}</a></li>`}<li><a href="#sources">${say('Sources et vie privée')}</a></li></ul>
+<ul>${path !== '/' && html`<li><a href="${urlIn(say, '/')}">${say('Accueil')}</a></li>`}${path !== RIVER_PATH && html`<li><a href="${say.base}${RIVER_PATH}">${say('Le Saint-Laurent')}</a></li>`}${shown.map(([id, name]) => html`<li><a href="#${id}">${name}</a></li>`)}${SUPPORT && html`<li><a href="#soutien">${say('Aider à payer les serveurs')}</a></li>`}<li><a href="#sources">${say('Sources et vie privée')}</a></li></ul>
 </nav>
 ${body}
 ${SUPPORT && supportBlock(say, SUPPORT)}
@@ -138,9 +138,9 @@ export const homePage = (say: Say, origin: string, cities: Brief[], sure: boolea
 <section id="favourites" class="panel" hidden><div class="head"><h2>${say('Tes lieux')}</h2><button id="arrange" class="link" type="button" aria-pressed="false">${say('Modifier')}</button></div>${unchecked(say, true)}<ul class="cities"></ul></section>
 ${search(say)}
 <p id="hint" class="soft" hidden>${say('Ouvre un lieu et touche « Garder » : il t’attendra ici à ta prochaine visite.')}</p>
+<a class="panel to-river" href="${say.base}${RIVER_PATH}"><img src="/fleuve.svg" alt="" width="720" height="270"><span><strong>${say('Le Saint-Laurent')}</strong><span class="soft">${say('Météo maritime, vagues, courants, glaces et marées')}</span></span></a>
 <section id="here" data-slug="${here?.slug ?? ''}"${here ? '' : html` hidden`}>${here?.block}</section>
 <section class="panel"><h2>${say('Ailleurs au Québec')}</h2>${!sure && unchecked(say, false)}<ul class="cities">${cities.map((city) => briefRow(say, city))}</ul></section>
-<a class="panel to-river" href="${say.base}${RIVER_PATH}"><strong>${say('Le Saint-Laurent')}</strong><span class="soft">${say('Météo maritime, vagues, courants, glaces et marées')}</span></a>
 </main>`,
 });
 

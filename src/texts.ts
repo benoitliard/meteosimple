@@ -214,7 +214,6 @@ export const TEXTS: Table = {
   'Voir sur Vigilance': ['See on Vigilance', 'Ver en Vigilance', 'انظر على Vigilance'],
   'Une station par cours d’eau, la plus préoccupante d’abord, à moins de {km} km.': ['One station per river, the most serious first, within {km} km.', 'Una estación por río, la más preocupante primero, a menos de {km} km.', 'محطة واحدة لكل نهر، الأكثر خطورة أولًا، ضمن {km} كم.'],
   // Fleuve
-  'Fleuve et météo maritime': ['St. Lawrence and marine weather', 'San Lorenzo y tiempo marítimo', 'سان لوران والطقس البحري'],
   'Le Saint-Laurent': ['The St. Lawrence', 'El San Lorenzo', 'نهر سان لوران'],
   'De Montréal au golfe': ['From Montréal to the Gulf', 'De Montreal al golfo', 'من مونتريال إلى الخليج'],
   'Météo maritime, vagues, courants, glaces et marées': ['Marine forecast, waves, currents, ice and tides', 'Pronóstico marítimo, olas, corrientes, hielo y mareas', 'الطقس البحري والأمواج والتيارات والجليد والمد والجزر'],

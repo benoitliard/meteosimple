@@ -1,7 +1,7 @@
 // Lecture d'Environnement Canada avec copie partagée : la source est lue une fois, puis servie à tous.
 const KEEP = 12 * 3600; // s : durée de vie d'une copie, pour tenir pendant une panne
 const LIMIT = 4_000_000; // octets
-const VERSION = 6; // à augmenter quand la forme des données change
+const VERSION = 7; // à augmenter quand la forme des données change
 
 export interface Copy<T> { data: T; at: number; failing: boolean }
 export const seconds = () => Date.now() / 1000;

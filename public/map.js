@@ -5,6 +5,7 @@ import { DRAWN_WEST, LAND, latOf, lonOf, xOf, yOf } from './geo.js';
 import { base, lang, locale, shown, tr } from './lang.js';
 import { tint, typesOf } from './nextradar.js';
 import { KINDS, SEA, bytesOf, seaAt, seaColors } from './sea.js';
+import { SNOW, SNOW_BYTES, SOME, snowAt, snowColors } from './snow.js';
 import { CLOUD_LEVELS, SKY, SKY_BYTES, skyAt, skyColors } from './sky.js';
 import { SMOKE_BYTES, SMOKE_LEVELS, SMOKE_SCALE, isInside, kmBetween, smokeAt, smokeColors } from './smoke.js';
 import { GRID_BYTES, SCALE, fromOf, windAt, windColors } from './wind.js';
@@ -20,9 +21,9 @@ const STEP = 500; // ms par image
 const FADE = 250;
 const PAUSE = 1500;
 const HOUR = 3600;
-const LAYERS = [['radar', 'Radar'], ['temperature', 'Température'], ['nuages', 'Nuages'], ['wind', 'Vent'], ['roads', 'Circulation'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée']];
+const LAYERS = [['radar', 'Radar'], ['neige', 'Neige'], ['temperature', 'Température'], ['nuages', 'Nuages'], ['wind', 'Vent'], ['roads', 'Circulation'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée']];
 const RIVER_LAYERS = [['vagues', 'Vagues'], ['courants', 'Courants'], ['glaces', 'Glaces'], ['eau', 'Eau'], ['wind', 'Vent']];
-const RIVER_LIMITS = [-74.6, 45, LAND.east, 51.5];
+const RIVER_LIMITS = [-74.6, 45, SEA.box[2], 51.5];
 /** Du moins au plus : [à partir de (%), mots]. */
 const ICE_LEVELS = [[0, 'eau libre ou presque'], [10, 'un peu de glace'], [30, 'moitié eau, moitié glace'], [60, 'beaucoup de glace'], [90, 'presque tout couvert de glace']];
 /** Extrémité de l'échelle, pas des repères, unité et note de chaque couche. */
@@ -32,7 +33,10 @@ const SEA_LEGENDS = {
   glaces: { from: 0, to: 100, step: 25, unit: '%', note: 'Part de l’eau couverte de glace. Ne marche jamais sur la glace du fleuve d’après cette carte.' },
   eau: { from: -2, to: 22, step: 4, unit: '°C', note: 'Température de l’eau en surface.' },
 };
-const SKY_LEGENDS = {
+/** Couches qui couvrent aussi la terre. */
+const AIR = { ...SKY, neige: SNOW };
+const AIR_LEGENDS = {
+  neige: { from: 0, to: 50, step: 10, unit: 'cm', note: 'Neige qui tombera d’ici l’heure choisie, prévue par Environnement Canada : environ 1 cm par millimètre d’eau. Une neige légère en donne plus, une neige mouillée moins. Touche la carte pour lire un autre endroit.' },
   temperature: { from: -40, to: 40, step: 20, unit: '°C', note: 'Température de l’air près du sol, prévue par Environnement Canada. Touche la carte pour lire un autre endroit.' },
   nuages: { from: 0, to: 100, step: 25, unit: '%', note: 'Part du ciel couverte de nuages, prévue par Environnement Canada. Touche la carte pour lire un autre endroit.' },
 };
@@ -42,7 +46,7 @@ const LEGENDS = {
   smoke: [['foyer vu par satellite', 'fire'], ['feux à ciel ouvert interdits', 'ban-open'], ['accès à la forêt interdit', 'ban-access']],
   water: [['normal', 'water-normal'], ['en surveillance', 'water-watch'], ['inondation mineure', 'water-minor'], ['moyenne', 'water-medium'], ['majeure', 'water-major'], ['état inconnu', 'water-unknown']],
 };
-const BIG = ['montreal', 'quebec', 'gatineau', 'sherbrooke', 'trois-rivieres', 'saguenay', 'rimouski', 'gaspe', 'sept-iles', 'rouyn-noranda', 'val-d-or', 'baie-comeau', 'riviere-du-loup', 'la-tuque', 'mont-laurier', 'chibougamau', 'matane', 'drummondville', 'saint-georges', 'roberval', 'la-malbaie', 'mont-tremblant', 'victoriaville', 'granby', 'montmagny', 'amos', 'havre-saint-pierre', 'laval', 'longueuil', 'levis', 'saint-jerome', 'joliette', 'saint-hyacinthe', 'sorel-tracy', 'thetford-mines', 'magog', 'alma', 'shawinigan', 'baie-saint-paul', 'saint-jean-sur-richelieu', 'salaberry-de-valleyfield'];
+const BIG = ['montreal', 'quebec', 'gatineau', 'sherbrooke', 'trois-rivieres', 'saguenay', 'rimouski', 'gaspe', 'sept-iles', 'les-iles-de-la-madeleine', 'rouyn-noranda', 'val-d-or', 'baie-comeau', 'riviere-du-loup', 'la-tuque', 'mont-laurier', 'chibougamau', 'matane', 'drummondville', 'saint-georges', 'roberval', 'la-malbaie', 'mont-tremblant', 'victoriaville', 'granby', 'montmagny', 'amos', 'havre-saint-pierre', 'laval', 'longueuil', 'levis', 'saint-jerome', 'joliette', 'saint-hyacinthe', 'sorel-tracy', 'thetford-mines', 'magog', 'alma', 'shawinigan', 'baie-saint-paul', 'saint-jean-sur-richelieu', 'salaberry-de-valleyfield'];
 const DIRECTIONS = ['du nord', 'du nord-est', 'de l’est', 'du sud-est', 'du sud', 'du sud-ouest', 'de l’ouest', 'du nord-ouest'];
 const TOWARDS = ['vers le nord', 'vers le nord-est', 'vers l’est', 'vers le sud-est', 'vers le sud', 'vers le sud-ouest', 'vers l’ouest', 'vers le nord-ouest'];
 const PLAY = 'M6 4.5v15l13-7.5z';
@@ -91,9 +95,11 @@ const lasting = (read) => {
   };
 };
 /** Terre de la carte : le fichier est déjà dans le navigateur. Sans elle, les courants s'affichent quand même. */
-const readLand = once(async () => (await get('/land.json')).features.find(({ properties }) => properties.kind === 'land').geometry.coordinates);
+const readLand = once(async () => (await get('/land.json?v=2')).features.find(({ properties }) => properties.kind === 'land').geometry.coordinates);
 const readPlaces = once(() => get('/places.json'));
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+
+const WHOLE = { side: 1120, km: 2.5 }; // tout le Québec en une seule image, moins fine : pour la carte vue de loin
 
 /** Images radar autour du lieu : quatre tuiles au plus par heure, assemblées une fois. */
 function createRadar(x, y, slug) {
@@ -111,34 +117,38 @@ function createRadar(x, y, slug) {
   let latest = 0; // rang de la dernière image observée
   let run = null;
 
-  async function read(t, ahead) {
-    const parts = await Promise.all(tiles.map(async (tile) => {
+  const near = [lonOf(west), latOf(north - SIDE * 1000), lonOf(west + SIDE * 1000), latOf(north)];
+  const far = [lonOf(GRID.west), latOf(GRID.north - WHOLE.side * WHOLE.km * 1000), lonOf(GRID.west + WHOLE.side * WHOLE.km * 1000), latOf(GRID.north)];
+
+  async function read(t, ahead, whole) {
+    const side = whole ? WHOLE.side : SIDE;
+    const parts = await Promise.all((whole ? [{ left: 0, top: 0 }] : tiles).map(async (tile) => {
       const image = new Image();
-      image.src = `/api/radar/${ahead ? `prevu/${ahead}/` : ''}${t}/${tile.column}/${tile.row}.png`;
+      image.src = `/api/radar/${ahead ? `prevu/${ahead}/` : ''}${t}/${whole ? 'tout' : `${tile.column}/${tile.row}`}.png`;
       await image.decode();
       return { ...tile, image };
     })); // une tuile manquante ferait croire à un temps sec : l'image entière est refusée
-    const canvas = node('canvas', { width: SIDE, height: SIDE });
+    const canvas = Object.assign(node('canvas', { width: side, height: side }), { extent: whole ? far : near });
     const c = canvas.getContext('2d', { willReadFrequently: true });
     c.imageSmoothingEnabled = false; // les couleurs officielles restent exactes
     for (const { image, left, top } of parts) c.drawImage(image, left, top);
     if (ahead) {
       // L'extrapolation donne la force seulement. Le type vient de la dernière image observée.
-      const known = (await frame(times[latest])).getContext('2d').getImageData(0, 0, SIDE, SIDE);
-      const pixels = c.getImageData(0, 0, SIDE, SIDE);
-      tint(pixels.data, SIDE, typesOf(known.data, SIDE), 1);
+      const known = (await frame(times[latest], whole)).getContext('2d').getImageData(0, 0, side, side);
+      const pixels = c.getImageData(0, 0, side, side);
+      tint(pixels.data, side, typesOf(known.data, side), 1);
       c.putImageData(pixels, 0, 0);
     }
     return canvas;
   }
-  function frame(t) {
+  function frame(t, whole = false) {
     const ahead = t > times[latest] ? run : null; // une heure prévue change à chaque calcul
-    const key = `${ahead ?? ''}/${t}`;
-    if (!frames.has(key)) frames.set(key, read(t, ahead).catch((error) => { frames.delete(key); throw error; }));
+    const key = `${ahead ?? ''}/${t}${whole ? '/tout' : ''}`;
+    if (!frames.has(key)) frames.set(key, read(t, ahead, whole).catch((error) => { frames.delete(key); throw error; }));
     return frames.get(key);
   }
   return {
-    box: [lonOf(west), latOf(north - SIDE * 1000), lonOf(west + SIDE * 1000), latOf(north)],
+    box: near,
     frame,
     list: lasting(async () => {
       const { seen, next } = await get('/api/radar');
@@ -147,7 +157,7 @@ function createRadar(x, y, slug) {
       run = next?.run ?? null;
       times = [...past, ...(next?.times ?? []).filter((t) => t > past[latest])];
       const used = new Set(times.map((t) => `${t > times[latest] ? run : ''}/${t}`));
-      for (const key of frames.keys()) if (!used.has(key)) frames.delete(key);
+      for (const key of frames.keys()) if (!used.has(key.replace('/tout', ''))) frames.delete(key);
       return { times, latest };
     }),
     covered: once(() => get(`/api/radar/portee/${slug}`)),
@@ -160,21 +170,21 @@ function createRadar(x, y, slug) {
 }
 
 function windPicture(grid) {
-  const [width, height] = [255, 300]; // petite image, agrandie par la carte graphique
+  const [width, height] = [336, 300]; // petite image, agrandie par la carte graphique
   const canvas = node('canvas', { width, height });
   canvas.getContext('2d').putImageData(new ImageData(windColors(grid, width, height), width, height), 0, 0);
   return canvas;
 }
 
 function airPicture(colors) {
-  const [width, height] = [255, 300];
+  const [width, height] = [336, 300];
   const canvas = node('canvas', { width, height });
   canvas.getContext('2d').putImageData(new ImageData(colors(width, height), width, height), 0, 0);
   return canvas;
 }
 
 function seaPicture(kind, grid) {
-  const [width, height] = [680, 536];
+  const [width, height] = [824, 536];
   const canvas = node('canvas', { width, height });
   canvas.getContext('2d').putImageData(new ImageData(seaColors(kind, grid, width, height), width, height), 0, 0);
   return canvas;
@@ -222,7 +232,7 @@ export function start(section) {
   const river = section.dataset.view === 'river'; // page du fleuve : d'autres couches, et une vue plus large
   const layers = river ? RIVER_LAYERS : LAYERS;
   const first = river ? RIVER : WIDE;
-  const limits = river ? RIVER_LIMITS : [Math.max(LAND.west, radar.box[0]), Math.max(LAND.south, radar.box[1]), Math.min(LAND.east, radar.box[2]), Math.min(LAND.north, radar.box[3])];
+  const limits = river ? RIVER_LIMITS : [LAND.west, LAND.south, LAND.east, LAND.north];
   /** Vue de `size` m autour du lieu, glissée au besoin pour rester dans les limites. */
   const around = (size) => {
     const west = clamp(x - size / 2, xOf(limits[0]), xOf(limits[2]) - size);
@@ -244,6 +254,7 @@ export function start(section) {
   let run = 0; // chaque animation a son numéro : une ancienne ne reprend jamais
   let turn = 0; // chaque changement d'heure ou d'onglet rend les lectures précédentes sans effet
   let point = [lon, lat];
+  let whole = false; // radar : la vue dépasse les images fines autour du lieu
   let view = null; // cadrage affiché : l'onglet suivant ne recadre que s'il en veut un autre
 
   const here = node('p', { class: 'here', role: 'status' });
@@ -278,17 +289,18 @@ export function start(section) {
   // Prévision en grilles, une par heure : le vent et les couches du fleuve.
   const FORECAST = {
     async open() {
-      const { run, times } = await this.list();
+      const { run, key = run, times } = await this.list();
       const coming = times.filter((t) => t > seconds() - HOUR / 2);
       if (!coming.length || seconds() - run > 24 * HOUR) throw new Error('prévision trop ancienne');
       const same = coming.indexOf(this.times[this.at]);
-      if (run !== this.run) this.grids.clear();
-      Object.assign(this, { run, times: coming, at: Math.max(0, same) });
+      if (key !== this.key) this.grids.clear();
+      Object.assign(this, { key, times: coming, at: same < 0 ? this.first(coming) : same });
     },
+    first: () => 0,
     read(t) {
       const { grids, bytes, form: Form } = this;
       if (!grids.has(t)) {
-        grids.set(t, get(`${this.url}/${this.run}/${t}.bin`, 'arrayBuffer').then((buffer) => {
+        grids.set(t, get(`${this.url}/${this.key}/${t}.bin?v=2`, 'arrayBuffer').then((buffer) => {
           if (buffer.byteLength !== bytes) throw new Error('grille inattendue');
           return new Form(buffer);
         }).catch((error) => { grids.delete(t); throw error; }));
@@ -316,7 +328,7 @@ export function start(section) {
   let land = null;
   const readCurrent = (grid, x, y) => (seaAt('courants', grid, x, y, 0.5) ?? [0, 0]).map((v) => v * 12); // un courant de 4 km/h file comme un vent de 48
   const seaLine = (kind) => ({
-    at: null, times: [], run: null, grids: new Map(), failure: tr('Cette prévision du fleuve ne se charge pas.'), list: lasting(() => get(`/api/fleuve/${kind}`)), url: `/api/fleuve/${kind}`, bytes: bytesOf(kind),
+    at: null, times: [], key: null, grids: new Map(), failure: tr('Cette prévision du fleuve ne se charge pas.'), list: lasting(() => get(`/api/fleuve/${kind}`)), url: `/api/fleuve/${kind}`, bytes: bytesOf(kind),
     form: kind === 'courants' ? Int8Array : Uint8Array, ...FORECAST,
     async read(t) {
       if (kind === 'courants') land ??= await readLand().catch((error) => { console.warn('Rivage :', error); return null; });
@@ -334,7 +346,7 @@ export function start(section) {
     },
   });
   const skyLine = (kind) => ({
-    at: null, times: [], run: null, grids: new Map(), failure: tr(kind === 'nuages' ? 'La prévision des nuages ne se charge pas.' : 'La prévision de la température ne se charge pas.'),
+    at: null, times: [], key: null, grids: new Map(), failure: tr(kind === 'nuages' ? 'La prévision des nuages ne se charge pas.' : 'La prévision de la température ne se charge pas.'),
     list: lasting(() => get(`/api/ciel/${kind}`)), url: `/api/ciel/${kind}`, bytes: SKY_BYTES, form: Uint8Array, ...FORECAST,
     show(t, grid) {
       basemap.setAir(grid, () => airPicture((width, height) => skyColors(kind, grid, width, height)));
@@ -347,6 +359,22 @@ export function start(section) {
       return tr(kind === 'nuages' ? 'Carte des nuages prévus autour de {name}' : 'Carte de la température prévue autour de {name}', { name });
     },
   });
+  const snowLine = {
+    at: null, times: [], key: null, grids: new Map(), failure: tr('La prévision de la neige ne se charge pas.'), list: lasting(() => get('/api/neige')), url: '/api/neige', bytes: SNOW_BYTES, form: Uint8Array, ...FORECAST,
+    first: (times) => Math.max(0, times.findLastIndex((t) => t < seconds() + 48 * HOUR)), // les deux prochains jours, avant de regarder plus loin
+    // Dix jours : le nom du jour ne suffit pas.
+    label: (t) => tr('D’ici {when}', { when: `${new Date(t * 1000).toLocaleDateString(locale, { timeZone, weekday: 'long', day: 'numeric', month: 'long' })}${tr(', ')}${clockOf(t)}` }),
+    show(t, grid) {
+      basemap.setAir(grid, () => airPicture((width, height) => snowColors(grid, width, height)));
+      particles.show(null);
+      const value = snowAt(grid, ...point);
+      const label = tr('{v} cm', { v: value < SOME ? shown('0') : plain(value) });
+      const text = value < SOME ? tr('presque rien') : tr('environ {v}', { v: label });
+      status.textContent = [chosen() ? tr('Neige à venir au point choisi : {text}.', { text }) : tr('Neige à venir à {name} : {text}.', { name, text }), t - seconds() > 5 * 24 * HOUR && tr('Si loin, c’est une tendance.')].filter(Boolean).join(' ');
+      setPin(label);
+      return tr('Carte de la neige à venir autour de {name}', { name });
+    },
+  };
   // Couches animées : les mêmes gestes pour le radar et pour le vent. `at` : rang de l'heure affichée.
   const lines = {
     radar: {
@@ -358,9 +386,9 @@ export function start(section) {
         const same = this.at === null || this.at === this.latest ? -1 : times.indexOf(t);
         Object.assign(this, { times, latest, at: same < 0 ? latest : same });
       },
-      read: (t) => radar.frame(t),
+      read: (t) => radar.frame(t, whole),
       show(t, frame) {
-        basemap.setRadar(frame, timer ? FADE : 0);
+        basemap.setRadar(frame, timer ? FADE : 0, frame.extent);
         const ahead = this.at > this.latest;
         const age = Math.round((seconds() - t) / 60);
         status.textContent = ahead ? (age < 0 ? tr('Prévu dans {n} min, d’après le mouvement des échos', { n: -age }) : tr('Prévu pour maintenant, d’après le mouvement des échos'))
@@ -369,7 +397,7 @@ export function start(section) {
       },
     },
     wind: {
-      at: null, times: [], run: null, grids: new Map(), failure: tr('La prévision du vent ne se charge pas.'), list: () => readWinds(), url: '/api/vent', bytes: GRID_BYTES, form: Int8Array, ...FORECAST,
+      at: null, times: [], key: null, grids: new Map(), failure: tr('La prévision du vent ne se charge pas.'), list: () => readWinds(), url: '/api/vent', bytes: GRID_BYTES, form: Int8Array, ...FORECAST,
       show(t, grid) {
         basemap.setWind(grid, () => windPicture(grid));
         particles.show(grid);
@@ -382,7 +410,7 @@ export function start(section) {
       },
     },
     smoke: {
-      at: null, times: [], run: null, grids: new Map(), failure: tr('La prévision de la fumée ne se charge pas.'), list: () => readSmokes(), url: '/api/fumee', bytes: SMOKE_BYTES, form: Uint8Array, ...FORECAST,
+      at: null, times: [], key: null, grids: new Map(), failure: tr('La prévision de la fumée ne se charge pas.'), list: () => readSmokes(), url: '/api/fumee', bytes: SMOKE_BYTES, form: Uint8Array, ...FORECAST,
       // Sans les foyers, la fumée reste utile : la carte dit alors ce qui manque.
       read(t) { return Promise.all([FORECAST.read.call(this, t), readFires().catch((error) => { console.warn('Foyers :', error); return null; })]); },
       show(t, [grid, known]) {
@@ -405,6 +433,7 @@ export function start(section) {
         return tr('Carte de la fumée et des feux autour de {name}', { name });
       },
     },
+    neige: snowLine,
     ...Object.fromEntries(Object.keys(SKY).map((kind) => [kind, skyLine(kind)])),
     ...Object.fromEntries(Object.keys(KINDS).map((kind) => [kind, seaLine(kind)])),
   };
@@ -460,8 +489,8 @@ export function start(section) {
     if (mode !== 'wind') basemap.setWind(null);
     const flowing = flows && mode === 'water';
     if (!KINDS[mode] && !flowing) basemap.setSea(null);
-    if (mode !== 'smoke' && !SKY[mode]) basemap.setAir(null);
-    if (mode !== 'wind' && mode !== 'smoke' && !SKY[mode] && !KINDS[mode] && !flowing) { particles.show(null); pin.remove(); }
+    if (mode !== 'smoke' && !AIR[mode]) basemap.setAir(null);
+    if (mode !== 'wind' && mode !== 'smoke' && !AIR[mode] && !KINDS[mode] && !flowing) { particles.show(null); pin.remove(); }
     if (line && mode !== 'smoke') basemap.setMarks(null);
     try {
       if (line) {
@@ -474,7 +503,7 @@ export function start(section) {
         slider.setAttribute('aria-label', mode === 'radar' ? tr('Heure de l’image') : tr('Heure de la prévision'));
         const data = await wait(line.read(t));
         if (mine !== turn || ended) return false;
-        setTime(capital(`${dayOf(t)}${clockOf(t)}`));
+        setTime(line.label?.(t) ?? capital(`${dayOf(t)}${clockOf(t)}`));
         basemap.map.getCanvas().setAttribute('aria-label', `${line.show(t, data)}${tr(', ')}${time.textContent}`);
         return true;
       }
@@ -555,7 +584,7 @@ export function start(section) {
       legend.replaceChildren(...scaleOf(SEA_LEGENDS[mode], KINDS[mode]), node('p', { class: 'soft small' }, `${tr(SEA_LEGENDS[mode].note)} ${tr('Touche l’eau pour lire un autre endroit. Sans couleur : aucune donnée. Prévision d’Environnement Canada, ne sert pas à la navigation.')}`));
       return;
     }
-    if (SKY[mode]) { legend.replaceChildren(...scaleOf(SKY_LEGENDS[mode], SKY[mode]), node('p', { class: 'soft small' }, tr(SKY_LEGENDS[mode].note))); return; }
+    if (AIR[mode]) { legend.replaceChildren(...scaleOf(AIR_LEGENDS[mode], AIR[mode]), node('p', { class: 'soft small' }, tr(AIR_LEGENDS[mode].note))); return; }
     if (mode === 'wind') {
       const bar = node('div', { class: 'bar' });
       const top = SCALE.at(-1)[0];
@@ -636,7 +665,7 @@ export function start(section) {
       fit();
       made.map.on('click', async ({ lngLat, point: spot }) => {
         const read = () => { point = [lngLat.lng, lngLat.lat]; update(); };
-        if (mode === 'wind' || SKY[mode] || KINDS[mode]) { read(); return; }
+        if (mode === 'wind' || AIR[mode] || KINDS[mode]) { read(); return; }
         if (mode === 'radar') return;
         const asked = mode;
         const marks = await made.marksAt(spot).catch((error) => { console.warn('Carte :', error); return []; }); // les groupes ont pu changer entre-temps
@@ -645,6 +674,13 @@ export function start(section) {
         else if (mode === 'smoke' || (flows && mode === 'water')) read();
       });
       made.map.on('zoomend', () => { zoomIn.disabled = made.map.getZoom() >= made.map.getMaxZoom() - 0.01; });
+      made.map.on('moveend', () => {
+        const [[west, south], [east, north]] = made.map.getBounds().toArray();
+        const out = west < radar.box[0] || south < radar.box[1] || east > radar.box[2] || north > radar.box[3];
+        if (out === whole) return;
+        whole = out;
+        if (mode === 'radar' && !timer) update();
+      });
       status.textContent = '';
       await update();
     } catch (error) {

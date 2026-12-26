@@ -9,7 +9,7 @@ En ligne : **[meteosimple.org](https://meteosimple.org)**
 ## Ce que le site montre
 
 - **Météo :** conditions actuelles, prochaines heures, prochains jours et avis d'Environnement Canada.
-- **Carte à onglets :** radar avec la prochaine heure, température, nuages et vent prévus, circulation, cours d'eau avec les courants du Saint-Laurent, et feux et fumée. Ce dernier onglet réunit la fumée prévue près du sol, les foyers vus par satellite et les interdictions du Québec.
+- **Carte à onglets :** radar avec la prochaine heure, neige à venir jusqu'à 10 jours, température, nuages et vent prévus, circulation, cours d'eau avec les courants du Saint-Laurent, et feux et fumée. Ce dernier onglet réunit la fumée prévue près du sol, les foyers vus par satellite et les interdictions du Québec.
 - **Routes :** état des routes, fermetures, travaux et caméras de Québec 511.
 - **Mesures :** humidité, pression, visibilité, plafond des nuages et extrêmes de la veille, si une station les mesure à moins de 25 km.
 - **Eau :** niveau et débit des cours d'eau, météo maritime et marées estimées, là où elles ont du sens.
@@ -26,6 +26,7 @@ Le site offre un serveur [MCP](https://modelcontextprotocol.io) à l'adresse `/m
 | --- | --- |
 | `meteo` | Mesures, 24 prochaines heures, prochains jours et qualité de l'air d'un lieu |
 | `avis` | Avis officiels d'un lieu, interdictions liées aux feux de forêt et foyer le plus proche |
+| `neige` | Centimètres de neige à venir, jusqu'à 10 jours |
 | `maree` | Prochaines pleines et basses mers estimées |
 | `routes` | État, fermetures et travaux, près d'un lieu ou pour une route |
 | `fleuve` | Bulletins maritimes, bouées et cours d'eau |
@@ -92,7 +93,7 @@ Le site est à l'adresse [meteosimple.org](https://meteosimple.org). `npm run de
 - L'espagnol et l'arabe attendent la relecture d'une personne qui parle la langue.
 - Les heures de marée sont estimées à environ 30 minutes près, d'après un modèle d'Environnement Canada. **Elles ne servent pas à la navigation.**
 - À Québec, à Neuville, à Portneuf et au Saguenay, le modèle s'arrête avant la ville. L'heure vient du point le plus proche, plus un retard mesuré sur 30 jours. En amont de Portneuf et aux Îles-de-la-Madeleine, la marée n'est pas montrée.
-- La carte ne couvre pas encore les Îles-de-la-Madeleine, Blanc-Sablon et le Nunavik.
+- La carte ne couvre pas encore le Nunavik. Aux Îles-de-la-Madeleine, le radar ne porte pas : le site le dit.
 - Les foyers viennent de satellites : les nuages en cachent, et un point chaud est parfois un brûlage agricole ou une usine. La liste officielle des feux est celle de la [SOPFEU](https://sopfeu.qc.ca/).
 - Les lacs de l'Ontario ne sont pas dessinés.
 - Pour une décision de sécurité, consulte la source officielle : [meteo.gc.ca](https://meteo.gc.ca), [Québec 511](https://www.quebec511.info/fr/) ou les autorités locales.

@@ -2,7 +2,7 @@
 import { latOf, yOf } from './geo.js';
 
 /** Du port de Québec au golfe, environ 2 km par case. Boîte : [ouest, sud, est, nord]. */
-export const SEA = { box: [-71.4, 45.9, -62, 50.8], cols: 340, rows: 260 };
+export const SEA = { box: [-71.4, 45.9, -60, 50.8], cols: 412, rows: 260 };
 /** Case sans donnée : la terre, ou l'eau que le modèle ne couvre pas. */
 export const NONE = 255;
 /** Courant : une unité vaut 0,1 km/h. */
