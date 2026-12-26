@@ -90,6 +90,8 @@ const lasting = (read) => {
     return (reading = mine);
   };
 };
+/** Terre de la carte : le fichier est déjà dans le navigateur. Sans elle, les courants s'affichent quand même. */
+const readLand = once(async () => (await get('/land.json')).features.find(({ properties }) => properties.kind === 'land').geometry.coordinates);
 const readPlaces = once(() => get('/places.json'));
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
@@ -311,13 +313,18 @@ export function start(section) {
     glaces: (v) => { const text = tr('{v} %', { v: plain(v) }); return [`${tr(ICE_LEVELS.findLast(([from]) => v >= from)[1])} (${text})`, text]; },
     eau: (v) => { const text = tr('{v} °C', { v: plain(v) }); return [tr('eau à {v}', { v: text }), text]; },
   };
+  let land = null;
   const readCurrent = (grid, x, y) => (seaAt('courants', grid, x, y, 0.5) ?? [0, 0]).map((v) => v * 12); // un courant de 4 km/h file comme un vent de 48
   const seaLine = (kind) => ({
     at: null, times: [], run: null, grids: new Map(), failure: tr('Cette prévision du fleuve ne se charge pas.'), list: lasting(() => get(`/api/fleuve/${kind}`)), url: `/api/fleuve/${kind}`, bytes: bytesOf(kind),
     form: kind === 'courants' ? Int8Array : Uint8Array, ...FORECAST,
+    async read(t) {
+      if (kind === 'courants') land ??= await readLand().catch((error) => { console.warn('Rivage :', error); return null; });
+      return FORECAST.read.call(this, t);
+    },
     show(t, grid) {
       basemap.setSea(grid, () => seaPicture(kind, grid));
-      if (kind === 'courants') particles.show(grid, readCurrent);
+      if (kind === 'courants') particles.show(grid, readCurrent, land);
       else particles.show(null);
       const value = seaAt(kind, grid, ...point);
       const [text, label] = value === null ? [tr('aucune donnée'), '–'] : SEA_WORDS[kind](value);
@@ -415,7 +422,7 @@ export function start(section) {
   }
   function showFlow(flow) {
     basemap.setSea(flow?.grid ?? null, () => seaPicture('courants', flow.grid));
-    particles.show(flow?.grid ?? null, readCurrent);
+    particles.show(flow?.grid ?? null, readCurrent, land);
     const value = flow && seaAt('courants', flow.grid, ...point);
     if (!value) pin.remove();
     if (!flow) return tr('Les courants du fleuve ne se chargent pas.');

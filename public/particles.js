@@ -25,6 +25,8 @@ export function createParticles(map) {
   let size = [0, 0];
   let field = null; // vent en px par seconde, un point tous les CELL px
   let columns = 0;
+  let land = null; // polygones de la terre : les traits d'un courant s'y arrêtent
+  let dry = null; // un octet d'opacité par pixel : la terre dans la vue
   let particles = [];
 
   const random = (from, to) => from + Math.random() * (to - from);
@@ -34,6 +36,22 @@ export function createParticles(map) {
     pen.setTransform(1, 0, 0, 1, 0, 0);
     pen.clearRect(0, 0, canvas.width, canvas.height);
   }
+
+  /** Dessine la terre de la vue, une fois par déplacement : le même rivage que la carte. */
+  function maskLand(toX, toY) {
+    if (!land) { dry = null; return; }
+    const [width, height] = size;
+    const mask = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d', { willReadFrequently: true });
+    for (const rings of land) {
+      mask.beginPath();
+      for (const ring of rings) ring.forEach(([lon, lat], i) => mask[i ? 'lineTo' : 'moveTo'](toX(lon), toY(lat)));
+      mask.fill('evenodd');
+    }
+    const { data } = mask.getImageData(0, 0, width, height);
+    dry = new Uint8Array(width * height);
+    for (let i = 0; i < dry.length; i++) dry[i] = data[i * 4 + 3];
+  }
+  const onLand = (x, y) => dry !== null && dry[Math.floor(y) * size[0] + Math.floor(x)] > 127;
 
   /** Lit le vent pour la vue affichée : la carte n'est jamais inclinée ni tournée. */
   function measure() {
@@ -56,7 +74,14 @@ export function createParticles(map) {
         field.set(read(grid, west + (east - west) * (column * CELL) / width, lat), (row * columns + column) * 2);
       }
     }
-    const count = Math.min(MOST, Math.round(width * height / AREA));
+    maskLand((lon) => (lon - west) / (east - west) * width, (lat) => (yOf(lat) - top) / (bottom - top) * height);
+    // Seule la part où ça bouge compte : sinon, toutes les particules s'entassent dans un petit bout d'eau.
+    let alive = 0;
+    for (let row = 0; row < rows - 1; row++) for (let column = 0; column < columns - 1; column++) {
+      const i = (row * columns + column) * 2;
+      if ((field[i] || field[i + 1]) && !onLand(column * CELL, row * CELL)) alive += 1;
+    }
+    const count = Math.min(MOST, Math.round(alive * CELL * CELL / AREA));
     particles.length = Math.min(particles.length, count);
     while (particles.length < count) particles.push(born({}, random(0, LIFE[0])));
     pen.lineCap = 'round';
@@ -84,7 +109,7 @@ export function createParticles(map) {
       const { x, y } = particle;
       if (particle.age > particle.life || x < 0 || y < 0 || x > size[0] || y > size[1]) { born(particle); continue; }
       const i = at(x, y);
-      if (!field[i] && !field[i + 1]) { born(particle); continue; } // la terre
+      if ((!field[i] && !field[i + 1]) || onLand(x, y)) { born(particle); continue; } // la terre
       particle.x += field[i] * PACE * past;
       particle.y -= field[i + 1] * PACE * past;
       pen.moveTo(x, y);
@@ -104,6 +129,7 @@ export function createParticles(map) {
         const [dx, dy] = [east / speed, -north / speed];
         const half = Math.min(17, 6 + speed / 5);
         const [tipX, tipY] = [x + dx * half, y + dy * half];
+        if (onLand(x, y) || onLand(tipX, tipY) || onLand(x - dx * half, y - dy * half)) continue;
         pen.moveTo(x - dx * half, y - dy * half);
         pen.lineTo(tipX, tipY);
         for (const side of [1, -1]) {
@@ -132,11 +158,12 @@ export function createParticles(map) {
 
   return {
     /** Même grille, même état : rien ne recommence. */
-    show(next, reader = windAt) {
+    show(next, reader = windAt, ground = null) {
       if (shown === Boolean(next) && next === grid) return;
       shown = Boolean(next);
       grid = next;
       read = reader;
+      land = ground;
       refresh();
     },
     stop() {
