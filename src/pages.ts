@@ -7,6 +7,7 @@ import type { Lang } from '../public/words.js';
 import { SAY, clock } from './lang.ts';
 import type { Clock, Say } from './lang.ts';
 import { distance, placeOf, slugs, zoneOf } from './places.ts';
+import type { Observed } from './observed.ts';
 import type { Place } from './places.ts';
 import { NEAR, isGood } from './roads.ts';
 import type { RoadEvent, Roads, Segment, Work } from './roads.ts';
@@ -102,13 +103,13 @@ const failing = (say: Say, city: Copy<City> | null, time: Clock) => city?.failin
 const noTemperature = (say: Say) => html`<p class="blind">${say('Température indisponible pour le moment.')}</p>`;
 
 /** Météo du lieu du visiteur, à l'accueil. public/app.js reçoit ce même fragment pour la position de l'appareil. */
-export function hereBlock(say: Say, place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number): Html {
+export function hereBlock(say: Say, place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number, observed: Observed | null = null): Html {
   const time = clock(say, zoneOf(place.at), now);
   const current = city && currentAt(city.data, place.at, now);
   return html`<div class="intro"><h2><a href="${say.base}/${place.slug}">${place.name}</a></h2>
 <p class="soft"><span id="here-how">${say('Endroit estimé selon ta connexion Internet.')}</span> <button id="here-exact" type="button" hidden>${say('Utiliser ma position')}</button></p></div>
 ${alertBlock(say, place, alerts, now, time)}
-${city && current ? nowBlock(say, place, city.data, current, now, time, null) : noTemperature(say)}
+${city && current ? nowBlock(say, place, city.data, current, now, time, null, observed) : noTemperature(say)}
 ${failing(say, city, time)}
 ${forecast(say, place, city, now, time)}
 ${mapBlock(say, place)}
@@ -151,7 +152,7 @@ export const isChecked = (alerts: Copy<Alert[]> | null, now: number): boolean =>
 const officialPage = (say: Say, { at: [lon, lat] }: Place, text: string) => link(`https://${say.official === 'fr' ? 'meteo.gc.ca/fr' : 'weather.gc.ca/en'}/location/index.html?coords=${lat},${lon}`, text);
 const seeOfficial = (say: Say, place: Place) => officialPage(say, place, say('Voir le site officiel'));
 
-export function cityPage(say: Say, origin: string, place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number, air: Air[] | null = null, roads: Roads | null = null, water: Water | null = null): string {
+export function cityPage(say: Say, origin: string, place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number, air: Air[] | null = null, roads: Roads | null = null, water: Water | null = null, observed: Observed | null = null): string {
   const time = clock(say, zoneOf(place.at), now);
   const data = city?.data ?? null;
   const current = data && currentAt(data, place.at, now);
@@ -164,7 +165,7 @@ export function cityPage(say: Say, origin: string, place: Place, city: Copy<City
 <div class="whole">${search(say)}
 <div class="title"><div><h1>${name}</h1>${place.region && html`<p class="soft">${place.region}</p>`}</div><button id="star" type="button" aria-pressed="false" hidden>${icon('star')}<span>${say('Garder')}</span></button></div>
 ${alertBlock(say, place, alerts, now, time)}</div>
-<div class="side">${data && current ? nowBlock(say, place, data, current, now, time, air) : noTemperature(say)}
+<div class="side">${data && current ? nowBlock(say, place, data, current, now, time, air, observed) : noTemperature(say)}
 ${failing(say, city, time)}
 ${forecast(say, place, city, now, time)}</div>
 <div class="side">${mapBlock(say, place)}
@@ -184,7 +185,7 @@ ${sure ? !active.length && html`<p class="soft">${say('Aucun avis officiel en vi
     : html`<p class="warn">${say('Impossible de vérifier les avis officiels.')} ${seeOfficial(say, place)}</p>`}`;
 }
 
-function nowBlock(say: Say, place: Place, city: City, current: NonNullable<ReturnType<typeof currentAt>>, now: number, time: Clock, air: Air[] | null): Html {
+function nowBlock(say: Say, place: Place, city: City, current: NonNullable<ReturnType<typeof currentAt>>, now: number, time: Clock, air: Air[] | null, observed: Observed | null): Html {
   const { temp, wind, direction } = current.measured ? current.now : current.hour;
   const measured = current.measured ? current.now : null;
   const tile = (name: string | Html, label: string, value: Html | string, more: Html | string | null = null) => html`<div>${name instanceof Html ? name : icon(name)}<dt>${label}</dt><dd><b>${value}</b>${more && html` <span>${more}</span>`}</dd></div>`;
@@ -200,6 +201,8 @@ function nowBlock(say: Say, place: Place, city: City, current: NonNullable<Retur
   const date = new Intl.DateTimeFormat(say.locale, { timeZone: zoneOf(place.at), day: 'numeric', month: 'long' });
   const station = current.measured ? { when: time.when(current.now.t), station: say.quote(current.now.station), km: say.number(current.away) } : null;
   const speed = (v: number) => say('{v} km/h', { v: say.number(v) });
+  const kPa = (v: number) => say('{v} kPa', { v: say.number(v, 1) });
+  const far = (km: number) => (km < 1 ? null : say('station à {km} km', { km: say.number(km) }));
   return html`<section class="panel now" data-sky="${sky}"><div class="big"><p class="temp">${say.degrees(temp)}</p>${icon(sky)}</div>
 <p class="say">${condition && say.label(condition)}${measured?.feels != null && html` <span>${say('Ressenti {v}', { v: say.degrees(measured.feels) })}</span>`}</p>
 ${ahead && html`<p class="ahead">${aheadText(say, ahead, time)}</p>`}
@@ -207,8 +210,11 @@ ${ahead && html`<p class="ahead">${aheadText(say, ahead, time)}</p>`}
     : say('Prévision pour cette heure : aucune mesure récente à moins de 25 km')}</p></section>
 <dl class="tiles panel">
 ${wind !== null && tile('wind', say('Vent'), wind ? [speed(wind), say.direction(direction)].filter(Boolean).join(' ') : say('Calme'), measured?.gust ? say('rafales {v}', { v: say.number(measured.gust) }) : null)}
-${measured?.humidity != null && tile('humidity', say('Humidité'), say.percent(measured.humidity))}
-${measured?.pressure != null && tile('pressure', say('Pression'), say('{v} kPa', { v: say.number(measured.pressure, 1) }), measured.tendency && say.label(measured.tendency))}
+${measured?.humidity != null ? tile('humidity', say('Humidité'), say.percent(measured.humidity)) : observed?.humidity && tile('humidity', say('Humidité'), say.percent(observed.humidity.value), far(observed.humidity.away))}
+${measured?.pressure != null ? tile('pressure', say('Pression'), kPa(measured.pressure), measured.tendency && say.label(measured.tendency)) : observed?.pressure && tile('pressure', say('Pression'), kPa(observed.pressure.value), far(observed.pressure.away))}
+${observed?.sight && tile('sight', say('Visibilité'), say(observed.sight.most ? '{v} km ou plus' : '{v} km', { v: say.number(observed.sight.km, observed.sight.km < 5 ? 1 : 0) }), far(observed.sight.away))}
+${observed?.ceiling && tile('ceiling', say('Plafond des nuages'), observed.ceiling.value === 'none' ? say('Aucun') : say('{v} m', { v: say.number(observed.ceiling.value) }), far(observed.ceiling.away))}
+${observed?.yesterday && tile('yesterday', say('Hier, max. et min.'), html`<bdi>${say.degrees(observed.yesterday.high)}</bdi> / <bdi>${say.degrees(observed.yesterday.low)}</bdi>`, far(observed.yesterday.away))}
 ${city.sunrise && city.sunset && tile('sun', say('Soleil'), html`<span class="times">${time.time(city.sunrise)}</span> <span class="times">${say('à {end}', { end: time.time(city.sunset) })}</span>`)}
 ${uv && tile('uv', say('Indice UV'), uv.split(', ')[0] ?? uv, say.label(uv.split(', ')[1] ?? ''))}
 ${quality && tile('air', place.name === quality.station ? say('Qualité de l’air') : say('Air, prévu à {name}', { name: quality.station }), quality.value > 10 ? '10+' : say.number(quality.value), say(`risque ${airRisk(quality.value)}`))}

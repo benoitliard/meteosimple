@@ -3,7 +3,9 @@ import { languageOf } from './lang.ts';
 import type { Say } from './lang.ts';
 import { alertName, briefRow, buoysBlock, cityPage, hereBlock, homePage, isChecked, messagePage, riverPage, searchPage, tideBlock } from './pages.ts';
 import type { Brief, Water } from './pages.ts';
-import { guess, placeOf, slugs } from './places.ts';
+import { dailyUrl, hourlyUrl, observedAt, parseDaily, parseHourly } from './observed.ts';
+import type { Observed } from './observed.ts';
+import { guess, placeOf, slugs, zoneOf } from './places.ts';
 import type { Place } from './places.ts';
 import { GRID, NEXT_URL, TIMES_URL, coverUrl, isOffered, nextTimes, parseCover, parseRun, parseTimes, tileUrl } from './radar.ts';
 import { find } from '../public/search.js';
@@ -32,6 +34,12 @@ const readForecast = (ctx: ExecutionContext, kind: SeaKind) => shared(ctx, `mer-
 const readBuoys = (ctx: ExecutionContext) => reuse(ctx, 'bouees', async () => parseBuoys(await (await download(buoysUrl(seconds()), 'json')).text()), 60 * MINUTE);
 const readStations = (ctx: ExecutionContext) => shared(ctx, 'eau', STATIONS_URL, 'json', parseStations, 15 * MINUTE);
 const readMarine = (ctx: ExecutionContext, { official }: Say) => shared(ctx, `maritime/${official}`, MARINE_URL, 'json', (body) => parseMarine(body, official), 15 * MINUTE);
+/* Un seul relevé pour toutes les stations du Québec. */
+async function readObserved(ctx: ExecutionContext, { at }: Place): Promise<Observed> {
+  const now = seconds();
+  const [hourly, daily] = await Promise.all([orNull(shared(ctx, 'mesures', hourlyUrl(now), 'json', parseHourly, 15 * MINUTE)), orNull(shared(ctx, 'veille', dailyUrl(now), 'json', parseDaily, 60 * MINUTE))]);
+  return observedAt(hourly?.data ?? null, daily?.data ?? null, at, zoneOf(at), now);
+}
 /** `drawn` : avec des tracés assez fins pour la carte. Cette copie est à part : chaque page n'a pas à la relire. */
 async function readRoads(ctx: ExecutionContext, { official }: Say, drawn = false) {
   const name = drawn ? 'carte' : 'routes';
@@ -104,8 +112,8 @@ async function briefs(ctx: ExecutionContext, say: Say, places: Place[]): Promise
   return { list, sure: isChecked(await alerts, now) };
 }
 async function here(ctx: ExecutionContext, say: Say, place: Place) {
-  const [city, alerts] = await Promise.all([orNull(readCity(ctx, place.station, say)), orNull(readAlerts(ctx, say))]);
-  return hereBlock(say, place, city, alerts, seconds());
+  const [city, alerts, observed] = await Promise.all([orNull(readCity(ctx, place.station, say)), orNull(readAlerts(ctx, say)), readObserved(ctx, place)]);
+  return hereBlock(say, place, city, alerts, seconds(), observed);
 }
 const lieux = (say: Say, { list, sure }: Awaited<ReturnType<typeof briefs>>) => json({ sure, rows: list.map((brief) => briefRow(say, brief).text) });
 const placesOf = (list: string[]) => list.slice(0, MOST).map(placeOf).filter((place) => place !== null);
@@ -192,8 +200,8 @@ async function route(request: Request, ctx: ExecutionContext): Promise<Response>
   const place = placeOf(pathname.slice(1));
   if (!place) return page(messagePage(say, origin, say('Page introuvable'), say('Cherche ta ville ou ton village.')), 404);
   const air = airStation(place.at);
-  const [city, alerts, quality, roads, water] = await Promise.all([orNull(readCity(ctx, place.station, say)), orNull(readAlerts(ctx, say)), air ? orNull(readAir(ctx, air, say)) : null, readRoads(ctx, say), readWater(ctx, say, place)]);
-  return page(cityPage(say, origin, place, city, alerts, seconds(), quality?.data ?? null, roadsAt(roads, place.at, seconds()), water), city ? 200 : 503);
+  const [city, alerts, quality, roads, water, observed] = await Promise.all([orNull(readCity(ctx, place.station, say)), orNull(readAlerts(ctx, say)), air ? orNull(readAir(ctx, air, say)) : null, readRoads(ctx, say), readWater(ctx, say, place), readObserved(ctx, place)]);
+  return page(cityPage(say, origin, place, city, alerts, seconds(), quality?.data ?? null, roadsAt(roads, place.at, seconds()), water, observed), city ? 200 : 503);
 }
 
 export default {

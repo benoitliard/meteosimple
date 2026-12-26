@@ -65,7 +65,7 @@ test('pages : traduites, sans mot français hors des textes marqués', () => {
     const now = city.now.t + 600;
     const roads = { segments: [], events: [], works: [], cameras: [], sure: false, season: true, at: now };
     const water = { stations: null, zone: null, port: 'rimouski', marine: false, stationsAt: null, marineAt: null };
-    const pages = [cityPage(say, 'https://x', quebec, { data: city, at: now, failing: true }, null, now, null, roads, water), homePage(say, 'https://x', [], false, null), searchPage(say, 'https://x', 'zzz', []), tideBlock(say, 'rimouski', null, null, now).text, supportBlock(say, 'https://x').text,
+    const pages = [cityPage(say, 'https://x', quebec, { data: city, at: now, failing: true }, null, now, null, roads, water, { humidity: null, pressure: null, sight: { km: 16.09, most: true, away: 9 }, ceiling: { value: 'none', away: 0.4 }, yesterday: { high: 6, low: -0.9, away: 9 } }), homePage(say, 'https://x', [], false, null), searchPage(say, 'https://x', 'zzz', []), tideBlock(say, 'rimouski', null, null, now).text, supportBlock(say, 'https://x').text,
       riverPage(say, 'https://x', null, null, now), buoysBlock(say, { data: [{ id: 'IML-7', t: now - 60, at: [-66.2, 49.24], wind: 20, gust: 30, from: 270, air: 5, water: 4, waves: 1, highest: 2 }], at: now, failing: true }, now).text];
     for (const page of pages) {
       const visible = page.replace(/<head>.*<\/head>/s, '').replace(/<footer.*<\/footer>/s, '').replace(/<ul class="langs".*?<\/ul>/s, '').replace(/<option.*?<\/option>/gs, '').replace(/<[^>]+>/g, ' ').replace(/Météo simple|Québec|Montréal/g, '');
