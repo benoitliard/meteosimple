@@ -244,6 +244,16 @@ i[class^=water-] { display: inline-block; width: 14px; height: 14px; margin-inli
 .water summary::-webkit-details-marker { display: none; }
 .water details p { padding-bottom: 8px; }
 
+.water .more { display: inline-block; padding: 8px 0; font-weight: 700; }
+.warnings li { padding: 8px 0; font-size: 18px; }
+.warnings li:first-child { border-top: 0; }
+.zones h3 { margin: 0 0 2px; font-size: 18px; }
+.zones .soft + ul { margin-top: 10px; }
+.water p.flag { margin: 0; font-size: 15px; }
+.pick select { width: 100%; min-height: 48px; margin-bottom: 10px; padding: 0 12px; font: inherit; color: inherit; background: var(--page); border: 1px solid var(--soft); border-radius: 14px; }
+.to-river { display: grid; gap: 2px; text-decoration: none; }
+.to-river strong { font-size: 22px; }
+
 /* Tes lieux */
 .head { display: flex; justify-content: space-between; align-items: center; }
 .head h2 { margin: 0; }

@@ -1,13 +1,16 @@
 import { roadsMap, waterMap } from './map.ts';
 import { languageOf } from './lang.ts';
 import type { Say } from './lang.ts';
-import { alertName, briefRow, cityPage, hereBlock, homePage, isChecked, messagePage, searchPage, tideBlock } from './pages.ts';
+import { alertName, briefRow, buoysBlock, cityPage, hereBlock, homePage, isChecked, messagePage, riverPage, searchPage, tideBlock } from './pages.ts';
 import type { Brief, Water } from './pages.ts';
 import { guess, placeOf, slugs } from './places.ts';
 import type { Place } from './places.ts';
 import { GRID, NEXT_URL, TIMES_URL, coverUrl, isOffered, nextTimes, parseCover, parseRun, parseTimes, tileUrl } from './radar.ts';
 import { find } from '../public/search.js';
 import { parseCameras, parseEvents, parseSegments, parseWorks, roadsAt, roadsUrl } from './roads.ts';
+import { buoysUrl, isSea, packSea, parseBuoys, seaTimesUrl, seaUrls } from './sea.ts';
+import type { SeaKind } from '../public/sea.js';
+import { SEA } from '../public/sea.js';
 import { download, kept, message, reuse, seconds, shared } from './source.ts';
 import { MARINE_URL, PORTS, STATIONS_URL, parseMarine, parseSea, parseStations, portNear, seaUrl, stationsNear, turnsOf, zoneNear } from './water.ts';
 import { ALERTS_URL, airStation, airUrl, alertsAt, cityUrl, currentAt, parseAir, parseAlerts, parseCity } from './weather.ts';
@@ -24,6 +27,8 @@ const readTimes = (ctx: ExecutionContext) => shared(ctx, 'radar', TIMES_URL, 'xm
 const readRun = (ctx: ExecutionContext) => shared(ctx, 'radar-prevu', NEXT_URL, 'xml', parseRun, 2 * MINUTE);
 const readAir = (ctx: ExecutionContext, id: string, { official }: Say) => shared(ctx, `air/${official}/${id}`, airUrl(id), 'json', (body) => parseAir(body, official), 60 * MINUTE);
 const readWinds = (ctx: ExecutionContext) => shared(ctx, 'vent', WINDS_URL, 'xml', parseWinds, 10 * MINUTE);
+const readForecast = (ctx: ExecutionContext, kind: SeaKind) => shared(ctx, `mer-prevue/${kind}`, seaTimesUrl(kind), 'xml', parseWinds, 10 * MINUTE);
+const readBuoys = (ctx: ExecutionContext) => reuse(ctx, 'bouees', async () => parseBuoys(await (await download(buoysUrl(seconds()), 'json')).text()), 60 * MINUTE);
 const readStations = (ctx: ExecutionContext) => shared(ctx, 'eau', STATIONS_URL, 'json', parseStations, 15 * MINUTE);
 const readMarine = (ctx: ExecutionContext, { official }: Say) => shared(ctx, `maritime/${official}`, MARINE_URL, 'json', (body) => parseMarine(body, official), 15 * MINUTE);
 /** `drawn` : avec des tracés assez fins pour la carte. Cette copie est à part : chaque page n'a pas à la relire. */
@@ -122,6 +127,14 @@ async function windGrid(ctx: ExecutionContext, run: number, t: number): Promise<
   });
 }
 
+async function seaGrid(ctx: ExecutionContext, kind: SeaKind, run: number, t: number): Promise<Response> {
+  if (!isBlowing((await readForecast(ctx, kind)).data, run, t)) return json({ error: 'Heure non offerte.' }, 404);
+  return kept(ctx, `mer/${kind}/${run}/${t}`, async () => {
+    const grids = await Promise.all(seaUrls(kind, run, t).map(async (url) => parseTiff(await (await download(url, 'image/tiff')).arrayBuffer(), SEA.cols, SEA.rows)));
+    return new Response(packSea(kind, grids), { headers: { ...HEADERS, 'content-type': 'application/octet-stream', 'cache-control': 'public, max-age=21600, immutable' } });
+  });
+}
+
 async function route(request: Request, ctx: ExecutionContext): Promise<Response> {
   const { pathname: asked, searchParams, origin } = new URL(request.url);
   const { say, path: pathname } = languageOf(asked);
@@ -157,6 +170,10 @@ async function route(request: Request, ctx: ExecutionContext): Promise<Response>
   if (pathname === '/api/vent') return json((await readWinds(ctx)).data, 200, 300);
   const [, blown, hour] = /^\/api\/vent\/(\d{10})\/(\d{10})\.bin$/.exec(pathname) ?? [];
   if (hour) return windGrid(ctx, Number(blown), Number(hour));
+  const [, layer = '', computed, moment] = /^\/api\/fleuve\/(\w+)(?:\/(\d{10})\/(\d{10})\.bin)?$/.exec(pathname) ?? [];
+  if (isSea(layer)) return moment ? seaGrid(ctx, layer, Number(computed), Number(moment)) : json((await readForecast(ctx, layer)).data, 200, 300);
+  if (pathname === '/api/bouees') return json(buoysBlock(say, await readBuoys(ctx), seconds()).text, 200, 300);
+  if (pathname === '/fleuve') return page(riverPage(say, origin, await orNull(readMarine(ctx, say)), searchParams.get('port'), seconds()));
   if (pathname === '/api/routes') return kept(ctx, `carte/routes/${say.lang}`, async () => json(roadsMap(say, await readRoads(ctx, say, true), seconds()), 200, 120));
   if (pathname === '/api/eau') return kept(ctx, `carte/eau/${say.lang}`, async () => json(waterMap(say, await readStations(ctx), seconds()), 200, 300));
   if (pathname.startsWith('/api/maree/')) {
@@ -166,7 +183,7 @@ async function route(request: Request, ctx: ExecutionContext): Promise<Response>
     return json(tideBlock(say, port, turns?.data ?? null, state?.data ?? null, seconds()).text);
   }
   if (pathname === '/sitemap.xml') {
-    const urls = ['', '/en', '/es', '/ar'].flatMap((base) => [base || '/', ...slugs().map((slug) => `${base}/${slug}`)]).map((path) => `<url><loc>${origin}${path}</loc></url>`).join('');
+    const urls = ['', '/en', '/es', '/ar'].flatMap((base) => [base || '/', `${base}/fleuve`, ...slugs().map((slug) => `${base}/${slug}`)]).map((path) => `<url><loc>${origin}${path}</loc></url>`).join('');
     return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`, { headers: { 'content-type': 'application/xml', 'cache-control': 'public, max-age=86400' } });
   }
   const place = placeOf(pathname.slice(1));

@@ -16,6 +16,7 @@ export function createParticles(map) {
   map.getCanvas().after(canvas);
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   let grid = null;
+  let read = windAt; // (grille, lon, lat) -> [vers l'est, vers le nord]
   let shown = false;
   let moving = false;
   let frame = 0;
@@ -51,7 +52,7 @@ export function createParticles(map) {
     for (let row = 0; row < rows; row++) {
       const lat = latOf(top + (bottom - top) * (row * CELL) / height);
       for (let column = 0; column < columns; column++) {
-        field.set(windAt(grid, west + (east - west) * (column * CELL) / width, lat), (row * columns + column) * 2);
+        field.set(read(grid, west + (east - west) * (column * CELL) / width, lat), (row * columns + column) * 2);
       }
     }
     const count = Math.min(MOST, Math.round(width * height / AREA));
@@ -78,6 +79,7 @@ export function createParticles(map) {
       const { x, y } = particle;
       if (particle.age > particle.life || x < 0 || y < 0 || x > size[0] || y > size[1]) { born(particle); continue; }
       const i = at(x, y);
+      if (!field[i] && !field[i + 1]) { born(particle); continue; } // la terre
       particle.x += field[i] * PACE * past;
       particle.y -= field[i + 1] * PACE * past;
       pen.moveTo(x, y);
@@ -125,10 +127,11 @@ export function createParticles(map) {
 
   return {
     /** Même grille, même état : rien ne recommence. */
-    show(next) {
+    show(next, reader = windAt) {
       if (shown === Boolean(next) && next === grid) return;
       shown = Boolean(next);
       grid = next;
+      read = reader;
       refresh();
     },
     stop() {

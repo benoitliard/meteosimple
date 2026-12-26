@@ -282,14 +282,41 @@ function watchMap() {
 }
 watchMap();
 
-const tide = $('tide');
-if (tide) {
-  nearScreen(tide, () => {
-    fetch(`${base}/api/maree/${tide.dataset.port}`).then((response) => (response.ok ? response.json() : Promise.reject(new Error(`réponse ${response.status}`))))
-      .then((text) => { tide.innerHTML = text; }) // fragment déjà échappé par notre serveur
-      .catch((error) => { console.warn('Marée :', error); tide.textContent = tr('Marée indisponible pour le moment.'); });
-  });
+/** Remplit un bloc avec un fragment déjà échappé par notre serveur. Une réponse dépassée est ignorée. */
+const turns = new WeakMap();
+async function fill(box, path, failure) {
+  const mine = (turns.get(box) ?? 0) + 1;
+  turns.set(box, mine);
+  try {
+    const response = await fetch(`${base}/api/${path}`);
+    if (!response.ok) throw new Error(`réponse ${response.status}`);
+    const text = await response.json();
+    if (turns.get(box) === mine) box.innerHTML = text;
+  } catch (error) {
+    console.warn(path, error);
+    if (turns.get(box) === mine) box.textContent = failure;
+  }
 }
+const tide = $('tide');
+const port = $('port');
+if (tide) {
+  const PORT = 'port';
+  const show = () => fill(tide, `maree/${port?.value ?? tide.dataset.port}`, tr('Marée indisponible pour le moment.'));
+  // Page du fleuve : le port choisi est gardé sur l'appareil. Une adresse qui nomme un port passe avant.
+  if (port) {
+    let mine = null;
+    try { mine = localStorage.getItem(PORT); } catch { /* cet appareil refuse : le port par défaut sert */ }
+    if (!new URLSearchParams(location.search).has('port') && [...port.options].some(({ value }) => value === mine)) port.value = mine;
+    port.addEventListener('change', () => {
+      try { localStorage.setItem(PORT, port.value); } catch { /* le choix vaut pour cette visite */ }
+      tide.textContent = tr('Calcul de la marée…');
+      show();
+    });
+  }
+  nearScreen(tide, show);
+}
+const buoys = $('buoys');
+if (buoys) nearScreen(buoys, () => fill(buoys, 'bouees', tr('Bouées indisponibles pour le moment.')));
 
 // Une page laissée ouverte se relit au retour.
 const opened = Date.now();

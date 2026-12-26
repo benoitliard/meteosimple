@@ -47,7 +47,7 @@ export function stationsNear(stations: Station[], at: Point, now: number, most =
 export const MARINE_URL = 'https://api.weather.gc.ca/collections/marineweather-realtime/items?f=json&limit=300&bbox=-80,44.9,-56,63';
 const BESIDE = 12; // km du rivage : plus loin, le bulletin n'intéresse presque personne
 const LIFE = 24 * HOUR;
-export interface Zone { name: string; issued: number | null; period: string; wind: string; weather: string; air: string; next: { name: string; text: string }[]; warnings: string[] | null; rings: Point[][] }
+export interface Zone { id: string; name: string; issued: number | null; period: string; wind: string; weather: string; air: string; next: { name: string; text: string }[]; warnings: string[] | null; rings: Point[][] }
 
 const fr = (value: unknown) => text((value as { fr?: unknown } | null | undefined)?.fr);
 /** Texte dans la langue demandée ; s'il manque, le français. */
@@ -55,15 +55,15 @@ const saidIn = (official: Official) => (value: unknown) => text((value as { en?:
 const list = (value: unknown): Record<string, any>[] => (Array.isArray(value) ? value.filter(Boolean) : []);
 export function parseMarine(body: string, official: Official = 'fr'): Zone[] {
   const said = saidIn(official);
-  const { features } = JSON.parse(body) as { features?: { properties?: Record<string, any>; geometry?: { type?: string; coordinates?: any } }[] };
+  const { features } = JSON.parse(body) as { features?: { id?: unknown; properties?: Record<string, any>; geometry?: { type?: string; coordinates?: any } }[] };
   if (!Array.isArray(features)) throw new Error('réponse inattendue');
-  return features.flatMap(({ properties: p, geometry }) => {
+  return features.flatMap(({ id, properties: p, geometry }) => {
     const now = p?.regularForecast?.locations?.[0]?.weatherCondition;
     if (!p || !now || !geometry) return []; // hors saison, le bulletin est vide
     const rings = (geometry.type === 'MultiPolygon' ? geometry.coordinates.flat() : geometry.type === 'Polygon' ? geometry.coordinates : []) as Point[][];
     const locations = p.warnings?.locations;
     return [{
-      name: said(p.area?.value), issued: seconds(p.regularForecast.issuedDatetimeUTC) ?? seconds(p.lastUpdated),
+      id: text(id), name: said(p.area?.value), issued: seconds(p.regularForecast.issuedDatetimeUTC) ?? seconds(p.lastUpdated),
       period: said(now.periodOfCoverage), wind: said(now.wind), weather: said(now.weatherVisibility), air: said(now.airTemperature),
       next: list(p.extendedForecast?.locations?.[0]?.weatherCondition?.forecastPeriods).map((one) => ({ name: said(one.name), text: said(one.value) })).filter((one) => one.name && one.text),
       // Liste absente (null) : on ne sait pas. Un avertissement terminé n'est plus actif.
@@ -72,6 +72,12 @@ export function parseMarine(body: string, official: Official = 'fr'): Zone[] {
     }];
   });
 }
+
+/** Zones de la page du fleuve, d'amont en aval. Puis les autres eaux du sud du Québec. */
+export const RIVER = ['49', '77', '75', '168', '91', '110', '199', '198', '141', '150', '13', '17', '18', '2', '5'].map((n) => `m${n.padStart(7, '0')}`);
+export const INLAND = ['88', '56', '73', '101'].map((n) => `m${n.padStart(7, '0')}`);
+/** Bulletins récents seulement, dans l'ordre demandé. */
+export const zonesOf = (zones: Zone[], ids: string[], now: number) => ids.flatMap((id) => zones.filter((zone) => zone.id === id && zone.issued !== null && now - zone.issued < LIFE));
 
 /** Distance du lieu au bord de la zone ; 0 à l'intérieur. */
 function away(at: Point, rings: Point[][]): number {

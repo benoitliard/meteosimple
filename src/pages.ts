@@ -6,14 +6,16 @@ import { LANGS } from '../public/words.js';
 import type { Lang } from '../public/words.js';
 import { SAY, clock } from './lang.ts';
 import type { Clock, Say } from './lang.ts';
-import { zoneOf } from './places.ts';
+import { distance, placeOf, slugs, zoneOf } from './places.ts';
 import type { Place } from './places.ts';
 import { NEAR, isGood } from './roads.ts';
 import type { RoadEvent, Roads, Segment, Work } from './roads.ts';
 import type { Copy } from './source.ts';
 import { airAt, airRisk, alertsAt, currentAt, isRecent, outlook } from './weather.ts';
 import type { Air, Alert, City, Hour, Part } from './weather.ts';
-import { NEAR_WATER, PORTS } from './water.ts';
+import { BUOYS_PAGE, BUOY_FRESH } from './sea.ts';
+import type { Buoy } from './sea.ts';
+import { INLAND, NEAR_WATER, PORTS, RIVER, zonesOf } from './water.ts';
 import type { Station, Turn, Zone } from './water.ts';
 
 export const SITE = 'Météo simple';
@@ -24,6 +26,7 @@ const NAMES: Record<Lang, string> = { fr: 'Français', en: 'English', es: 'Espa�
 /** Adresse d'une page dans une langue. L'accueil anglais est « /en », sans barre à la fin. */
 const urlIn = (say: Say, path: string) => (path === '/' ? say.base || '/' : `${say.base}${path}`);
 
+const RIVER_PATH = '/fleuve';
 type Anchor = [id: string, title: string];
 interface Page { title: string; description: string; path: string; origin: string; body: Html; index?: boolean; query?: string; parts?: Anchor[] }
 function layout(say: Say, { title, description, path, origin, body, index = true, query = '', parts = [] }: Page): string {
@@ -55,7 +58,7 @@ ${LANGS.map((lang) => html`<link rel="alternate" hreflang="${lang}" href="${orig
 <header class="top"><a class="brand" href="${urlIn(say, '/')}">${SITE}</a><button class="burger" type="button" popovertarget="menu" aria-label="${say('Menu')}">${icon('menu')}</button></header>
 <nav id="menu" popover aria-label="${say('Menu')}">
 <ul class="langs" aria-label="${say('Langue')}">${LANGS.map((lang) => html`<li><a data-lang="${lang}" href="${urlIn(SAY[lang], path)}${query}" lang="${lang}" hreflang="${lang}"${lang === say.lang && html` aria-current="true"`}>${NAMES[lang]}${lang === say.lang && icon('check')}</a></li>`)}</ul>
-<ul>${path !== '/' && html`<li><a href="${urlIn(say, '/')}">${say('Accueil')}</a></li>`}${shown.map(([id, name]) => html`<li><a href="#${id}">${name}</a></li>`)}<li><a href="#sources">${say('Sources et vie privée')}</a></li></ul>
+<ul>${path !== '/' && html`<li><a href="${urlIn(say, '/')}">${say('Accueil')}</a></li>`}${shown.map(([id, name]) => html`<li><a href="#${id}">${name}</a></li>`)}${path !== RIVER_PATH && html`<li><a href="${say.base}${RIVER_PATH}">${say('Fleuve et météo maritime')}</a></li>`}<li><a href="#sources">${say('Sources et vie privée')}</a></li></ul>
 </nav>
 ${body}
 <footer id="sources">
@@ -120,6 +123,7 @@ ${search(say)}
 <p id="hint" class="soft" hidden>${say('Ouvre un lieu et touche « Garder » : il t’attendra ici à ta prochaine visite.')}</p>
 <section id="here" data-slug="${here?.slug ?? ''}"${here ? '' : html` hidden`}>${here?.block}</section>
 <section class="panel"><h2>${say('Ailleurs au Québec')}</h2>${!sure && unchecked(say, false)}<ul class="cities">${cities.map((city) => briefRow(say, city))}</ul></section>
+<a class="panel to-river" href="${say.base}${RIVER_PATH}"><strong>${say('Le Saint-Laurent')}</strong><span class="soft">${say('Météo maritime, vagues, courants, glaces et marées')}</span></a>
 </main>`,
 });
 
@@ -355,16 +359,18 @@ ${stations && stations.length > 0 && html`<ul>${stations.map((station) => html`<
 <p class="soft">${say('Une station par cours d’eau, la plus préoccupante d’abord, à moins de {km} km.', { km: NEAR_WATER })}</p>`}
 ${port && html`<h3>${say('Marée')}</h3><div id="tide" data-port="${port}"><p class="soft">${say('Calcul de la marée…')}</p></div>`}
 ${!marine && html`<p class="warn">${say('Impossible de vérifier la météo maritime et ses avertissements.')}</p>`}
-${zone && marineBlock(say, zone, marineAt, time)}</section>`;
+${zone && marineBlock(say, zone, marineAt, time)}
+${(zone || port) && html`<p><a class="more" href="${say.base}${RIVER_PATH}${port && `?port=${port}`}">${say('Voir tout le fleuve')}</a></p>`}</section>`;
 }
 
+const laterBlock = (say: Say, zone: Zone) => html`<details><summary>${say('Temps, température et jours suivants')}</summary>
+${zone.weather && html`<p${say.foreign}>${zone.weather}</p>`}${zone.air && html`<p${say.foreign}>${zone.air}</p>`}
+${zone.next.map(({ name, text }) => html`<p${say.foreign}><strong>${name}${say.official === 'fr' ? '\u00a0' : ''}:</strong> ${text}</p>`)}</details>`;
 const marineBlock = (say: Say, zone: Zone, old: number | null, time: Clock) => html`<h3>${say('Météo maritime')}</h3>
 ${old !== null && html`<p class="warn">${say('Environnement Canada ne répond pas. Un avertissement récent manque peut-être. Dernière lecture {when}.', { when: time.when(old) })}</p>`}
 ${zone.warnings === null ? html`<p class="warn">${say('Impossible de vérifier les avertissements maritimes.')}</p>` : zone.warnings.map((name) => html`<p class="warn">⚠︎ ${say.quote(name)}</p>`)}
 ${zone.wind ? html`<p${say.foreign}>${zone.wind}</p>` : html`<p>${say('Le bulletin ne donne pas le vent.')}</p>`}
-<details><summary>${say('Temps, température et jours suivants')}</summary>
-${zone.weather && html`<p${say.foreign}>${zone.weather}</p>`}${zone.air && html`<p${say.foreign}>${zone.air}</p>`}
-${zone.next.map(({ name, text }) => html`<p${say.foreign}><strong>${name}${say.official === 'fr' ? '\u00a0' : ''}:</strong> ${text}</p>`)}</details>
+${laterBlock(say, zone)}
 <p class="soft">${say.rich('Bulletin officiel de la zone {name}', { name: say.quote(zone.name) })}${zone.issued && say(', émis {when}', { when: time.when(zone.issued) })}${zone.period && html`. ${say.rich('Période : {period}', { period: say.quote(zone.period.replace(/\.$/, '').toLowerCase()) })}`}. ${say('Un nœud vaut 1,85 km/h.')}</p>`;
 
 /** Fragment lu par public/app.js après la page : le calcul d'une marée prend quelques secondes. */
@@ -383,4 +389,86 @@ export function tideBlock(say: Say, port: string, turns: Turn[] | null, sea: { t
   return html`${next[0] ? html`<p class="ahead">${say(next[0].high ? 'La mer monte.' : 'La mer baisse.')}</p><ul>${rows}</ul>` : html`<p>${say('Marée indisponible pour le moment.')}</p>`}
 ${state && html`<p>${say('Au large, prévu maintenant : {state}.', { state })}</p>`}
 <p class="soft">${name}. ${say('Heures estimées à environ 30 min près, d’après un modèle d’Environnement Canada. Ne sert pas à la navigation.')}</p>`;
+}
+
+/** Avertissements des zones, réunis par nom. Une zone sans liste d'avertissements ne passe jamais pour calme. */
+function warningsBlock(say: Say, zones: Zone[]): Html {
+  const counts = new Map<string, number>();
+  for (const name of zones.flatMap(({ warnings }) => warnings ?? [])) counts.set(name, (counts.get(name) ?? 0) + 1);
+  const unknown = zones.some(({ warnings }) => warnings === null);
+  const list = [...counts].sort((a, b) => b[1] - a[1]);
+  return html`${list.length > 0 && html`<ul class="warnings">${list.map(([name, n]) => html`<li><strong>⚠︎ ${say.quote(name)}</strong> <span class="soft">${say(n > 1 ? '{n} zones sur {all}' : '{n} zone sur {all}', { n, all: zones.length })}</span></li>`)}</ul>`}
+${unknown ? html`<p class="warn">${say('Impossible de vérifier les avertissements maritimes.')}</p>` : !list.length && html`<p class="ahead">${say('Aucun avertissement maritime en vigueur.')}</p>`}`;
+}
+
+const RIVER_NAME = 'Rimouski';
+const RIVER_PORT = 'rimouski';
+/** Page du fleuve : carte, marées, bouées de l'Observatoire et bulletins maritimes, d'amont en aval. */
+export function riverPage(say: Say, origin: string, marine: Copy<Zone[]> | null, asked: string | null, now: number): string {
+  const time = clock(say, 'America/Toronto', now);
+  const [river, inland] = [RIVER, INLAND].map((ids) => zonesOf(marine?.data ?? [], ids, now)) as [Zone[], Zone[]];
+  const port = asked && Object.hasOwn(PORTS, asked) ? asked : RIVER_PORT;
+  const [, lon, lat] = PORTS[RIVER_PORT] as [string, number, number];
+  const row = (zone: Zone) => html`<li><h3>${say.quote(capital(zone.name))}</h3>
+${zone.warnings === null ? html`<p class="flag">${say('Avertissements inconnus')}</p>` : zone.warnings.map((name) => html`<p class="flag">${say.quote(name)}</p>`)}
+${zone.wind ? html`<p${say.foreign}>${zone.wind}</p>` : html`<p>${say('Le bulletin ne donne pas le vent.')}</p>`}
+${laterBlock(say, zone)}</li>`;
+  const issued = [...river, ...inland].map((zone) => zone.issued as number);
+  return layout(say, {
+    origin, path: RIVER_PATH, title: `${say('Fleuve Saint-Laurent : météo maritime, vagues, glaces et marées')} – ${SITE}`,
+    description: say('Vent, vagues, courants, glaces, marées et bouées du Saint-Laurent, de Montréal au golfe. Bulletins maritimes officiels.'),
+    parts: [['carte', say('Carte')], ['maree', say('Marée')], ['bouees', say('Bouées de l’Observatoire')], ['bulletins', say('Météo maritime')]],
+    body: html`<main class="place river">
+<div class="whole">${search(say)}
+<div class="title"><div><h1>${say('Le Saint-Laurent')}</h1><p class="soft">${say('De Montréal au golfe')}</p></div></div></div>
+<div class="side"><section class="panel"><h2>${say('Avertissements maritimes')}</h2>
+${marine?.failing && html`<p class="warn">${say('Environnement Canada ne répond pas. Un avertissement récent manque peut-être. Dernière lecture {when}.', { when: time.when(marine.at) })}</p>`}
+${river.length ? warningsBlock(say, river) : html`<p class="warn">${say('Impossible de vérifier la météo maritime et ses avertissements.')}</p>`}</section>
+<section class="panel"><h2>${say('Carte')}</h2>
+<div id="carte" data-view="river" data-slug="${RIVER_PORT}" data-name="${RIVER_NAME}" data-lon="${lon}" data-lat="${lat}" data-zone="America/Toronto"><noscript>${say('La carte a besoin de JavaScript.')}</noscript></div></section>
+<section id="maree" class="water panel"><h2>${say('Marée')}</h2>
+<label class="pick"><span class="sr">${say('Port')}</span><select id="port" autocomplete="off">${Object.entries(PORTS).map(([id, [name]]) => html`<option value="${id}"${id === port && ' selected'}>${name}</option>`)}</select></label>
+<div id="tide" data-port="${port}"><p class="soft">${say('Calcul de la marée…')}</p></div></section>
+<section id="bouees" class="water panel"><h2>${say('Bouées de l’Observatoire')}</h2>
+<div id="buoys"><p class="soft">${say('Lecture des bouées…')}</p></div></section></div>
+<div class="side">${river.length > 0 && html`<section id="bulletins" class="water zones panel"><h2>${say('Météo maritime')}</h2>
+<p class="soft">${say('Bulletins officiels d’Environnement Canada, d’amont en aval, le plus récent émis {when}.', { when: time.when(Math.max(...issued)) })} ${say('Un nœud vaut 1,85 km/h.')} ${say('Une zone absente n’a pas de bulletin récent.')}</p>
+<ul>${river.map(row)}</ul></section>`}
+${inland.length > 0 && html`<section class="water zones panel"><h2>${say('Saguenay, lacs et Richelieu')}</h2><ul>${inland.map(row)}</ul></section>`}</div>
+</main>`,
+  });
+}
+
+/** Lettres de la source en anglais ; en français, l'ouest s'écrit O. */
+const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const LETTERS: Record<string, string> = { SW: 'SO', W: 'O', NW: 'NO' };
+/** Municipalité la plus proche d'une bouée : son code ne dit rien au public. */
+function nearestTo(at: Buoy['at']): { name: string; km: number } {
+  const all = slugs().map(placeOf).filter((place) => place !== null).map((place) => ({ name: place.name, km: distance(at, place.at) }));
+  return all.reduce((best, one) => (one.km < best.km ? one : best));
+}
+/** Fragment lu par public/app.js après la page : l'Observatoire répond parfois en plusieurs secondes. */
+export function buoysBlock(say: Say, { data, at, failing }: Copy<Buoy[]>, now: number): Html {
+  const time = clock(say, 'America/Toronto', now);
+  const date = new Intl.DateTimeFormat(say.locale, { timeZone: 'America/Toronto', dateStyle: 'long' });
+  const live = data.filter(({ t }) => now - t < BUOY_FRESH);
+  const last = Math.max(...data.map(({ t }) => t));
+  const speed = (v: number) => say('{v} km/h', { v: say.number(v) });
+  const row = (buoy: Buoy) => {
+    const near = nearestTo(buoy.at);
+    const point = buoy.from === null ? null : POINTS[Math.round(buoy.from / 45) % 8] as string;
+    const wind = buoy.wind !== null && [say('vent {v}', { v: [speed(buoy.wind), say.direction(point && say.lang === 'fr' ? LETTERS[point] ?? point : point)].filter(Boolean).join(' ') }), buoy.gust !== null && say('rafales {v}', { v: say.number(buoy.gust) })].filter(Boolean).join(say(', '));
+    const parts = [buoy.waves !== null && say('vagues de {v} m', { v: say.number(buoy.waves, 1) }), buoy.highest !== null && say('la plus haute {v} m', { v: say.number(buoy.highest, 1) }), wind, buoy.water !== null && say('eau à {v} °C', { v: say.number(buoy.water) }), buoy.air !== null && say('air à {v} °C', { v: say.number(buoy.air) })].filter(Boolean);
+    return html`<li><strong>${say('Au large, à {km} km de {name}', { km: say.number(near.km), name: near.name })}</strong><p>${parts.length ? capital(parts.join(say(', '))) : say('Aucune mesure utilisable.')}</p>
+<p class="soft">${say('Bouée {id}', { id: buoy.id })}. ${say('Mesuré {when}.', { when: now - buoy.t < BUOY_FRESH ? time.when(buoy.t) : say('le {date}', { date: date.format(buoy.t * 1000) }) })}</p></li>`;
+  };
+  const month = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', month: 'numeric' }).format(now * 1000));
+  const winter = month >= 11 || month <= 4;
+  return html`${failing && html`<p class="warn">${say('L’Observatoire ne répond pas. Dernière lecture {when}.', { when: time.when(at) })}</p>`}
+${live.length > 0 ? html`<ul>${live.map(row)}</ul>` : html`<p class="ahead">${say(winter ? 'Les bouées sont retirées de l’eau pour l’hiver.' : 'Aucune bouée n’envoie de mesure récente.')}</p>
+${data.length > 0 && html`<p>${say('Dernière mesure : {date}.', { date: date.format(last * 1000) })}</p>
+<details><summary>${say('Voir les dernières mesures')}</summary><ul>${data.map(row)}</ul></details>`}`}
+<p class="soft">${say.rich('Bouées de {fisheries}, diffusées par l’{observatory}, {licence}. Mesures provisoires, sans contrôle de qualité.', {
+    fisheries: link(BUOYS_PAGE, say('Pêches et Océans Canada')), observatory: link(`https://ogsl.ca/${say.official}/`, say('Observatoire global du Saint-Laurent')),
+    licence: link(say.official === 'fr' ? 'https://ouvert.canada.ca/fr/licence-du-gouvernement-ouvert-canada' : 'https://open.canada.ca/en/open-government-licence-canada', say('licence du gouvernement ouvert')) })}</p>`;
 }

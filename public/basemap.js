@@ -2,6 +2,7 @@
 // Rivage, lacs, rivières et limites : Natural Earth 1:10m (https://www.naturalearthdata.com), domaine public.
 import { cornersOf } from './geo.js';
 import { tr } from './lang.js';
+import { SEA } from './sea.js';
 import { WIND_BOX } from './wind.js';
 
 const MAX_ZOOM = 11.5; // plus près, le rivage devient grossier
@@ -45,6 +46,7 @@ function style(places, box) {
   const picture = (id, opacity) => ({ id, type: 'raster', source: id, layout: { visibility: 'none' }, paint: { 'raster-opacity': opacity, 'raster-fade-duration': 0 } });
   const layers = [
     { id: 'sea', type: 'background' },
+    picture('water', 0.9), // sous la terre : le vrai rivage découpe la couche
     { id: 'land', type: 'fill', source: 'land', filter: only('land') },
     { id: 'lake', type: 'fill', source: 'land', filter: only('lake') },
     picture('wind', 0.8), picture('radar', RADAR_OPACITY), picture('radar-next', RADAR_OPACITY),
@@ -79,6 +81,7 @@ function style(places, box) {
       places: { type: 'geojson', data: { type: 'FeatureCollection', features: places.map(({ name, rank, at }) => ({ type: 'Feature', properties: { name, rank }, geometry: { type: 'Point', coordinates: at } })) } },
       marks: { type: 'geojson', data: EMPTY },
       wind: { type: 'image', coordinates: cornersOf(WIND_BOX) },
+      water: { type: 'image', coordinates: cornersOf(SEA.box) },
       radar: { type: 'image', coordinates: cornersOf(box) },
       'radar-next': { type: 'image', coordinates: cornersOf(box) },
     },
@@ -124,6 +127,11 @@ export async function createMap(container, { places, box, limits, bounds, label 
       if (!fresh('wind', key)) return;
       if (key) map.getSource('wind').updateImage({ image: image(), coordinates: cornersOf(WIND_BOX) });
       map.setLayoutProperty('wind', 'visibility', key ? 'visible' : 'none');
+    },
+    setSea(key, image) {
+      if (!fresh('water', key)) return;
+      if (key) map.getSource('water').updateImage({ image: image(), coordinates: cornersOf(SEA.box) });
+      map.setLayoutProperty('water', 'visibility', key ? 'visible' : 'none');
     },
     /** `fade` : durée en ms du passage de l'ancienne image à la nouvelle. */
     setRadar(image, fade = 0) {

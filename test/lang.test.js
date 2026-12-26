@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { TEXTS as BROWSER } from '../public/texts.js';
 import { SAY, clock, languageOf } from '../src/lang.ts';
 import { moonAt } from '../src/moon.ts';
-import { cityPage, homePage, roadTexts, searchPage, tideBlock } from '../src/pages.ts';
+import { buoysBlock, cityPage, homePage, riverPage, roadTexts, searchPage, tideBlock } from '../src/pages.ts';
 import { placeOf } from '../src/places.ts';
 import { TEXTS as SERVER } from '../src/texts.ts';
 import { airRisk, kindOf, parseAlerts, parseCity } from '../src/weather.ts';
@@ -47,7 +47,7 @@ test('dictionnaires : aucun texte du code n’y manque', () => {
   assert.deepEqual(server.filter((text) => text && !Object.hasOwn(SERVER, text)), []);
   assert.deepEqual(browser.filter((text) => text && !Object.hasOwn(BROWSER, text)), []);
   // Textes choisis dans une liste, puis traduits plus loin.
-  const lists = [...file('public', 'map.js').matchAll(/^const (?:LAYERS|DIRECTIONS)[^\n]*|^  (?:radar|roads|water): \[\[.*$/gm)].flatMap(([line]) => [...line.matchAll(/'([^']*)'/g)].map(([, text]) => text)).filter((text) => !/^[a-z]+(-[a-z]+)?$/.test(text) || ['du nord'].includes(text));
+  const lists = [...file('public', 'map.js').matchAll(/^const (?:LAYERS|RIVER_LAYERS|ICE_LEVELS|DIRECTIONS|TOWARDS)[^\n]*|^  (?:radar|roads|water): \[\[.*$|(?<=note: )'[^']+'/gm)].flatMap(([line]) => [...line.matchAll(/'([^']*)'/g)].map(([, text]) => text)).filter((text) => !/^[a-z]+(-[a-z]+)?$/.test(text) || ['du nord'].includes(text));
   assert.ok(lists.length > 20, String(lists.length));
   assert.deepEqual(lists.filter((text) => !Object.hasOwn(BROWSER, text)), []);
   const dynamic = [...Array.from({ length: 60 }, (_, i) => moonAt(1.79e9 + i * 43200).name), ...[1, 5, 8, 11].map((v) => `risque ${airRisk(v)}`),
@@ -65,9 +65,10 @@ test('pages : traduites, sans mot français hors des textes marqués', () => {
     const now = city.now.t + 600;
     const roads = { segments: [], events: [], works: [], cameras: [], sure: false, season: true, at: now };
     const water = { stations: null, zone: null, port: 'rimouski', marine: false, stationsAt: null, marineAt: null };
-    const pages = [cityPage(say, 'https://x', quebec, { data: city, at: now, failing: true }, null, now, null, roads, water), homePage(say, 'https://x', [], false, null), searchPage(say, 'https://x', 'zzz', []), tideBlock(say, 'rimouski', null, null, now).text];
+    const pages = [cityPage(say, 'https://x', quebec, { data: city, at: now, failing: true }, null, now, null, roads, water), homePage(say, 'https://x', [], false, null), searchPage(say, 'https://x', 'zzz', []), tideBlock(say, 'rimouski', null, null, now).text,
+      riverPage(say, 'https://x', null, null, now), buoysBlock(say, { data: [{ id: 'IML-7', t: now - 60, at: [-66.2, 49.24], wind: 20, gust: 30, from: 270, air: 5, water: 4, waves: 1, highest: 2 }], at: now, failing: true }, now).text];
     for (const page of pages) {
-      const visible = page.replace(/<head>.*<\/head>/s, '').replace(/<footer.*<\/footer>/s, '').replace(/<ul class="langs".*?<\/ul>/s, '').replace(/<[^>]+>/g, ' ').replace(/Météo simple|Québec|Montréal/g, '');
+      const visible = page.replace(/<head>.*<\/head>/s, '').replace(/<footer.*<\/footer>/s, '').replace(/<ul class="langs".*?<\/ul>/s, '').replace(/<option.*?<\/option>/gs, '').replace(/<[^>]+>/g, ' ').replace(/Météo simple|Québec|Montréal/g, '');
       assert.doesNotMatch(visible, /[àçèêùœ]|\b(?:avis|aucun|vent|neige|pluie|nuit|jour|météo|routes?|prévisions?)\b/i, `${lang} : ${visible.match(/.{0,40}(?:[àçèêùœ]|\b(?:avis|aucun|vent|neige|pluie|nuit|jour|météo|routes?|prévisions?)\b).{0,40}/i)?.[0]}`);
       assert.doesNotMatch(visible, /\{\w+\}|undefined|NaN/);
     }

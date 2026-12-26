@@ -26,7 +26,7 @@ export function parseWinds(xml: string): Winds {
 export const isBlowing = ({ run: latest, times }: Winds, run: number, t: number): boolean => (run === latest || run === latest - 6 * HOUR) && t % HOUR === 0 && t >= run && t <= run + 48 * HOUR && t <= (times.at(-1) ?? 0);
 
 /** Lit le seul format rendu par la source : TIFF petit-boutiste, une bande de nombres de 32 bits, sans compression. */
-export function parseTiff(buffer: ArrayBuffer): Float32Array {
+export function parseTiff(buffer: ArrayBuffer, cols = COLS, height = ROWS): Float32Array {
   const view = new DataView(buffer);
   if (view.byteLength < 8 || view.getUint32(0, true) !== 0x002a4949) throw new Error('grille illisible');
   const at = view.getUint32(4, true);
@@ -39,10 +39,10 @@ export function parseTiff(buffer: ArrayBuffer): Float32Array {
   }
   const tag = (id: number) => tags.get(id)?.(0);
   const [strips, rows] = [tags.get(273), tag(278)];
-  if (tag(256) !== COLS || tag(257) !== ROWS || tag(258) !== 32 || tag(259) !== 1 || tag(277) !== 1 || tag(339) !== 3 || !strips || !rows) throw new Error('grille inattendue');
-  const values = new Float32Array(CELLS);
-  const strip = rows * COLS;
-  for (let i = 0; i < CELLS; i++) values[i] = view.getFloat32(strips(Math.floor(i / strip)) + (i % strip) * 4, true);
+  if (tag(256) !== cols || tag(257) !== height || tag(258) !== 32 || tag(259) !== 1 || tag(277) !== 1 || tag(339) !== 3 || !strips || !rows) throw new Error('grille inattendue');
+  const values = new Float32Array(cols * height);
+  const strip = rows * cols;
+  for (let i = 0; i < values.length; i++) values[i] = view.getFloat32(strips(Math.floor(i / strip)) + (i % strip) * 4, true);
   return values;
 }
 

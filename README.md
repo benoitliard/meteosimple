@@ -12,6 +12,7 @@ Aucun compte, aucun témoin (*cookie*), aucune régie publicitaire. S'il y a un 
 - **Carte à onglets :** radar avec la prochaine heure, vent prévu, circulation et cours d'eau.
 - **Routes :** état des routes, fermetures, travaux et caméras de Québec 511.
 - **Eau :** niveau et débit des cours d'eau, météo maritime et marées estimées, là où elles ont du sens.
+- **Fleuve :** page `/fleuve`. Carte des vagues, des courants, des glaces, de la température de l'eau et du vent, bulletins maritimes d'amont en aval, marées par port et bouées de l'Observatoire global du Saint-Laurent.
 - **Lune :** phase, lever, coucher et prochaine pleine lune.
 - **Favoris :** la liste des lieux gardés passe en haut de l'accueil.
 - **Quatre langues :** français, anglais (`/en`), espagnol (`/es`) et arabe (`/ar`, de droite à gauche).
@@ -55,7 +56,7 @@ Un Worker Cloudflare lit les sources, en garde une copie partagée et rend les p
 | `src/index.ts` | Adresses du site et lecture des sources |
 | `src/source.ts` | Copie partagée : une source est lue une fois, puis servie à tous |
 | `src/pages.ts` | Pages HTML |
-| `src/weather.ts`, `radar.ts`, `wind.ts`, `roads.ts`, `water.ts`, `moon.ts` | Un fichier par sujet |
+| `src/weather.ts`, `radar.ts`, `wind.ts`, `roads.ts`, `water.ts`, `sea.ts`, `moon.ts` | Un fichier par sujet |
 | `src/lang.ts`, `texts.ts`, `labels.ts` | Langues : heures et nombres, phrases, libellés du ciel et des routes |
 | `public/app.js` | Recherche, position, favoris |
 | `public/map.js`, `basemap.js` | Carte à onglets |
@@ -83,6 +84,7 @@ La mise en ligne exige un domaine géré par Cloudflare. Le cache des Workers ne
 | Données ou composant | Source | Licence |
 | --- | --- | --- |
 | Météo, avis, radar, vent, bulletins maritimes, modèles de mer | [Environnement et Changement climatique Canada](https://eccc-msc.github.io/open-data/fr/licence/) | Licence de la source |
+| Bouées du Saint-Laurent, retirées l'hiver | [Pêches et Océans Canada](https://catalogue.ogsl.ca/fr/dataset/ca-cioos_06f7045a-51a5-474b-9c27-7670b737e4f1), par l'Observatoire global du Saint-Laurent | Licence du gouvernement ouvert – Canada |
 | Noms de lieux | Ressources naturelles Canada | [Licence du gouvernement ouvert](https://ouvert.canada.ca/fr/licence-du-gouvernement-ouvert-canada) |
 | Routes, travaux, caméras | Ministère des Transports et de la Mobilité durable du Québec | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Cours d'eau | [Vigilance](https://www.donneesquebec.ca/recherche/dataset/station-et-bassin-debit-niveau-grand-public), ministère de la Sécurité publique du Québec | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
