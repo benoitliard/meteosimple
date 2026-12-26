@@ -1,0 +1,149 @@
+// Carte MapLibre GL JS (https://maplibre.org, licence BSD-3-Clause : maplibre-LICENSE.txt), servie par ce site. Repris du projet acurite.
+// Rivage, lacs, rivières et limites : Natural Earth 1:10m (https://www.naturalearthdata.com), domaine public.
+import { cornersOf } from './geo.js';
+import { WIND_BOX } from './wind.js';
+
+const MAX_ZOOM = 11.5; // plus près, le rivage devient grossier
+const RADAR_OPACITY = 0.75;
+const EMPTY = { type: 'FeatureCollection', features: [] };
+const ALERT = 'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01';
+const CAMERA = 'm16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2';
+
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+/** [couche, propriété, couleur de style.css] : suit le thème clair ou sombre. */
+const COLORS = [
+  ['sea', 'background-color', '--sea'], ['land', 'fill-color', '--land'], ['lake', 'fill-color', '--sea'],
+  ['river', 'line-color', '--shore'], ['border', 'line-color', '--shore'], ['shore', 'line-color', '--shore'],
+  ['places', 'circle-color', '--ink'], ['places', 'circle-stroke-color', '--page'],
+  ['road-case', 'line-color', '--page'], ['road-dim', 'line-color', '--ink'], ['stations', 'circle-stroke-color', '--page'],
+  ['names', 'text-color', '--ink'], ['names', 'text-halo-color', '--page'],
+  ['here', 'text-color', '--ink'], ['here', 'text-halo-color', '--page'],
+];
+const pick = (property, prefix, names, other) => ['match', ['get', property], ...names.flatMap((name) => [name, css(`--${prefix}-${name}`)]), css(other)];
+
+/** Repère carré, lisible sur les deux thèmes. */
+function pin(path, paper, ink) {
+  const side = 52;
+  const canvas = Object.assign(document.createElement('canvas'), { width: side, height: side });
+  const context = canvas.getContext('2d');
+  Object.assign(context, { fillStyle: paper, strokeStyle: ink, lineWidth: 3 });
+  context.beginPath();
+  context.roundRect(2, 2, side - 4, side - 4, 12);
+  context.fill();
+  context.stroke();
+  context.translate(10, 10);
+  context.scale(32 / 24, 32 / 24);
+  Object.assign(context, { lineWidth: 2.2, lineCap: 'round', lineJoin: 'round' });
+  context.stroke(new Path2D(path));
+  return context.getImageData(0, 0, side, side);
+}
+
+function style(places, box) {
+  const only = (...kinds) => ['in', ['get', 'kind'], ['literal', kinds]];
+  const round = { 'line-cap': 'round', 'line-join': 'round' };
+  const picture = (id, opacity) => ({ id, type: 'raster', source: id, layout: { visibility: 'none' }, paint: { 'raster-opacity': opacity, 'raster-fade-duration': 0 } });
+  const layers = [
+    { id: 'sea', type: 'background' },
+    { id: 'land', type: 'fill', source: 'land', filter: only('land') },
+    { id: 'lake', type: 'fill', source: 'land', filter: only('lake') },
+    picture('wind', 0.8), picture('radar', RADAR_OPACITY), picture('radar-next', RADAR_OPACITY),
+    { id: 'river', type: 'line', source: 'land', filter: only('river'), minzoom: 6.5, paint: { 'line-width': 0.7, 'line-opacity': 0.6 } },
+    { id: 'border', type: 'line', source: 'land', filter: only('border'), paint: { 'line-width': 1, 'line-dasharray': [4, 3] } },
+    { id: 'shore', type: 'line', source: 'land', filter: only('land', 'lake'), paint: { 'line-width': 1 } },
+    { id: 'road-case', type: 'line', source: 'marks', filter: only('road', 'closed'), layout: round, paint: { 'line-width': 9 } },
+    { id: 'road', type: 'line', source: 'marks', filter: only('road'), layout: round, paint: { 'line-width': 5.5, 'line-color': pick('state', 'road', ['clear', 'partly', 'covered'], '--road-unknown') } },
+    { id: 'road-dim', type: 'line', source: 'marks', filter: ['all', only('road'), ['get', 'dim']], paint: { 'line-width': 2, 'line-dasharray': [2, 3] } },
+    { id: 'road-closed', type: 'line', source: 'marks', filter: only('closed'), layout: round, paint: { 'line-width': 5.5, 'line-color': css('--road-closed') } },
+    { id: 'places', type: 'circle', source: 'places', filter: ['any', ['<', ['get', 'rank'], 12], ['all', ['<', ['get', 'rank'], 100], ['>=', ['zoom'], 5.5]], ['>=', ['zoom'], 8.5]],
+      paint: { 'circle-radius': ['case', ['==', ['get', 'rank'], 0], 5, 3], 'circle-stroke-width': 1.5 } },
+    { id: 'stations', type: 'circle', source: 'marks', filter: only('station'), layout: { 'circle-sort-key': ['match', ['get', 'state'], 'unknown', 0, 'normal', 1, 2] },
+      paint: { 'circle-radius': 8, 'circle-stroke-width': 2, 'circle-color': pick('state', 'water', ['normal', 'watch', 'minor', 'medium', 'major'], '--road-unknown') } },
+    { id: 'names', type: 'symbol', source: 'places', layout: {
+      'text-field': ['get', 'name'], 'text-font': ['Barlow Bold', 'Barlow'], 'text-size': 15, 'symbol-sort-key': ['get', 'rank'],
+      'text-variable-anchor': ['left', 'right', 'top', 'bottom', 'top-left', 'bottom-left', 'top-right', 'bottom-right'], 'text-radial-offset': 0.6, 'text-justify': 'auto',
+    }, paint: { 'text-halo-width': 2 } },
+    // Vue de loin, les caméras se cachent les unes les autres : elles se montrent en approchant. Un avertissement passe avant.
+    { id: 'pins', type: 'symbol', source: 'marks', filter: only('camera', 'note'),
+      layout: { 'icon-image': ['get', 'kind'], 'icon-size': 0.72, 'icon-padding': 0, 'symbol-sort-key': ['match', ['get', 'kind'], 'note', 0, 1] } },
+  ];
+  const names = layers.find(({ id }) => id === 'names');
+  names.filter = ['all', ['>', ['get', 'rank'], 0], layers.find(({ id }) => id === 'places').filter];
+  // La couche du dessus se place en premier : le nom du lieu choisi passe avant les caméras.
+  layers.push({ ...names, id: 'here', filter: ['==', ['get', 'rank'], 0], paint: { ...names.paint } });
+  for (const [id, property, name] of COLORS) (layers.find((layer) => layer.id === id).paint ??= {})[property] = css(name);
+  return {
+    version: 8,
+    sources: {
+      land: { type: 'geojson', data: new URL('land.json', import.meta.url).href, tolerance: 0.3 },
+      places: { type: 'geojson', data: { type: 'FeatureCollection', features: places.map(({ name, rank, at }) => ({ type: 'Feature', properties: { name, rank }, geometry: { type: 'Point', coordinates: at } })) } },
+      marks: { type: 'geojson', data: EMPTY },
+      wind: { type: 'image', coordinates: cornersOf(WIND_BOX) },
+      radar: { type: 'image', coordinates: cornersOf(box) },
+      'radar-next': { type: 'image', coordinates: cornersOf(box) },
+    },
+    layers,
+  };
+}
+
+/**
+ * Rend la carte prête, ou lance une erreur : bibliothèque absente, ou appareil sans WebGL 2.
+ * `box` : étendue des images radar. `limits` : jusqu'où la carte se déplace. `bounds` : première vue.
+ */
+export async function createMap(container, { places, box, limits, bounds, label }) {
+  const { Map, Marker } = await import('./maplibre-gl.mjs');
+  const map = new Map({
+    container, style: style(places, box), bounds, maxBounds: limits, maxZoom: MAX_ZOOM,
+    pixelRatio: Math.min(devicePixelRatio || 1, 2),
+    dragRotate: false, pitchWithRotate: false, touchPitch: false, rollEnabled: false, renderWorldCopies: false,
+    cooperativeGestures: true, // un doigt ou la molette font défiler la page ; deux doigts déplacent la carte
+    attributionControl: false, localIdeographFontFamily: 'Barlow, sans-serif',
+    locale: { 'Map.Title': label, 'CooperativeGesturesHandler.MobileHelpText': 'Déplace la carte avec deux doigts', 'CooperativeGesturesHandler.WindowsHelpText': 'Ctrl et la molette changent le zoom', 'CooperativeGesturesHandler.MacHelpText': '⌘ et la molette changent le zoom' },
+  });
+  map.touchZoomRotate.disableRotation();
+  map.keyboard.disableRotation();
+  map.on('error', ({ error }) => console.warn('Carte :', error));
+  await new Promise((resolve) => { map.once('load', resolve); });
+  map.addImage('camera', pin(CAMERA, '#14202b', '#ffffff'), { pixelRatio: 2 });
+  map.addImage('note', pin(ALERT, '#ffd23c', '#14202b'), { pixelRatio: 2 });
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+  const repaint = () => { for (const [id, property, name] of COLORS) map.setPaintProperty(id, property, css(name)); };
+  dark.addEventListener('change', repaint);
+  const TOUCH = ['road', 'road-closed', 'pins', 'stations'];
+  for (const id of TOUCH) {
+    map.on('mousemove', id, () => { map.getCanvas().style.cursor = 'pointer'; });
+    map.on('mouseleave', id, () => { map.getCanvas().style.cursor = ''; });
+  }
+
+  let [front, back] = ['radar', 'radar-next'];
+  const drawn = {}; // ce que la carte montre déjà : rien n'est renvoyé à la carte graphique sans changement
+  const fresh = (id, key) => { if (drawn[id] === key) return false; drawn[id] = key; return true; };
+  return {
+    map, Marker,
+    setWind(key, image) { // clé : la donnée elle-même, neuve à chaque relecture
+      if (!fresh('wind', key)) return;
+      if (key) map.getSource('wind').updateImage({ image: image(), coordinates: cornersOf(WIND_BOX) });
+      map.setLayoutProperty('wind', 'visibility', key ? 'visible' : 'none');
+    },
+    /** `fade` : durée en ms du passage de l'ancienne image à la nouvelle. */
+    setRadar(image, fade = 0) {
+      if (!fresh('radar', image)) return;
+      if (!image) { for (const id of [front, back]) map.setLayoutProperty(id, 'visibility', 'none'); return; }
+      [front, back] = [back, front];
+      map.getSource(front).updateImage({ image, coordinates: cornersOf(box) });
+      for (const [id, opacity] of [[front, RADAR_OPACITY], [back, 0]]) {
+        map.setPaintProperty(id, 'raster-opacity-transition', { duration: fade, delay: 0 });
+        map.setPaintProperty(id, 'raster-opacity', opacity);
+      }
+      map.setLayoutProperty(front, 'visibility', 'visible');
+    },
+    /** Routes et caméras, ou stations des cours d'eau. */
+    setMarks(data) { if (fresh('marks', data)) map.getSource('marks').setData(data ?? EMPTY); },
+    /** Ce qui est sous le doigt : d'abord les repères, sinon les routes. */
+    marksAt({ x, y }) {
+      const under = (reach, layers) => [...new globalThis.Map(map.queryRenderedFeatures([[x - reach, y - reach], [x + reach, y + reach]], { layers }).map(({ properties }) => [properties.key, properties])).values()];
+      const pins = under(8, ['pins', 'stations']);
+      return pins.length ? pins : under(14, ['road', 'road-closed']);
+    },
+    remove() { dark.removeEventListener('change', repaint); map.remove(); },
+  };
+}

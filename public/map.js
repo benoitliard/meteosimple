@@ -1,0 +1,486 @@
+// Carte à onglets : radar, vent prévu, circulation et cours d'eau, centrée sur le lieu.
+// Tout se charge au besoin : la bibliothèque quand la carte approche de l'écran, chaque couche à l'ouverture de son onglet.
+import { cameraPage, openCamera } from './camera.js';
+import { DRAWN_WEST, LAND, latOf, lonOf, xOf, yOf } from './geo.js';
+import { tint, typesOf } from './nextradar.js';
+import { GRID_BYTES, SCALE, fromOf, windAt, windColors } from './wind.js';
+
+const GRID = { west: -9_000_000, north: 7_100_000, size: 700_000, columns: 4, rows: 3 }; // mêmes valeurs dans src/radar.ts
+const SIDE = 960; // km EPSG:3857 et pixels d'une image radar : 1 px par km, la précision de la source
+const WIDE = 380_000; // m : première vue du radar et du vent
+const CLOSE = 90_000; // m : première vue des routes
+const WATER = 160_000;
+const STEP = 500; // ms par image
+const FADE = 250;
+const PAUSE = 1500;
+const HOUR = 3600;
+const LAYERS = [['radar', 'Radar'], ['wind', 'Vent'], ['roads', 'Circulation'], ['water', 'Cours d’eau']];
+const LEGENDS = {
+  radar: [['Pluie', 'rain'], ['Mixte', 'mix'], ['Neige', 'snow'], ['Verglas', 'ice'], ['Grêle', 'hail']],
+  roads: [['dégagée', 'road-clear'], ['en partie couverte ou glacée', 'road-partly'], ['couverte ou glacée', 'road-covered'], ['visibilité réduite', 'road-dim'], ['fermée', 'road-closed'], ['état inconnu', 'road-unknown']],
+  water: [['normal', 'water-normal'], ['en surveillance', 'water-watch'], ['inondation mineure', 'water-minor'], ['moyenne', 'water-medium'], ['majeure', 'water-major'], ['état inconnu', 'water-unknown']],
+};
+const BIG = ['montreal', 'quebec', 'gatineau', 'sherbrooke', 'trois-rivieres', 'saguenay', 'rimouski', 'gaspe', 'sept-iles', 'rouyn-noranda', 'val-d-or', 'baie-comeau', 'riviere-du-loup', 'la-tuque', 'mont-laurier', 'chibougamau', 'matane', 'drummondville', 'saint-georges', 'roberval', 'la-malbaie', 'mont-tremblant', 'victoriaville', 'granby', 'montmagny', 'amos', 'havre-saint-pierre', 'laval', 'longueuil', 'levis', 'saint-jerome', 'joliette', 'saint-hyacinthe', 'sorel-tracy', 'thetford-mines', 'magog', 'alma', 'shawinigan', 'baie-saint-paul', 'saint-jean-sur-richelieu', 'salaberry-de-valleyfield'];
+const DIRECTIONS = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest'];
+const PLAY = 'M6 4.5v15l13-7.5z';
+const PAUSED = 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z';
+
+const seconds = () => Date.now() / 1000;
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const node = (name, attributes = {}, ...children) => {
+  const element = document.createElement(name);
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+  element.append(...children);
+  return element;
+};
+const drawing = (path) => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  line.setAttribute('d', path);
+  svg.append(line);
+  return svg;
+};
+const button = (path, label, action) => {
+  const element = node('button', { type: 'button', 'aria-label': label, title: label }, drawing(path));
+  element.addEventListener('click', action);
+  return element;
+};
+async function get(url, read = 'json') {
+  const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+  if (!response.ok) throw new Error(`réponse ${response.status}`);
+  return response[read]();
+}
+/** Lit une fois ; un échec permet de redemander. */
+const once = (read) => { let reading = null; return () => (reading ??= read().catch((error) => { reading = null; throw error; })); };
+/** Comme `once`, mais relit après cinq minutes : une page laissée ouverte ne montre pas de vieilles données. */
+const FRESH = 5 * 60_000;
+const lasting = (read) => {
+  let reading = null;
+  let since = 0;
+  return () => {
+    if (reading && Date.now() - since < FRESH) return reading;
+    since = Date.now();
+    const mine = read().catch((error) => { if (reading === mine) reading = null; throw error; });
+    return (reading = mine);
+  };
+};
+const readPlaces = once(() => get('/places.json'));
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+
+/** Images radar autour du lieu : quatre tuiles au plus par heure, assemblées une fois. */
+function createRadar(x, y, slug) {
+  // Le bloc de 2 × 2 tuiles le plus proche, puis un carré de SIDE km dedans : le lieu garde au moins 350 km de chaque côté.
+  const column = clamp(Math.round((x - GRID.west) / GRID.size) - 1, 0, GRID.columns - 2);
+  const row = clamp(Math.round((GRID.north - y) / GRID.size) - 1, 0, GRID.rows - 2);
+  const [blockWest, blockNorth] = [GRID.west + column * GRID.size, GRID.north - row * GRID.size];
+  const km = (value) => Math.round(value / 1000) * 1000;
+  const west = km(clamp(x - SIDE * 500, blockWest, blockWest + 2 * GRID.size - SIDE * 1000));
+  const north = km(clamp(y + SIDE * 500, blockNorth - 2 * GRID.size + SIDE * 1000, blockNorth));
+  const tiles = [0, 1].flatMap((i) => [0, 1].map((j) => ({ column: column + i, row: row + j, left: (blockWest + i * GRID.size - west) / 1000, top: (north - blockNorth + j * GRID.size) / 1000 })))
+    .filter(({ left, top }) => left < SIDE && top < SIDE && left > -GRID.size / 1000 && top > -GRID.size / 1000);
+  const frames = new Map(); // heure -> promesse d'image ; en mémoire seulement
+  let times = [];
+  let latest = 0; // rang de la dernière image observée
+  let run = null;
+
+  async function read(t, ahead) {
+    const parts = await Promise.all(tiles.map(async (tile) => {
+      const image = new Image();
+      image.src = `/api/radar/${ahead ? `prevu/${ahead}/` : ''}${t}/${tile.column}/${tile.row}.png`;
+      await image.decode();
+      return { ...tile, image };
+    })); // une tuile manquante ferait croire à un temps sec : l'image entière est refusée
+    const canvas = node('canvas', { width: SIDE, height: SIDE });
+    const c = canvas.getContext('2d', { willReadFrequently: true });
+    c.imageSmoothingEnabled = false; // les couleurs officielles restent exactes
+    for (const { image, left, top } of parts) c.drawImage(image, left, top);
+    if (ahead) {
+      // L'extrapolation donne la force seulement. Le type vient de la dernière image observée.
+      const known = (await frame(times[latest])).getContext('2d').getImageData(0, 0, SIDE, SIDE);
+      const pixels = c.getImageData(0, 0, SIDE, SIDE);
+      tint(pixels.data, SIDE, typesOf(known.data, SIDE), 1);
+      c.putImageData(pixels, 0, 0);
+    }
+    return canvas;
+  }
+  function frame(t) {
+    const ahead = t > times[latest] ? run : null; // une heure prévue change à chaque calcul
+    const key = `${ahead ?? ''}/${t}`;
+    if (!frames.has(key)) frames.set(key, read(t, ahead).catch((error) => { frames.delete(key); throw error; }));
+    return frames.get(key);
+  }
+  return {
+    box: [lonOf(west), latOf(north - SIDE * 1000), lonOf(west + SIDE * 1000), latOf(north)],
+    frame,
+    list: lasting(async () => {
+      const { seen, next } = await get('/api/radar');
+      const past = seen.filter((_, i) => (seen.length - 1 - i) % 2 === 0).slice(-6); // une image aux 12 min
+      latest = past.length - 1;
+      run = next?.run ?? null;
+      times = [...past, ...(next?.times ?? []).filter((t) => t > past[latest])];
+      const used = new Set(times.map((t) => `${t > times[latest] ? run : ''}/${t}`));
+      for (const key of frames.keys()) if (!used.has(key)) frames.delete(key);
+      return { times, latest };
+    }),
+    covered: once(() => get(`/api/radar/portee/${slug}`)),
+    /** Précipitations à moins de 2 km du lieu, à cette heure. */
+    async wet(t) {
+      const { data } = (await frame(t)).getContext('2d').getImageData(Math.floor((x - west) / 1000) - 1, Math.floor((north - y) / 1000) - 1, 3, 3);
+      return data.some((value, at) => at % 4 === 3 && value > 0);
+    },
+  };
+}
+
+function windPicture(grid) {
+  const [width, height] = [255, 300]; // petite image, agrandie par la carte graphique
+  const canvas = node('canvas', { width, height });
+  canvas.getContext('2d').putImageData(new ImageData(windColors(grid, width, height), width, height), 0, 0);
+  return canvas;
+}
+
+/** Fenêtre par-dessus la page : ce qui a été touché. Plusieurs éléments peuvent être au même endroit. */
+function openSheet(marks) {
+  const cameras = [];
+  const rows = marks.slice(0, 8).map(({ kind, id, state, label, url, head, text, more }) => {
+    const row = node('li', {}, node('strong', {}, ...(kind === 'road' ? [node('i', { class: `road-${state}` })] : kind === 'station' ? [node('i', { class: `water-${state}` })] : []), head));
+    if (label) row.append(node('p', {}, label));
+    if (text) row.append(node('p', {}, text));
+    if (kind === 'camera') {
+      const camera = openCamera(id, head);
+      cameras.push(camera);
+      row.append(...camera.nodes);
+    }
+    if (more) row.append(node('p', { class: 'soft' }, more));
+    const link = kind === 'camera' ? [cameraPage(id), 'Voir chez Québec 511'] : url ? [url, 'Voir sur Vigilance'] : null;
+    if (link) row.append(node('p', {}, node('a', { href: link[0], rel: 'noopener' }, link[1])));
+    return row;
+  });
+  const dialog = node('dialog', { class: 'sheet', 'aria-label': 'Détails' });
+  dialog.append(button('M18 6 6 18M6 6l12 12', 'Fermer', () => dialog.close()), node('ul', {}, ...rows));
+  dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+  dialog.addEventListener('close', () => { for (const camera of cameras) camera.stop(); dialog.remove(); });
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+/** Remplit la section. Rend une fonction qui arrête tout, pour changer de lieu. */
+export function start(section) {
+  const { slug, name, zone: timeZone } = section.dataset;
+  const [lon, lat] = [Number(section.dataset.lon), Number(section.dataset.lat)];
+  if (lon < LAND.west || lon > LAND.east || lat > LAND.north - 1) {
+    section.replaceChildren(node('p', {}, 'La carte ne va pas encore jusqu’ici.'));
+    return () => {};
+  }
+  const [x, y] = [xOf(lon), yOf(lat)];
+  const radar = createRadar(x, y, slug);
+  const limits = [Math.max(LAND.west, radar.box[0]), Math.max(LAND.south, radar.box[1]), Math.min(LAND.east, radar.box[2]), Math.min(LAND.north, radar.box[3])];
+  /** Vue de `size` m autour du lieu, glissée au besoin pour rester dans les limites. */
+  const around = (size) => {
+    const west = clamp(x - size / 2, xOf(limits[0]), xOf(limits[2]) - size);
+    const south = clamp(y - size / 2, yOf(limits[1]), yOf(limits[3]) - size);
+    return [lonOf(west), latOf(south), lonOf(west + size), latOf(south + size)];
+  };
+
+  let mode = 'radar';
+  let ended = false;
+  let basemap = null;
+  let particles = null;
+  let pin = null;
+  let timer = null;
+  let busy = 0;
+  let run = 0; // chaque animation a son numéro : une ancienne ne reprend jamais
+  let turn = 0; // chaque changement d'heure ou d'onglet rend les lectures précédentes sans effet
+  let point = [lon, lat];
+  let view = null; // cadrage affiché : l'onglet suivant ne recadre que s'il en veut un autre
+
+  const here = node('p', { class: 'here', role: 'status' });
+  here.hidden = true;
+  const time = node('p', { class: 'map-time' });
+  const status = node('p', { class: 'soft', role: 'status' });
+  const canvas = node('div', { class: 'map' });
+  const spinner = node('div', { class: 'spinner', 'aria-hidden': 'true' });
+  const player = button(PLAY, 'Animer', () => (timer ? pause() : play()));
+  player.className = 'play';
+  const zoomIn = button('M5 12h14M12 5v14', 'Agrandir la carte', () => basemap?.map.zoomIn());
+  const zoomOut = button('M5 12h14', 'Voir plus large', () => basemap?.map.zoomOut());
+  const home = button('M2 12h3M19 12h3M12 2v3M12 19v3M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0', `Revenir à ${name}`, () => { point = [lon, lat]; fit(true); update(); });
+  const slider = node('input', { type: 'range', min: 0, max: 1, value: 0, step: 1 });
+  slider.disabled = true; // jusqu'à ce que les heures soient connues
+  const legend = node('div', { class: 'map-legend' });
+  const group = `couche-${slug}`;
+  const tabs = node('fieldset', { class: 'layers' }, node('legend', { class: 'sr' }, 'Couche de la carte'), ...LAYERS.map(([key, text]) => {
+    const input = node('input', { class: 'sr', type: 'radio', name: group, value: key });
+    input.checked = key === mode;
+    input.addEventListener('change', () => change(key));
+    return node('label', {}, input, node('span', {}, text));
+  }));
+  section.replaceChildren(here, tabs, time, status, node('div', { class: 'map-box' }, canvas, spinner, player, node('div', { class: 'zoom' }, zoomIn, zoomOut, home)), node('div', { class: 'controls' }, slider), legend);
+
+  const clockOf = (t) => new Date(t * 1000).toLocaleTimeString('fr-CA', { timeZone, hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }).replaceAll(' ', '\u00a0');
+  const dateOf = (t) => new Date(t * 1000).toLocaleDateString('fr-CA', { timeZone });
+  const dayOf = (t) => (dateOf(t) === dateOf(seconds()) ? '' : `${new Date(t * 1000).toLocaleDateString('fr-CA', { timeZone, weekday: 'long' })}, `);
+  const wait = async (work) => { busy += 1; spinner.hidden = false; try { return await work; } finally { busy -= 1; spinner.hidden = busy > 0 ? false : true; } };
+
+  // Couches animées : les mêmes gestes pour le radar et pour le vent. `at` : rang de l'heure affichée.
+  const grids = new Map();
+  const lines = {
+    radar: {
+      at: null, times: [], failure: 'Cette image radar ne se charge pas. La carte ne dit rien des précipitations.',
+      async open() {
+        const { times, latest } = await radar.list();
+        const t = this.times[this.at];
+        // Qui regardait la dernière image passe à la nouvelle ; qui regardait une autre heure la garde.
+        const same = this.at === null || this.at === this.latest ? -1 : times.indexOf(t);
+        Object.assign(this, { times, latest, at: same < 0 ? latest : same });
+      },
+      read: (t) => radar.frame(t),
+      show(t, frame) {
+        basemap.setRadar(frame, timer ? FADE : 0);
+        const ahead = this.at > this.latest;
+        const age = Math.round((seconds() - t) / 60);
+        status.textContent = ahead ? `Prévu ${age < 0 ? `dans ${-age} min` : 'pour maintenant'}, d’après le mouvement des échos`
+          : `Image prise il y a ${Math.max(0, age)} min${this.at === this.latest && age > 30 ? ' : le radar est en retard' : ''}`;
+        return `Carte radar autour de ${name}`;
+      },
+    },
+    wind: {
+      at: null, times: [], run: null, failure: 'La prévision du vent ne se charge pas.',
+      async open() {
+        const { run, times } = await readWinds();
+        const coming = times.filter((t) => t > seconds() - HOUR / 2);
+        if (!coming.length || seconds() - run > 24 * HOUR) throw new Error('prévision trop ancienne');
+        const same = coming.indexOf(this.times[this.at]);
+        if (run !== this.run) grids.clear();
+        Object.assign(this, { run, times: coming, at: Math.max(0, same) });
+      },
+      read(t) {
+        if (!grids.has(t)) {
+          grids.set(t, get(`/api/vent/${this.run}/${t}.bin`, 'arrayBuffer').then((buffer) => {
+            if (buffer.byteLength !== GRID_BYTES) throw new Error('grille inattendue');
+            return new Int8Array(buffer);
+          }).catch((error) => { grids.delete(t); throw error; }));
+        }
+        return grids.get(t);
+      },
+      show(t, grid) {
+        basemap.setWind(grid, () => windPicture(grid));
+        particles.show(grid);
+        const speeds = windAt(grid, ...point);
+        const speed = Math.round(Math.hypot(...speeds));
+        const chosen = point[0] !== lon || point[1] !== lat;
+        const from = DIRECTIONS[Math.round(fromOf(speeds) / 45) % 8];
+        status.textContent = `Vent prévu ${chosen ? 'au point choisi' : `à ${name}`} : ${speed < 1 ? 'calme' : `${speed} km/h, du ${from}`.replace('du est', 'de l’est').replace('du ouest', 'de l’ouest')}`;
+        pin.getElement().textContent = `${speed} km/h`;
+        pin.setLngLat(point).addTo(basemap.map);
+        return `Carte du vent prévu autour de ${name}`;
+      },
+    },
+  };
+  const readRoads = lasting(() => get('/api/routes'));
+  const readWater = lasting(() => get('/api/eau'));
+  const readWinds = lasting(() => get('/api/vent'));
+
+  function setTime(text) { time.textContent = text; slider.setAttribute('aria-valuetext', text); }
+  function failed(error, text) {
+    console.warn('Carte :', error);
+    pause();
+    time.textContent = '';
+    status.textContent = text;
+    // Sans donnée, l'ancienne image mentirait.
+    basemap?.setRadar(null);
+    basemap?.setWind(null);
+    basemap?.setMarks(null);
+    particles?.show(null);
+    pin?.remove();
+  }
+
+  /** Montre l'onglet ouvert, à son heure. Rend faux si la lecture échoue ou si autre chose a été demandé. */
+  async function update() {
+    if (!basemap) return false;
+    const mine = ++turn;
+    const line = lines[mode];
+    player.hidden = slider.hidden = !line;
+    slider.disabled = !line?.times.length;
+    if (mode !== 'radar') basemap.setRadar(null);
+    if (mode !== 'wind') { basemap.setWind(null); particles.show(null); pin.remove(); }
+    if (line) basemap.setMarks(null);
+    try {
+      if (line) {
+        if (!timer || !line.times.length) await wait(line.open()); // pendant l'animation, la liste ne change pas
+        if (mine !== turn || ended) return false;
+        slider.disabled = false;
+        const t = line.times[line.at];
+        slider.max = line.times.length - 1;
+        slider.value = line.at;
+        slider.setAttribute('aria-label', mode === 'radar' ? 'Heure de l’image' : 'Heure de la prévision');
+        const data = await wait(line.read(t));
+        if (mine !== turn || ended) return false;
+        setTime(capital(`${dayOf(t)}${clockOf(t)}`));
+        basemap.map.getCanvas().setAttribute('aria-label', `${line.show(t, data)}, ${time.textContent}`);
+        return true;
+      }
+      const data = await wait(mode === 'roads' ? readRoads() : readWater());
+      if (mine !== turn || ended) return false;
+      if (mode === 'roads') {
+        basemap.setMarks(data.data);
+        time.textContent = data.at ? capital(`${dayOf(data.at)}lu à ${clockOf(data.at)}`) : 'État des routes inconnu';
+        status.textContent = [data.at && !data.season && 'Québec 511 publie l’état des routes en hiver seulement.', !data.sure && 'Certaines fermetures sont peut-être absentes.', 'Touche une route, une caméra ou un avertissement.'].filter(Boolean).join(' ');
+      } else {
+        const { features } = data.data;
+        basemap.setMarks(data.data);
+        const known = features.filter(({ properties: { state } }) => state !== 'unknown').length;
+        const over = features.filter(({ properties: { state } }) => ['minor', 'medium', 'major'].includes(state)).length;
+        time.textContent = over ? `${over} ${over > 1 ? 'stations' : 'station'} en inondation au Québec` : known ? 'Aucune inondation signalée' : 'État des cours d’eau inconnu';
+        status.textContent = `${data.failing ? `Vigilance ne répond pas. Dernière lecture ${dayOf(data.at)}` : 'Lu à '}${clockOf(data.at)}. État connu à ${known} stations sur ${features.length}. Touche un point pour le détail.`;
+      }
+      basemap.map.getCanvas().setAttribute('aria-label', mode === 'roads' ? `Carte des routes autour de ${name}` : `Carte des cours d’eau autour de ${name}`);
+      return true;
+    } catch (error) {
+      if (mine === turn && !ended) failed(error, line?.failure ?? (mode === 'roads' ? 'L’état des routes ne se charge pas.' : 'Les cours d’eau ne se chargent pas.'));
+      return false;
+    }
+  }
+  const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+  function setPlayer(on) {
+    const label = on ? 'Pause' : 'Animer';
+    player.replaceChildren(drawing(on ? PAUSED : PLAY));
+    player.setAttribute('aria-label', label);
+    player.title = label;
+  }
+  function pause() { run += 1; clearTimeout(timer); timer = null; setPlayer(false); }
+  async function play() {
+    const line = lines[mode];
+    if (!line?.times.length) return;
+    const mine = ++run;
+    const on = () => run === mine && !ended;
+    timer = setTimeout(() => {}, 0); // l'animation est demandée ; elle part quand les images sont là
+    setPlayer(true);
+    if (mode === 'radar') {
+      // Deux à la fois, de la plus récente à la plus ancienne : la source interdit les rafales.
+      const left = [...line.times];
+      const load = async () => { while (left.length && on()) await line.read(left.pop()).catch(() => {}); };
+      await wait(Promise.all([load(), load()]));
+    }
+    const next = async () => {
+      const from = Date.now();
+      line.at = (line.at + 1) % line.times.length;
+      const ok = await update();
+      if (!on()) return;
+      if (!ok) { pause(); return; }
+      if (mode === 'wind' && line.at + 1 < line.times.length) line.read(line.times[line.at + 1]).catch(() => {}); // l'heure suivante, d'avance
+      const rest = mode === 'radar' ? (line.at === line.times.length - 1 || line.at === line.latest ? PAUSE : STEP) : 900;
+      timer = setTimeout(next, Math.max(0, rest - (mode === 'wind' ? Date.now() - from : 0)));
+    };
+    if (on()) next();
+  }
+
+  /** Le radar se lit de loin, une route de près. */
+  function fit(force = false) {
+    const wanted = { roads: CLOSE, water: WATER }[mode] ?? WIDE;
+    if (!basemap || (!force && wanted === view)) return;
+    view = wanted;
+    basemap.map.fitBounds(around(wanted), { duration: still.matches ? 0 : 600 });
+  }
+  function setLegend() {
+    if (mode === 'wind') {
+      const bar = node('div', { class: 'bar' });
+      const top = SCALE.at(-1)[0];
+      bar.style.background = `linear-gradient(to right, ${SCALE.map(([speed, color]) => `rgb(${color}) ${speed / top * 100}%`).join(', ')})`;
+      legend.replaceChildren(bar, node('div', { class: 'ends' }, ...[0, 20, 40, 60, 80, '100 km/h'].map((speed) => node('span', {}, String(speed)))), node('p', { class: 'soft small' }, 'Touche la carte pour lire le vent à un autre endroit.'));
+      return;
+    }
+    const notes = {
+      radar: ['Sans couleur, le radar ne détecte rien, ou la zone est hors de sa portée.'],
+      roads: ['Données de Québec 511. Approche-toi pour voir toutes les caméras. Avant de partir, vérifie sur ', node('a', { href: 'https://www.quebec511.info/fr/', rel: 'noopener' }, 'Québec 511'), '.'],
+      water: ['Un état inconnu ne veut pas dire normal. Source : Vigilance, sécurité publique du Québec.'],
+    };
+    legend.replaceChildren(node('ul', { class: 'legend' }, ...LEGENDS[mode].map(([text, kind]) => node('li', {}, node('i', { class: kind }), text))), node('p', { class: 'soft small' }, ...notes[mode], ...(lon < DRAWN_WEST + 2 ? [' Les lacs de l’Ontario ne sont pas dessinés.'] : [])));
+  }
+  function change(next) {
+    pause();
+    mode = next;
+    time.textContent = status.textContent = '';
+    setLegend();
+    fit();
+    update();
+  }
+  slider.addEventListener('input', () => { pause(); lines[mode].at = Number(slider.value); update(); });
+
+  /** Dit si des précipitations arrivent ici dans l'heure, même sans regarder la carte. */
+  async function tellHere() {
+    const [{ times, latest }, covered] = await Promise.all([radar.list(), radar.covered()]);
+    if (ended) return;
+    if (!covered) { here.textContent = `${name} est hors de portée du radar : une carte vide ne veut pas dire un temps sec.`; here.hidden = false; return; }
+    if (times.length - 1 === latest || seconds() - times[latest] > 1800) { here.hidden = true; return; } // sans prochaine heure, ou radar en retard : rien n'est annoncé
+    const wet = [];
+    for (const t of times.slice(latest)) wet.push(await radar.wet(t));
+    if (ended) return;
+    const turned = wet.findIndex((value) => value !== wet[0]);
+    const when = turned > 0 && clockOf(times[latest + turned]);
+    const end = clockOf(times.at(-1));
+    here.textContent = wet[0] ? (when ? `Les précipitations cessent ici vers ${when}, selon le radar.` : `Les précipitations continuent ici au moins jusqu’à ${end}, selon le radar.`)
+      : when ? `Des précipitations arrivent ici vers ${when}, selon le radar.` : `Le radar ne voit rien venir ici d’ici ${end}.`;
+    here.hidden = false;
+  }
+
+  /** Rappelle la phrase du radar ; un échec l'efface, car l'ancienne ne vaut plus. */
+  const announce = () => tellHere().catch((error) => { console.warn('Prochaine heure :', error); here.hidden = true; });
+  /** Chaque minute, l'âge affiché avance, et les données de plus de cinq minutes sont relues. */
+  const clock = setInterval(async () => {
+    if (document.hidden || timer || !basemap) return;
+    status.setAttribute('aria-live', 'off'); // un lecteur d'écran n'a pas à redire l'âge chaque minute
+    await update();
+    status.removeAttribute('aria-live');
+    if (!navigator.connection?.saveData) await announce();
+  }, 60_000);
+  const hide = () => { if (document.hidden) pause(); };
+  document.addEventListener('visibilitychange', hide);
+  setLegend();
+  (async () => {
+    status.textContent = 'Chargement de la carte…';
+    try {
+      const [{ createMap }, { createParticles }, { places }] = await wait(Promise.all([import('./basemap.js'), import('./particles.js'), readPlaces(), document.fonts.load('700 15px Barlow')]));
+      if (ended) return;
+      const inside = places.filter(([, , , px, py]) => px > limits[0] && px < limits[2] && py > limits[1] && py < limits[3]);
+      const made = await wait(createMap(canvas, {
+        box: radar.box, limits, bounds: around(WIDE), label: `Carte autour de ${name}`,
+        places: inside.map(([other, label, , px, py]) => ({ name: label, at: [px, py], rank: other === slug ? 0 : BIG.includes(other) ? BIG.indexOf(other) + 1 : 100 })),
+      }));
+      if (ended) { made.remove(); return; }
+      basemap = made;
+      view = WIDE;
+      particles = createParticles(made.map);
+      pin = new made.Marker({ element: node('div', { class: 'wind-pin' }), anchor: 'bottom' });
+      fit();
+      made.map.on('click', ({ lngLat, point: spot }) => {
+        if (mode === 'wind') { point = [lngLat.lng, lngLat.lat]; update(); return; }
+        if (mode === 'radar') return;
+        const marks = made.marksAt(spot);
+        if (marks.length) openSheet(marks);
+      });
+      made.map.on('zoomend', () => { zoomIn.disabled = made.map.getZoom() >= made.map.getMaxZoom() - 0.01; });
+      status.textContent = '';
+      await update();
+    } catch (error) {
+      console.warn('Carte :', error);
+      spinner.hidden = true;
+      status.textContent = 'Cet appareil ne peut pas afficher la carte.';
+      canvas.parentElement.hidden = tabs.hidden = legend.hidden = slider.hidden = true;
+    }
+    if (!navigator.connection?.saveData) await announce();
+  })();
+
+  return () => {
+    ended = true;
+    clearInterval(clock);
+    pause();
+    document.removeEventListener('visibilitychange', hide);
+    particles?.stop();
+    basemap?.remove();
+    basemap = null;
+  };
+}

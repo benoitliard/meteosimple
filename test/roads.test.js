@@ -32,7 +32,7 @@ test('ne dit jamais qu’une route est dégagée sans le savoir', () => {
   assert.match(shown(sources()), /Chaussée dégagée et bonne visibilité/);
   for (const from of [sources({ segments: null }), sources({ segments: { ...sources().segments, at: NOW - 3 * 3600 } })]) assert.match(shown(from), /État des routes inconnu/);
   assert.match(shown(sources({ segments: copy([]) })), /en hiver seulement/);
-  assert.match(shown(sources({ events: null })), /inconnus pour le moment/);
+  assert.match(shown(sources({ events: null })), /manquent peut-être pour le moment/);
 });
 
 test('garde les routes proches, sans l’autre rive du fleuve', () => {

@@ -1,7 +1,7 @@
 // Lecture d'Environnement Canada avec copie partagée : la source est lue une fois, puis servie à tous.
 const KEEP = 12 * 3600; // s : durée de vie d'une copie, pour tenir pendant une panne
 const LIMIT = 4_000_000; // octets
-const VERSION = 2; // à augmenter quand la forme des données change
+const VERSION = 4; // à augmenter quand la forme des données change
 
 export interface Copy<T> { data: T; at: number; failing: boolean }
 export const seconds = () => Date.now() / 1000;
@@ -20,13 +20,13 @@ export async function download(url: string, type: string): Promise<Response> {
  * Copie de moins de `fresh` secondes : servie telle quelle. Un peu plus vieille : servie, puis relue derrière.
  * Trop vieille : relue tout de suite. En cas de panne, l'ancienne copie sert encore, et `failing` le dit.
  */
-export async function shared<T>(ctx: ExecutionContext, name: string, url: string, type: string, parse: (body: string) => T, fresh: number): Promise<Copy<T>> {
+export async function reuse<T>(ctx: ExecutionContext, name: string, read: () => Promise<T>, fresh: number): Promise<Copy<T>> {
   const key = `https://copie.invalid/v${VERSION}/${name}`;
   const found = await caches.default.match(key);
   const copy = found ? await found.json() as { data: T; at: number } : null;
   const age = copy ? seconds() - copy.at : Infinity;
   const refresh = async () => {
-    const next = { data: parse(await (await download(url, type)).text()), at: seconds() };
+    const next = { data: await read(), at: seconds() };
     ctx.waitUntil(caches.default.put(key, Response.json(next, { headers: { 'cache-control': `public, max-age=${KEEP}` } })));
     return next;
   };
@@ -43,4 +43,15 @@ export async function shared<T>(ctx: ExecutionContext, name: string, url: string
     if (copy) return { ...copy, failing: true };
     throw error;
   }
+}
+export const shared = <T>(ctx: ExecutionContext, name: string, url: string, type: string, parse: (body: string) => T, fresh: number) => reuse(ctx, name, async () => parse(await (await download(url, type)).text()), fresh);
+
+/** Réponse gardée telle quelle : image ou grille qui ne change plus. */
+export async function kept(ctx: ExecutionContext, name: string, make: () => Promise<Response>): Promise<Response> {
+  const key = `https://copie.invalid/v${VERSION}/${name}`;
+  const found = await caches.default.match(key);
+  if (found) return found;
+  const response = await make();
+  ctx.waitUntil(caches.default.put(key, response.clone()));
+  return response;
 }

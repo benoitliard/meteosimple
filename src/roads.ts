@@ -7,13 +7,15 @@ import type { Copy } from './source.ts';
 export const NEAR = 25; // km autour du lieu
 const LIFE = 2 * 3600; // s : lu il y a plus longtemps, un état est inconnu
 const STEP = 2; // km entre deux points gardés d'un tracé : il sert seulement à mesurer une distance
+const FINE = 0.3; // km : tracé dessiné sur la carte
 
 type Layer = 'conditions_routieres' | 'evenements' | 'chantiers_mtmdet' | 'infos_cameras';
 export const roadsUrl = (layer: Layer) => `https://ws.mapserver.transports.gouv.qc.ca/swtq?${new URLSearchParams({
   service: 'wfs', version: '2.0.0', request: 'getfeature', typename: `ms:${layer}`, srsname: 'EPSG:4326', outputformat: 'geojson',
 })}`;
 
-interface Traced { path: Point[] }
+/** `lines` : seulement pour la carte. */
+interface Traced { path: Point[]; lines?: Point[][] }
 export interface Segment extends Traced { route: string; from: string; to: string; region: string; code: string; surface: string; sightCode: string; sight: string; drifts: boolean; since: number | null }
 export interface RoadEvent extends Traced { route: string; region: string; what: string; closed: boolean; where: string; cause: string; detour: string; since: number | null }
 export interface Work extends Traced { route: string; text: string; from: number | null; to: number | null }
@@ -34,29 +36,30 @@ export function quebecTime(value: unknown): number | null {
   return guess / 1000;
 }
 
-function pathOf(geometry: unknown): Point[] {
+function linesOf(geometry: unknown, step: number, decimals: number): Point[][] {
   const { type, coordinates } = (geometry ?? {}) as { type?: string; coordinates?: unknown };
   const lines = (type === 'Point' ? [[coordinates]] : type === 'LineString' ? [coordinates] : type === 'MultiLineString' ? coordinates : []) as number[][][];
-  const kept: Point[] = [];
-  for (const line of lines) {
-    let last: Point | null = null;
+  const round = (value: number) => Number(value.toFixed(decimals));
+  return lines.map((line) => {
+    const kept: Point[] = [];
     line.forEach(([x, y], i) => {
       if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-      const point: Point = [Math.round(x as number * 1e3) / 1e3, Math.round(y as number * 1e3) / 1e3];
-      if (last && i < line.length - 1 && distance(last, point) < STEP) return;
-      kept.push(last = point);
+      const point: Point = [round(x as number), round(y as number)];
+      const last = kept.at(-1);
+      if (last && i < line.length - 1 && distance(last, point) < step) return;
+      kept.push(point);
     });
-  }
-  return kept;
+    return kept;
+  }).filter((line) => line.length);
 }
 
-const reader = <T>(read: (p: Properties, path: Point[]) => T | null) => (body: string): T[] => {
+const reader = <T extends Traced>(read: (p: Properties, path: Point[]) => T | null) => (body: string, drawn = false): T[] => {
   const { features } = JSON.parse(body) as { features?: { properties?: Properties; geometry?: unknown }[] };
   if (!Array.isArray(features)) throw new Error('réponse inattendue');
   return features.flatMap(({ properties, geometry }) => {
-    const path = pathOf(geometry);
+    const path = linesOf(geometry, STEP, 3).flat();
     const item = properties && path.length ? read(properties, path) : null;
-    return item ? [item] : [];
+    return item ? [drawn ? { ...item, lines: linesOf(geometry, FINE, 4) } : item] : [];
   });
 };
 
@@ -80,17 +83,25 @@ export const parseCameras = reader<Camera>((p, path) => {
 /** Rien à signaler : seulement si tout est connu. Un code nouveau n'est jamais une route dégagée. */
 export const isGood = ({ code, sightCode, drifts }: Segment) => (code === 'Ds' || code === 'Dm') && sightCode === 'B' && !drifts;
 
+const SURFACES: Record<string, string> = { Ds: 'clear', Dm: 'clear', PE: 'partly', PG: 'partly', PCND: 'partly', E: 'covered', G: 'covered', CND: 'covered' };
+/** Couleur du tronçon sur la carte. Un code nouveau reste « unknown ». */
+export const surfaceOf = ({ code }: Segment) => SURFACES[code] ?? 'unknown';
+export const poorSight = ({ sightCode }: Segment) => sightCode === 'R' || sightCode === 'N';
+
 const far = (at: Point, { path }: Traced) => Math.min(...path.map((point) => distance(at, point)));
 const around = <T extends Traced>(at: Point, items: T[]): T[] => items.map((item) => [far(at, item), item] as const).filter(([km]) => km <= NEAR).sort((a, b) => a[0] - b[0]).map(([, item]) => item);
 const isSouth = (region: string) => /Bas-Saint-Laurent|Chaudière/.test(region);
 
 export type Reading<T> = Copy<T[]> | null;
 export interface Sources { segments: Reading<Segment>; events: Reading<RoadEvent>; works: Reading<Work>; cameras: Reading<Camera> }
-export interface Roads { at: number | null; season: boolean; segments: Segment[] | null; events: RoadEvent[] | null; works: Work[] | null; cameras: Camera[] }
+export interface Roads { at: number | null; season: boolean; segments: Segment[] | null; events: RoadEvent[] | null; works: Work[] | null; cameras: Camera[]; sure: boolean }
+
+/** Une lecture trop vieille ne dit plus rien. */
+export const alive = <T>(copy: Reading<T>, now: number): T[] | null => (copy && now - copy.at < LIFE ? copy.data : null);
 
 /** Ce qui est vrai maintenant près du lieu, du plus proche au plus loin. `null` : inconnu. */
 export function roadsAt({ segments, events, works, cameras }: Sources, at: Point, now: number): Roads {
-  const known = <T extends Traced>(copy: Reading<T>) => (copy && now - copy.at < LIFE ? around(at, copy.data) : null);
+  const known = <T extends Traced>(copy: Reading<T>) => { const data = alive(copy, now); return data && around(at, data); };
   const [near, notes] = [known(segments), known(events)];
   // En aval de l'île d'Orléans, aucun pont : l'autre rive est proche à vol d'oiseau, pas par la route.
   const south = near?.[0] && at[0] > -70.85 ? isSouth(near[0].region) : null;
@@ -100,5 +111,6 @@ export function roadsAt({ segments, events, works, cameras }: Sources, at: Point
     segments: near?.filter(reachable) ?? null, events: notes?.filter(reachable) ?? null,
     works: known(works)?.filter(({ to }) => to === null || to > now) ?? null,
     cameras: around(at, cameras?.data ?? []), // une caméra ne bouge pas
+    sure: Boolean(notes && known(works)) && !events?.failing && !works?.failing, // faux : une fermeture peut manquer
   };
 }

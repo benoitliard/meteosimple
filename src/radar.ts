@@ -4,8 +4,16 @@ const LAYER = 'Radar_1km_SfcPrecipType';
 const NEXT_LAYER = 'Radar_1km_RainPrecipRate-Extrapolation'; // échos du radar déplacés, environ 70 min d'avance
 export const NEXT_URL = `${GEOMET}&request=GetCapabilities&layer=${NEXT_LAYER}`;
 export const TIMES_URL = `${GEOMET}&request=GetCapabilities&layer=${LAYER}`;
-/** Mètres EPSG:3857. Mêmes valeurs dans public/radar.js. */
+/** Mètres EPSG:3857. Mêmes valeurs dans public/map.js. */
 export const GRID = { west: -9_000_000, north: 7_100_000, size: 700_000, columns: 4, rows: 3 };
+/** Zone que les radars voient. Hors d'elle, une image vide ne veut pas dire un temps sec. */
+export const coverUrl = ([lon, lat]: [number, number]) => `${GEOMET}&request=GetFeatureInfo&layers=RADAR_COVERAGE_RRAI&query_layers=RADAR_COVERAGE_RRAI&crs=EPSG:4326`
+  + `&bbox=${lat - 0.02},${lon - 0.02},${lat + 0.02},${lon + 0.02}&width=3&height=3&i=1&j=1&info_format=application/json`;
+export function parseCover(body: string): boolean {
+  const { features } = JSON.parse(body) as { features?: unknown[] };
+  if (!Array.isArray(features)) throw new Error('réponse inattendue');
+  return features.length > 0;
+}
 const FRAMES = 16; // une heure et demie, par pas de 6 min : la page montre la dernière heure, et une page ouverte garde ses images
 const PACE = 360; // s
 

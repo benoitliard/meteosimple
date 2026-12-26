@@ -1,0 +1,137 @@
+// Eau : niveaux des cours d'eau, météo maritime et marées estimées. Sans réseau : les tests rejouent de vraies réponses.
+// Les marées officielles du Service hydrographique du Canada ne servent pas ici : leur licence interdit l'usage commercial.
+import { distance } from './places.ts';
+import type { Point } from './places.ts';
+
+const HOUR = 3600;
+type Properties = Record<string, unknown>;
+const text = (value: unknown) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '');
+const seconds = (value: unknown) => { const t = Date.parse(String(value)) / 1000; return Number.isFinite(t) ? t : null; };
+
+/* Stations de Vigilance, ministère de la Sécurité publique du Québec, CC-BY 4.0. */
+export const STATIONS_URL = 'https://geoegl.msp.gouv.qc.ca/apis/wss/vigilance.fcgi?service=wfs&version=1.1.0&request=getfeature&typename=stations_igo2_public&outputformat=geojson&srsName=epsg:4326';
+export const NEAR_WATER = 25; // km
+const OLD = 24 * HOUR; // s : au-delà, une mesure ne dit plus l'état du cours d'eau
+const STATES: Record<string, string> = {
+  'État normal': 'normal', 'En surveillance': 'watch', 'Inondation mineure': 'minor', 'Inondation moyenne': 'medium', 'Inondation majeure': 'major',
+};
+export interface Station { id: string; name: string; where: string; state: string; label: string; level: number | null; flow: number | null; t: number; url: string | null; by: string; at: Point }
+
+export function parseStations(body: string): Station[] {
+  const { features } = JSON.parse(body) as { features?: { properties?: Properties; geometry?: { coordinates?: unknown } }[] };
+  if (!Array.isArray(features)) throw new Error('réponse inattendue');
+  return features.flatMap(({ properties: p, geometry }) => {
+    const [x, y] = Array.isArray(geometry?.coordinates) ? geometry.coordinates as unknown[] : [];
+    const t = seconds(`${text(p?.dern_date_prise_valeur_utc).replaceAll('/', '-').replace(' ', 'T')}Z`);
+    const [level, flow] = [p?.dern_valeur_niv, p?.dern_valeur_deb].map((value) => (typeof value === 'number' && Number.isFinite(value) ? value : null)) as [number | null, number | null];
+    const label = text(p?.etat);
+    if (!p || typeof x !== 'number' || typeof y !== 'number' || t === null || label === 'Désactivée' || (level === null && flow === null)) return [];
+    const url = text(p.url_vigilance);
+    return [{
+      id: text(p.station), name: text(p.plan_deau), where: text(p.description), state: STATES[label] ?? 'unknown', label: STATES[label] ? label : 'État inconnu',
+      level, flow, t, url: url.startsWith('https://vigilance.geo.') ? url : null, by: text(p.fournisseur_nom), at: [Number(x.toFixed(4)), Number(y.toFixed(4))] as Point,
+    }];
+  });
+}
+export const isFresh = ({ t }: Station, now: number) => now - t < OLD;
+const GRAVITY = ['major', 'medium', 'minor', 'watch'];
+/** Une par cours d'eau, la plus grave d'abord, puis la plus proche : une station normale ne cache jamais une alerte. */
+export function stationsNear(stations: Station[], at: Point, now: number, most = 4): (Station & { away: number })[] {
+  const rank = ({ state }: Station) => (GRAVITY.indexOf(state) + 1) || GRAVITY.length + 1;
+  const near = stations.filter((station) => isFresh(station, now)).map((station) => ({ ...station, away: distance(at, station.at) })).filter(({ away }) => away <= NEAR_WATER).sort((a, b) => rank(a) - rank(b) || a.away - b.away);
+  return near.filter(({ name }, i) => !name || near.findIndex((other) => other.name === name) === i).slice(0, most);
+}
+
+/* Prévisions maritimes d'Environnement Canada. */
+export const MARINE_URL = 'https://api.weather.gc.ca/collections/marineweather-realtime/items?f=json&limit=300&bbox=-80,44.9,-56,63';
+const BESIDE = 12; // km du rivage : plus loin, le bulletin n'intéresse presque personne
+const LIFE = 24 * HOUR;
+export interface Zone { name: string; issued: number | null; period: string; wind: string; weather: string; air: string; next: { name: string; text: string }[]; warnings: string[] | null; rings: Point[][] }
+
+const fr = (value: unknown) => text((value as { fr?: unknown } | null | undefined)?.fr);
+const list = (value: unknown): Record<string, any>[] => (Array.isArray(value) ? value.filter(Boolean) : []);
+export function parseMarine(body: string): Zone[] {
+  const { features } = JSON.parse(body) as { features?: { properties?: Record<string, any>; geometry?: { type?: string; coordinates?: any } }[] };
+  if (!Array.isArray(features)) throw new Error('réponse inattendue');
+  return features.flatMap(({ properties: p, geometry }) => {
+    const now = p?.regularForecast?.locations?.[0]?.weatherCondition;
+    if (!p || !now || !geometry) return []; // hors saison, le bulletin est vide
+    const rings = (geometry.type === 'MultiPolygon' ? geometry.coordinates.flat() : geometry.type === 'Polygon' ? geometry.coordinates : []) as Point[][];
+    const locations = p.warnings?.locations;
+    return [{
+      name: fr(p.area?.value), issued: seconds(p.regularForecast.issuedDatetimeUTC) ?? seconds(p.lastUpdated),
+      period: fr(now.periodOfCoverage), wind: fr(now.wind), weather: fr(now.weatherVisibility), air: fr(now.airTemperature),
+      next: list(p.extendedForecast?.locations?.[0]?.weatherCondition?.forecastPeriods).map((one) => ({ name: fr(one.name), text: fr(one.value) })).filter((one) => one.name && one.text),
+      // Liste absente (null) : on ne sait pas. Un avertissement terminé n'est plus actif.
+      warnings: Array.isArray(locations) ? [...new Set(list(locations).flatMap((one) => list(one.events)).filter(({ status }) => !/termin|annul/i.test(fr(status))).map(({ name }) => fr(name)).filter(Boolean))] : null,
+      rings: rings.map((ring) => ring.map(([x, y]) => [Number(x.toFixed(3)), Number(y.toFixed(3))] as Point)),
+    }];
+  });
+}
+
+/** Distance du lieu au bord de la zone ; 0 à l'intérieur. */
+function away(at: Point, rings: Point[][]): number {
+  const [px, py] = at;
+  const narrow = Math.cos(py * Math.PI / 180);
+  let inside = false;
+  let best = Infinity;
+  for (const ring of rings) {
+    for (let i = 1; i < ring.length; i++) {
+      const [[ax, ay], [bx, by]] = [ring[i - 1] as Point, ring[i] as Point];
+      if ((ay > py) !== (by > py) && px < (bx - ax) * (py - ay) / (by - ay) + ax) inside = !inside;
+      const [ux, uy, vx, vy] = [(bx - ax) * narrow, by - ay, (px - ax) * narrow, py - ay];
+      const share = Math.max(0, Math.min(1, (ux * vx + uy * vy) / (ux * ux + uy * uy || 1)));
+      best = Math.min(best, Math.hypot(vx - share * ux, vy - share * uy) * 111.2);
+    }
+  }
+  return inside ? 0 : best;
+}
+export function zoneNear(zones: Zone[], at: Point, now: number): Zone | null {
+  const near = zones.filter(({ issued }) => issued !== null && now - issued < LIFE).map((zone) => ({ zone, km: away(at, zone.rings) })).filter(({ km }) => km <= BESIDE).sort((a, b) => a.km - b.km);
+  return near[0]?.zone ?? null;
+}
+
+/* Marées estimées et état de la mer : modèles CIOPS-East et RDWPS d'Environnement Canada, une valeur par heure. */
+/** Endroits où l'heure estimée reste à environ 30 min de la table officielle, sur 42 h comparées le 26 décembre 2026. Le point est dans l'eau du modèle. */
+export const PORTS: Record<string, [name: string, lon: number, lat: number]> = {
+  'saint-francois': ['Saint-François, île d’Orléans', -70.808, 46.996], 'saint-jean-port-joli': ['Saint-Jean-Port-Joli', -70.275, 47.216],
+  'saint-joseph': ['Saint-Joseph-de-la-Rive', -70.365, 47.449], 'pointe-au-pic': ['Pointe-au-Pic', -70.141, 47.622], 'saint-simeon': ['Saint-Siméon', -69.873, 47.841],
+  'riviere-du-loup': ['Rivière-du-Loup', -69.572, 47.847], escoumins: ['Les Escoumins', -69.389, 48.346], 'trois-pistoles': ['Trois-Pistoles', -69.187, 48.135],
+  forestville: ['Forestville', -69.052, 48.738], rimouski: ['Rimouski', -68.514, 48.478], 'baie-comeau': ['Baie-Comeau', -68.131, 49.231], godbout: ['Godbout', -67.593, 49.322],
+  matane: ['Matane', -67.533, 48.853], 'cap-chat': ['Cap-Chat', -66.681, 49.098], 'sainte-anne-des-monts': ['Sainte-Anne-des-Monts', -66.486, 49.134], 'mont-louis': ['Mont-Louis', -65.737, 49.235],
+  'port-cartier': ['Port-Cartier', -66.787, 50.032], 'sept-iles': ['Sept-Îles', -66.385, 50.2], 'havre-saint-pierre': ['Havre-Saint-Pierre', -63.609, 50.237],
+  'riviere-au-renard': ['Rivière-au-Renard', -64.38, 48.997], 'sainte-therese': ['Sainte-Thérèse-de-Gaspé', -64.395, 48.415], chandler: ['Chandler', -64.657, 48.342],
+  paspebiac: ['Paspébiac', -65.257, 48.019], bonaventure: ['Bonaventure', -65.481, 48.038], carleton: ['Carleton', -66.131, 48.1], harrington: ['Harrington Harbour', -59.476, 50.496],
+};
+export function portNear(at: Point): string | null {
+  const [best] = Object.entries(PORTS).map(([id, [, lon, lat]]) => ({ id, km: distance(at, [lon, lat]) })).sort((a, b) => a.km - b.km);
+  return best && best.km <= 30 ? best.id : null;
+}
+
+const LAYERS = { tide: 'CIOPS-East_2km_SeaSfcHeight', water: 'CIOPS-East_2km_SeaWaterPotentialTemp_0.5m', ice: 'CIOPS-East_2km_SeaIceAreaFraction', waves: 'RDWPS_2.5km_SignificantWaveHeight' };
+export function seaUrl(kind: keyof typeof LAYERS, id: string, t: number): string {
+  const [, lon, lat] = PORTS[id] as [string, number, number];
+  return `https://geo.weather.gc.ca/geomet?${new URLSearchParams({
+    service: 'WMS', version: '1.3.0', request: 'GetFeatureInfo', layers: LAYERS[kind], query_layers: LAYERS[kind], crs: 'EPSG:4326',
+    bbox: [lat - 0.02, lon - 0.02, lat + 0.02, lon + 0.02].join(), width: '3', height: '3', i: '1', j: '1', info_format: 'application/json',
+    time: new Date(t * 1000).toISOString().replace('.000', ''),
+  })}`;
+}
+/** Valeur du modèle au point, ou une erreur : une case sans eau n'a pas de valeur, ou vaut 1e20. */
+export function parseSea(body: string): number {
+  const value = (JSON.parse(body) as { features?: { properties?: { value?: unknown } }[] }).features?.[0]?.properties?.value;
+  if (typeof value !== 'number' || !(Math.abs(value) < 1000)) throw new Error('aucune valeur');
+  return value;
+}
+
+export interface Turn { t: number; high: boolean; height: number }
+/** Pleines et basses mers entre des hauteurs horaires : le sommet de la parabole qui passe par trois heures voisines. */
+export function turnsOf(points: [t: number, height: number][]): Turn[] {
+  return points.slice(1, -1).flatMap(([t, b], i) => {
+    const [a, c] = [points[i]?.[1] as number, points[i + 2]?.[1] as number];
+    const high = b >= a && b > c;
+    if (!high && !(b <= a && b < c)) return [];
+    const share = (a - c) / (2 * (a - 2 * b + c));
+    return [{ t: Math.round(t + share * HOUR), high, height: b - (a - c) * share / 4 }];
+  });
+}

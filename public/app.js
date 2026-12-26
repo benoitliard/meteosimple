@@ -1,10 +1,12 @@
 // Recherche, position, favoris. La page est déjà lisible sans ce fichier.
+import { openCamera } from './camera.js';
 import { find } from './search.js';
 
 const $ = (id) => document.getElementById(id);
 const [input, results, state, locate] = ['q', 'results', 'search-state', 'locate'].map($);
 let places = null;
 let choice = -1;
+let stopMap = null;
 
 const readPlaces = () => (places ??= fetch('/places.json').then((response) => {
   if (!response.ok) throw new Error(`réponse ${response.status}`);
@@ -113,6 +115,8 @@ if (here) {
       here.innerHTML = await response.json(); // fragment déjà échappé par notre serveur
       here.dataset.slug = slug;
       here.hidden = false;
+      watchMap();
+      listPlaces();
     }
     if (exact) $('here-exact').hidden = true;
     label(text, exact);
@@ -129,6 +133,7 @@ if (here) {
   })().catch((error) => { console.warn('Météo d’ici :', error); label('', false); });
 }
 
+/* Favoris : gardés sur l'appareil, dans l'ordre choisi. À l'accueil, la liste passe avant tout le reste. */
 const KEY = 'lieux';
 const MOST = 12;
 function favourites() {
@@ -137,43 +142,126 @@ function favourites() {
     return Array.isArray(list) ? list.filter((slug) => typeof slug === 'string') : [];
   } catch { return []; }
 }
+function keep(list) {
+  try { localStorage.setItem(KEY, JSON.stringify(list)); return true; } catch { state.textContent = 'Cet appareil refuse de garder tes lieux.'; return false; }
+}
 const star = $('star');
 if (star) {
-  const { slug } = document.querySelector('main').dataset;
+  const { slug, name } = document.querySelector('main').dataset;
   const draw = () => {
     const kept = favourites().includes(slug);
     star.setAttribute('aria-pressed', String(kept));
+    star.querySelector('span').textContent = kept ? 'Gardé' : 'Garder';
     star.title = kept ? 'Retirer de tes lieux' : 'Ajouter à tes lieux';
   };
   star.hidden = false;
   star.addEventListener('click', () => {
     const list = favourites();
-    const next = list.includes(slug) ? list.filter((other) => other !== slug) : [slug, ...list];
-    if (next.length > MOST) { state.textContent = `Tu gardes déjà ${MOST} lieux. Retires-en un d’abord.`; return; }
-    try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { state.textContent = 'Cet appareil refuse de garder tes lieux.'; }
+    const had = list.includes(slug);
+    if (!had && list.length >= MOST) { state.textContent = `Tu gardes déjà ${MOST} lieux. Retires-en un d’abord.`; return; }
+    if (keep(had ? list.filter((other) => other !== slug) : [...list, slug])) state.textContent = had ? `${name} n’est plus dans tes lieux.` : `${name} est dans tes lieux. Retrouve-les à l’accueil.`;
     draw();
   });
   draw();
 }
 
 const kept = $('favourites');
-if (kept && favourites().length) {
-  fetch(`/api/lieux?v=${favourites().join(',')}`).then((response) => (response.ok ? response.json() : Promise.reject(new Error(`réponse ${response.status}`)))).then((rows) => {
-    kept.querySelector('ul').innerHTML = rows.join(''); // fragments déjà échappés par notre serveur
-    kept.hidden = !rows.length;
-    const mine = favourites().map((slug) => `/${slug}`);
-    for (const link of document.querySelectorAll('.cities:not(#favourites ul) a')) if (mine.includes(link.getAttribute('href'))) link.parentElement.remove();
-  }).catch((error) => console.warn('Favoris :', error));
+const MAP = 'M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0zM15 5.764v15M9 3.236v15';
+const drawing = (path) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+let asked = 0;
+/** « Ici » d'abord, puis les lieux gardés. Chaque ligne mène à la page du lieu ou à sa carte. */
+async function listPlaces() {
+  if (!kept) return;
+  const list = favourites();
+  $('hint').hidden = Boolean(list.length);
+  kept.hidden = !list.length;
+  document.querySelector('.lead').classList.toggle('sr', Boolean(list.length)); // la liste est le titre du retour
+  for (const link of document.querySelectorAll('.cities:not(#favourites ul) a')) link.parentElement.hidden = false;
+  const mine = ++asked;
+  if (!list.length) return;
+  const near = here.dataset.slug;
+  const all = [...(near ? [near] : []), ...list.filter((slug) => slug !== near)];
+  const box = kept.querySelector('ul');
+  if (!box.children.length) box.replaceChildren(...all.map(() => document.createElement('li'))); // la place est déjà prise : rien ne saute
+  try {
+    const response = await fetch(`/api/lieux?v=${all.join(',')}`);
+    if (!response.ok) throw new Error(`réponse ${response.status}`);
+    const { rows, sure } = await response.json();
+    if (mine !== asked) return;
+    kept.querySelector('.unchecked').hidden = sure;
+    box.innerHTML = rows.join(''); // fragments déjà échappés par notre serveur
+  } catch (error) {
+    console.warn('Favoris :', error);
+    if (mine === asked && !box.querySelector('a')) box.replaceChildren(Object.assign(document.createElement('li'), { className: 'warn', textContent: 'Tes lieux ne se chargent pas pour le moment.' }));
+    return;
+  }
+  for (const row of box.children) {
+    const link = row.querySelector('a');
+    const slug = link.getAttribute('href').slice(1);
+    const label = link.querySelector('.name');
+    const name = label.firstChild.textContent;
+    if (slug === near) label.prepend(Object.assign(document.createElement('span'), { className: 'mark', textContent: 'Ici' }));
+    const map = Object.assign(document.createElement('a'), { className: 'to-map', href: `/${slug}#carte`, title: `Carte de ${name}`, innerHTML: drawing(MAP) });
+    map.setAttribute('aria-label', `Carte de ${name}`);
+    row.append(map);
+    if (!list.includes(slug)) continue;
+    const tool = (path, text, change) => {
+      const button = Object.assign(document.createElement('button'), { type: 'button', className: 'tool', title: text, innerHTML: drawing(path) });
+      button.setAttribute('aria-label', `${text} : ${name}`);
+      button.addEventListener('click', async () => {
+        const row = [...box.children].indexOf(button.closest('li'));
+        if (!keep(change(favourites()))) return;
+        await listPlaces();
+        // La liste est refaite : le clavier reste au même outil, ou va à la ligne voisine.
+        const same = [...box.querySelectorAll('.tool')].find((other) => other.getAttribute('aria-label') === button.getAttribute('aria-label') && !other.disabled);
+        const near = box.children[Math.min(row, box.children.length - 1)]?.querySelector('.tool:not(:disabled)');
+        (kept.hidden ? input : same ?? near ?? $('arrange')).focus();
+      });
+      return button;
+    };
+    const up = tool('M12 19V5M5 12l7-7 7 7', 'Monter', (now) => { const i = now.indexOf(slug); const j = now.findLastIndex((other, k) => k < i && other !== near); return j < 0 ? now : now.with(i, now[j]).with(j, slug); });
+    up.disabled = slug === near || list.filter((other) => other !== near)[0] === slug;
+    row.append(up, tool('M18 6 6 18M6 6l12 12', 'Retirer', (now) => now.filter((other) => other !== slug)));
+  }
+  for (const link of document.querySelectorAll('.cities:not(#favourites ul) a')) link.parentElement.hidden = all.includes(link.getAttribute('href').slice(1));
 }
+listPlaces();
+$('arrange')?.addEventListener('click', ({ currentTarget: button }) => {
+  const on = kept.classList.toggle('arranging');
+  button.setAttribute('aria-pressed', String(on));
+  button.textContent = on ? 'Terminé' : 'Modifier';
+});
 
-// Le radar se charge seulement quand il approche de l'écran.
-const radar = $('radar');
-if (radar) {
-  new IntersectionObserver((entries, observer) => {
+/** Appelle `work` une fois, quand l'élément approche de l'écran. */
+function nearScreen(element, work) {
+  const observer = new IntersectionObserver((entries) => {
     if (!entries.some(({ isIntersecting }) => isIntersecting)) return;
     observer.disconnect();
-    import('./radar.js').then(({ start }) => start(radar)).catch((error) => { console.warn('Radar :', error); radar.textContent = 'Radar indisponible pour le moment.'; });
-  }, { rootMargin: '300px' }).observe(radar);
+    work();
+  }, { rootMargin: '300px' });
+  observer.observe(element);
+  return () => observer.disconnect();
+}
+/** À l'accueil, le lieu peut changer : la carte du lieu précédent s'arrête. */
+function watchMap() {
+  stopMap?.();
+  const section = $('carte');
+  if (!section) return;
+  let over = false;
+  const leave = nearScreen(section, () => {
+    import('./map.js').then(({ start }) => { if (!over) stopMap = start(section); }).catch((error) => { console.warn('Carte :', error); section.textContent = 'Carte indisponible pour le moment.'; });
+  });
+  stopMap = () => { over = true; leave(); };
+}
+watchMap();
+
+const tide = $('tide');
+if (tide) {
+  nearScreen(tide, () => {
+    fetch(`/api/maree/${tide.dataset.port}`).then((response) => (response.ok ? response.json() : Promise.reject(new Error(`réponse ${response.status}`))))
+      .then((text) => { tide.innerHTML = text; }) // fragment déjà échappé par notre serveur
+      .catch((error) => { console.warn('Marée :', error); tide.textContent = 'Marée indisponible pour le moment.'; });
+  });
 }
 
 // Une page laissée ouverte se relit au retour.
@@ -186,34 +274,16 @@ for (const link of document.querySelectorAll('a[data-camera]')) {
   const name = link.textContent;
   const button = Object.assign(document.createElement('button'), { type: 'button', className: 'camera', textContent: name });
   const box = document.createElement('div');
-  const stop = () => {
-    const player = box.querySelector('video');
-    if (player) { player.pause(); player.removeAttribute('src'); player.load(); } // arrête aussi le téléchargement
-    box.replaceChildren();
-    button.setAttribute('aria-expanded', 'false');
-    playing = null;
-  };
   button.setAttribute('aria-expanded', 'false');
   button.addEventListener('click', () => {
     const open = button.getAttribute('aria-expanded') === 'true';
     playing?.();
     if (open) return;
-    const player = Object.assign(document.createElement('video'), { controls: true, loop: true, playsInline: true, width: 352, height: 240 });
-    player.muted = true; // sans cela, le navigateur refuse la lecture automatique
-    player.autoplay = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    player.setAttribute('aria-label', `Caméra : ${name}`);
-    const state = Object.assign(document.createElement('p'), { className: 'soft' });
-    state.setAttribute('role', 'status');
-    player.addEventListener('error', () => {
-      if (!player.isConnected) return;
-      player.hidden = true;
-      state.textContent = 'Vidéo indisponible pour le moment.';
-    });
+    const camera = openCamera(link.dataset.camera, name);
     link.textContent = 'Voir chez Québec 511';
-    box.append(player, state, link);
+    box.append(...camera.nodes, link);
     button.setAttribute('aria-expanded', 'true');
-    playing = stop;
-    player.src = `https://www.quebec511.info/Carte/Fenetres/camera.ashx?id=${link.dataset.camera}&format=mp4`;
+    playing = () => { camera.stop(); box.replaceChildren(); button.setAttribute('aria-expanded', 'false'); playing = null; };
   });
   link.replaceWith(button, box);
 }
