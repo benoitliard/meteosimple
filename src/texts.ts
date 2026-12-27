@@ -33,6 +33,7 @@ export const TEXTS: Table = {
     'On the river page, the buoy list comes directly from the St. Lawrence Global Observatory, when you scroll down to it: it then sees your IP address.',
     'En la página del río, la lista de boyas viene directamente del St. Lawrence Global Observatory, cuando bajas hasta ella: entonces ve tu dirección IP.',
     'في صفحة النهر، تأتي قائمة العوامات مباشرة من المرصد العالمي لسان لوران عندما تنزل إليها: عندها يرى عنوان IP الخاص بك.'],
+  'Cette section est indisponible pour le moment.': ['This section is unavailable right now.', 'Esta sección no está disponible por ahora.', 'هذا القسم غير متاح حاليًا.'],
   'Ville ou village': ['Town or village', 'Ciudad o pueblo', 'مدينة أو قرية'],
   'Ma position': ['My location', 'Mi ubicación', 'موقعي'],
   'Lieux trouvés': ['Places found', 'Lugares encontrados', 'الأماكن التي وُجدت'],

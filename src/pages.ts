@@ -1,6 +1,6 @@
 // Pages rendues par le Worker : la météo est lisible dès la première réponse, même sans JavaScript.
 import { bars, lines, moonDisc, span } from './chart.ts';
-import { Html, html, icon, facts } from './html.ts';
+import { Html, html, icon, facts, missing } from './html.ts';
 import { moonAt, moonEvents, nextFull } from './moon.ts';
 import { LANGS } from '../public/words.js';
 import type { Lang } from '../public/words.js';
@@ -123,20 +123,31 @@ ${sides(say, place, city, now, time, quality, roads, water, observed)}`;
 }
 
 const PARTS = (say: Say): Anchor[] => [['heures', say('Prochaines heures')], ['jours', say('Prochains jours')], ['derniers', say('Derniers jours')], ['soir', say('Ciel ce soir')], ['carte', say('Carte')], ['ski', say('Ski')], ['pannes', say('Pannes d’électricité')], ['routes', say('Routes')], ['maree', say('Marée')], ['eau', say('Cours d’eau')], ['curieux', say('Pour les curieux')]];
+/** Une donnée imprévue fait échouer sa section, jamais la page. `instead` : ce que la page dit à la place. */
+export function safe<T>(draw: () => T, instead: () => T): T {
+  try { return draw(); } catch (error) {
+    console.error(JSON.stringify({ message: 'section en échec', error: String(error) }));
+    return instead();
+  }
+}
+const broken = (say: Say, id: string, title: string) => html`<section id="${id}" class="panel"><h2>${title}</h2>${missing(say('Cette section est indisponible pour le moment.'))}</section>`;
 /** Les sections d'un lieu, les mêmes à l'accueil et sur sa page. Deux colonnes sur grand écran ; au téléphone, public/style.css les met dans l'ordre d'intérêt. */
 function sides(say: Say, place: Place, city: Copy<City> | null, now: number, time: Clock, quality: Quality | null, roads: Roads | null, water: Water | null, observed: Observed | null): Html {
-  const current = city && currentAt(city.data, place.at, now);
-  return html`<div class="side">${city && current ? nowBlock(say, place, city.data, current, now, time, quality, observed) : noTemperature(say)}
+  const today = () => {
+    const current = city && currentAt(city.data, place.at, now);
+    return city && current ? nowBlock(say, place, city.data, current, now, time, quality, observed) : noTemperature(say);
+  };
+  return html`<div class="side">${safe(today, () => noTemperature(say))}
 ${failing(say, city, time)}
-${forecast(say, place, city, now, time)}
+${safe(() => forecast(say, place, city, now, time), () => forecast(say, place, null, now, time))}
 <section id="derniers" class="panel"><h2>${say('Derniers jours')}</h2><div id="past" class="later" data-slug="${place.slug}"><p class="soft">${say('Lecture des mesures…')}</p></div></section>
 <section id="soir" class="panel"><h2>${say('Ciel ce soir')}</h2><div id="night" class="later" data-slug="${place.slug}"><p class="soft">${say('Calcul du ciel de cette nuit…')}</p></div></section>
 <section id="curieux" class="panel"><h2>${say('Pour les curieux')}</h2><div id="curious" class="later" data-slug="${place.slug}"><p class="soft">${say('Lecture des records et des modèles…')}</p></div></section></div>
 <div class="side">${mapBlock(say, place)}
 ${isSkiSeason(now) && mountainsNear(place.at).length > 0 && html`<section id="ski" class="ski panel"><h2>${say('Ski')}</h2><div id="slopes" data-slug="${place.slug}"><p class="soft">${say('Lecture de la météo des montagnes…')}</p></div></section>`}
 <section id="pannes" class="outages panel"><h2>${say('Pannes d’électricité')}</h2><div id="outages" data-slug="${place.slug}"><p class="soft">${say('Lecture des pannes…')}</p></div></section>
-${roads && roadsBlock(say, roads, now, time)}
-${water && waterBlock(say, water, time)}
+${roads && safe(() => roadsBlock(say, roads, now, time), () => broken(say, 'routes', say('Routes')))}
+${water && safe(() => waterBlock(say, water, time), () => broken(say, 'eau', say('Cours d’eau')))}
 <nav id="autour" class="panel" aria-labelledby="alentours"><h2 id="alentours">${say('Aux alentours')}</h2><ul class="cities plain">${nearby(place, 6).map(({ slug, name: town, away }) => html`<li><a href="${say.base}/${slug}"><span>${town}</span><span class="soft">${say('{v} km', { v: say.number(Math.max(1, away)) })}</span></a></li>`)}</ul></nav></div>`;
 }
 
@@ -220,7 +231,9 @@ ${sides(say, place, city, now, time, quality, roads, water, observed)}
   });
 }
 
-function alertBlock(say: Say, place: Place, alerts: Copy<Alert[]> | null, now: number, time: Clock): Html {
+/** Des avis illisibles sont des avis inconnus : jamais « aucun avis ». */
+const alertBlock = (say: Say, place: Place, alerts: Copy<Alert[]> | null, now: number, time: Clock) => safe(() => alertsBlock(say, place, alerts, now, time), () => alertsBlock(say, place, null, now, time));
+function alertsBlock(say: Say, place: Place, alerts: Copy<Alert[]> | null, now: number, time: Clock): Html {
   const active = alerts ? alertsAt(alerts.data, place.at, now) : [];
   const sure = isChecked(alerts, now);
   return html`<div class="alerts">${active.map((alert) => html`<details class="band ${alert.color}"><summary><strong>${alertName(say, alert)}</strong>

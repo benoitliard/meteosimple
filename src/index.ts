@@ -3,7 +3,7 @@ import type { BanKind } from './fire.ts';
 import { firesMap, roadsMap, waterMap } from './map.ts';
 import { SAY, languageOf } from './lang.ts';
 import type { Say } from './lang.ts';
-import { HELPERS_PATH, helpersPage, alertName, briefRow, buoysBlock, cityPage, hereBlock, homePage, isChecked, messagePage, riverPage, searchPage, skiPage, surgeBlock, tideBlock } from './pages.ts';
+import { HELPERS_PATH, helpersPage, alertName, briefRow, buoysBlock, cityPage, hereBlock, homePage, isChecked, messagePage, riverPage, searchPage, skiPage, surgeBlock, tideBlock, safe } from './pages.ts';
 import type { Brief, Water } from './pages.ts';
 import { KP_URL, RIVALS, afternoons, curiousBlock, groundTime, groundUrl, nightsOf, parseGround, parseKp, parseRecords, parseSnowRecords, recordsUrl, rivalTimesUrl, rivalUrl, sample, mornings, perDay, rainUrl } from './curious.ts';
 import type { Compared, Curious, Rival } from './curious.ts';
@@ -170,7 +170,7 @@ const HEADERS = {
   'referrer-policy': 'no-referrer',
 };
 const page = (body: string, status = 200, scope = 'public') => new Response(body, { status, headers: { ...HEADERS, 'content-type': 'text/html; charset=utf-8', 'cache-control': status === 200 ? `${scope}, max-age=60` : 'no-store' } });
-/** Réponse partie avant la fin de ses lectures : public/app.js la redemande avec `x-attendre`, puis complète ce qui manque. */
+/** Réponse partie avant la fin de ses lectures : public/app.js la redemande avec une limite plus longue, `x-attendre`, puis complète ce qui manque. */
 const partial = (response: Response, { patience }: Asker): Response => {
   if (!patience?.late) return response;
   response.headers.set('cache-control', 'no-store');
@@ -184,7 +184,8 @@ const json = (value: unknown, status = 200, age = 60) => Response.json(value, { 
 async function briefs(ctx: Asker, say: Say, places: Place[]): Promise<{ list: Brief[]; sure: boolean }> {
   const now = seconds();
   const alerts = orNull(readAlerts(ctx, say));
-  const list = await Promise.all(places.map(async (place) => {
+  let sure = true;
+  const read = async (place: Place): Promise<Brief> => {
     const [city, all] = await Promise.all([orNull(readCity(ctx, place.station, say)), alerts]);
     const current = city && currentAt(city.data, place.at, now);
     const shown = current && (current.measured ? current.now : current.hour);
@@ -194,13 +195,17 @@ async function briefs(ctx: Asker, say: Say, places: Place[]): Promise<{ list: Br
       slug: place.slug, name: place.name, temp: shown?.temp ?? null, sky: shown?.sky ?? near?.sky ?? null, condition: shown?.condition ?? near?.condition ?? null,
       alert: alert ? alertName(say, alert) : null,
     };
-  }));
-  return { list, sure: isChecked(await alerts, now) };
+  };
+  // Une ville illisible laisse sa ligne vide, et ses avis inconnus.
+  const list = await Promise.all(places.map((place) => read(place).catch(() => { sure = false; return { slug: place.slug, name: place.name, temp: null, sky: null, condition: null, alert: null }; })));
+  return { list, sure: sure && isChecked(await alerts, now) };
 }
 /** Tout ce que montre un lieu, à l'accueil comme sur sa page. */
 async function readPlace(ctx: Asker, say: Say, place: Place) {
-  const [city, alerts, quality, roads, water, observed] = await Promise.all([orNull(readCity(ctx, place.station, say)), orNull(readAlerts(ctx, say)), readQuality(ctx, place, say), readRoads(ctx, say), readWater(ctx, say, place), readObserved(ctx, place)]);
-  return { city, alerts, quality, roads: roadsAt(roads, place.at, seconds()), water, observed };
+  const [city, alerts, quality, roads, water, observed] = await Promise.all([orNull(readCity(ctx, place.station, say)), orNull(readAlerts(ctx, say)), orNull(readQuality(ctx, place, say)),
+    readRoads(ctx, say).then((roads) => roadsAt(roads, place.at, seconds())).catch(() => roadsAt({ segments: null, events: null, works: null, cameras: null }, place.at, seconds())),
+    readWater(ctx, say, place).catch((): Water => ({ stations: null, zone: null, port: portNear(place.at), stationsAt: null, marine: false, marineAt: null })), orNull(readObserved(ctx, place))]);
+  return { city, alerts, quality, roads, water, observed };
 }
 async function here(ctx: Asker, say: Say, place: Place) {
   const { city, alerts, quality, roads, water, observed } = await readPlace(ctx, say, place);
@@ -412,7 +417,9 @@ async function route(request: Request, env: Env, ctx: Asker): Promise<Response> 
   const tidy = asked.toLowerCase().replace(/(?<=.)\/+$/, '');
   if (tidy !== asked && !asked.startsWith('/api/')) return Response.redirect(`${origin}${tidy}${new URL(request.url).search}`, 308);
   // Aucune source ne retient une page : après une seconde, elle part avec ce qu'elle a.
-  const quick: Asker = request.headers.get('x-attendre') ? ctx : hurried(ctx);
+  // Le navigateur redemande ce qui manque avec une limite de plus en plus longue (ms) : la source la plus lente ne retient pas les autres.
+  const wait = Number(request.headers.get('x-attendre'));
+  const quick: Asker = wait >= 1000 ? hurried(ctx, Math.min(wait, 30_000)) : hurried(ctx);
   if (pathname === '/') {
     const { longitude, latitude, city } = request.cf ?? {};
     const place = guess(longitude, latitude, city);
@@ -445,7 +452,7 @@ async function route(request: Request, env: Env, ctx: Asker): Promise<Response> 
   }
   if (pathname === SKI_PATH) {
     const known = await orNull(readSlopes(env, quick));
-    return pageOf(quick, skiPage(say, origin, known, seconds()));
+    return pageOf(quick, safe(() => skiPage(say, origin, known, seconds()), () => skiPage(say, origin, null, seconds())));
   }
   if (pathname === '/recherche') {
     const query = (searchParams.get('q') ?? '').slice(0, 80);
@@ -498,7 +505,7 @@ async function route(request: Request, env: Env, ctx: Asker): Promise<Response> 
   if (pathname === HELPERS_PATH) return page(helpersPage(say, origin));
   if (pathname === '/fleuve') {
     const marine = await orNull(readMarine(quick, say));
-    return pageOf(quick, riverPage(say, origin, marine, searchParams.get('port'), seconds()));
+    return pageOf(quick, safe(() => riverPage(say, origin, marine, searchParams.get('port'), seconds()), () => riverPage(say, origin, null, searchParams.get('port'), seconds())));
   }
   if (pathname === '/api/routes') return kept(ctx, `carte/routes/${say.lang}`, async () => json(roadsMap(say, await readRoads(ctx, say, true), seconds()), 200, 120));
   if (pathname === '/api/eau') return kept(ctx, `carte/eau/${say.lang}`, async () => json(waterMap(say, await readStations(ctx), seconds()), 200, 300));

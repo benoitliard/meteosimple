@@ -1,6 +1,9 @@
 // Lecture des sources : une source lente ou en panne ne retient jamais une page.
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
+import { SAY } from '../src/lang.ts';
+import { cityPage } from '../src/pages.ts';
+import { placeOf } from '../src/places.ts';
 import { hurried, reuse, seconds } from '../src/source.ts';
 
 let kept;
@@ -37,4 +40,18 @@ test('sans limite, la lecture attend la source ; une panne n’est pas un retard
   const quick = hurried(ctx, 30);
   await assert.rejects(reuse(quick, 'y', async () => { throw new Error('panne'); }, 60), /panne/);
   assert.equal(quick.patience.late, false);
+});
+test('une section qui échoue laisse les autres en place, et ne dit jamais « aucun »', () => {
+  const log = console.error;
+  console.error = () => {};
+  try {
+    const bad = new Proxy({}, { get() { throw new Error('donnée imprévue'); } });
+    const now = seconds();
+    const page = cityPage(SAY.fr, 'https://x', placeOf('rimouski'), { data: bad, at: now, failing: false }, { data: [bad], at: now, failing: false }, now, null, bad, bad);
+    assert.match(page, /Température indisponible/);
+    assert.match(page, /Impossible de vérifier les avis/);
+    assert.doesNotMatch(page, /Aucun avis officiel/);
+    for (const id of ['routes', 'eau']) assert.match(page, new RegExp(`id="${id}"[^]*?Cette section est indisponible`));
+    for (const id of ['cartes', 'derniers', 'autour']) assert.ok(page.includes(`id="${id}"`), id);
+  } finally { console.error = log; }
 });
