@@ -1,5 +1,5 @@
-// Météo des montagnes de ski : neige à venir, neige au sol à proximité, température et vent. Les pistes ouvertes n'ont pas de source
-// libre au Québec : chaque nom mène au site de la montagne.
+// Météo des montagnes de ski : neige à venir, neige au sol à proximité, température et vent. Les pistes ouvertes
+// viennent du site des stations qui le permettent (runs.ts) ; ailleurs, le nom mène au site de la montagne.
 // Positions : Wikidata (CC0), Ressources naturelles Canada et OpenStreetMap. Adresses vérifiées le 26 décembre 2026, par le titre de la page : valdirene.com et mont-avalanche.com ne mènent plus aux montagnes.
 import { closest } from './curious.ts';
 import type { Ground } from './curious.ts';
@@ -56,28 +56,34 @@ export function skiSteps(steps: number[], now: number): { soon: number | null; l
   return { soon, later: later !== null && later > now + 6 * DAY ? later : null };
 }
 
+/** Pistes ouvertes, par nom de montagne, et l'heure de la lecture. */
+export interface Runs { open: number; total: number; t: number }
+export const RUNS_FRESH = 12 * HOUR; // plus vieux, le compte ne vaut plus rien
 /** Une valeur par montagne, dans l'ordre de MOUNTAINS. Null : la source ne répond pas. */
-export interface Ski { t: number; temps: number[] | null; winds: number[] | null; soon: number | null; later: number | null; snowSoon: number[] | null; snowLater: number[] | null; ground: Ground[] | null }
+export interface Ski { t: number; temps: number[] | null; winds: number[] | null; soon: number | null; later: number | null; snowSoon: number[] | null; snowLater: number[] | null; ground: Ground[] | null; runs?: Record<string, Runs> }
 
 const GROUND_NEAR = 30; // km
 const cm = (say: Say, v: number) => (v < 0.5 ? say('0 cm') : v < 1 ? say('moins de 1 cm') : say('{v} cm', { v: say.number(v) }));
 /** Les textes d'une montagne, les mêmes en liste et sur la carte. */
-function textsOf(say: Say, known: Ski, i: number) {
+function textsOf(say: Say, known: Ski, i: number, now: number) {
   const [temp, wind, soon, later] = [known.temps?.[i] ?? null, known.winds?.[i] ?? null, known.snowSoon?.[i] ?? null, known.snowLater?.[i] ?? null];
   const ground = closest(known.ground ?? [], (MOUNTAINS[i] as Mountain).at, GROUND_NEAR);
   const weather = [temp !== null && say.degrees(temp), wind !== null && (wind < 5 ? say('vent faible') : say('vent {v} km/h', { v: say.number(wind) }))].filter(Boolean).join(say(', '));
   const snow = [soon !== null && say('{v} d’ici 2 jours', { v: cm(say, soon) }), later !== null && say('{v} d’ici 7 jours', { v: cm(say, later) })].filter(Boolean).join(say(', '));
+  const runs = known.runs?.[(MOUNTAINS[i] as Mountain).name];
   return {
+    runs: runs && now - runs.t < RUNS_FRESH ? say('Pistes ouvertes : {open} sur {total}, lu {when}', { open: say.number(runs.open), total: say.number(runs.total), when: clock(say, 'America/Toronto', now).when(runs.t) }) : null,
     weather: weather || say('Météo inconnue'),
     snow: snow ? say('Neige à venir : {snow}', { snow }) : say('Neige à venir inconnue'),
     ground: ground && say('Neige au sol : {v}, mesurée à {km} km', { v: say('{v} cm', { v: say.number(ground.cm) }), km: say.number(ground.away) }),
   };
 }
-function mountainRow(say: Say, known: Ski, i: number, away: number | null): Html {
+function mountainRow(say: Say, known: Ski, i: number, away: number | null, now: number): Html {
   const { name, url } = MOUNTAINS[i] as Mountain;
-  const { weather, snow, ground } = textsOf(say, known, i);
+  const { weather, snow, ground, runs } = textsOf(say, known, i, now);
   return html`<li><div class="hill"><strong>${url ? html`<a class="out" href="${url}" rel="noopener"><bdi lang="fr">${name}</bdi>${icon('out')}</a>` : html`<bdi lang="fr">${name}</bdi>`}</strong>${away !== null && html` <span class="soft">${say('à {km} km', { km: say.number(away) })}</span>`}<b>${weather}</b></div>
 <p>${snow}</p>
+${runs && html`<p>${runs}</p>`}
 ${ground && html`<p class="soft">${ground}</p>`}</li>`;
 }
 /** Repères de la carte, lus par public/map.js. L'étiquette donne la neige d'ici 7 jours, sinon d'ici 2 jours ; la plus enneigée passe devant. */
@@ -86,17 +92,17 @@ export function skiMarks(say: Say, known: Ski, now: number) {
   return {
     days: known.snowLater ? 7 : known.snowSoon ? 2 : null, when: hourText(say, known, now),
     marks: { type: 'FeatureCollection', features: MOUNTAINS.map(({ name, at, url }, i) => {
-      const { weather, snow, ground } = textsOf(say, known, i);
+      const { weather, snow, ground, runs } = textsOf(say, known, i, now);
       const fall = snows?.[i] ?? null;
-      return { type: 'Feature', geometry: { type: 'Point', coordinates: at }, properties: { kind: 'hill', key: `s${i}`, lon: at[0], lat: at[1], order: -(fall ?? -1), price: fall === null ? '–' : say('{v} cm', { v: say.number(fall) }), head: name, headOf: 'fr', label: weather, text: snow, ...(ground && { more: ground }), ...(url && { url }) } };
+      return { type: 'Feature', geometry: { type: 'Point', coordinates: at }, properties: { kind: 'hill', key: `s${i}`, lon: at[0], lat: at[1], order: -(fall ?? -1), price: fall === null ? '–' : say('{v} cm', { v: say.number(fall) }), head: name, headOf: 'fr', label: weather, text: snow, ...(runs && { runs }), ...(ground && { more: ground }), ...(url && { url }) } };
     }) },
   };
 }
 const hourText = (say: Say, known: Ski, now: number) => { const time = clock(say, 'America/Toronto', now); return `${say('Température et vent prévus {when}.', { when: time.soon(known.t) })} ${say('Le sommet est souvent plus froid et plus venteux.')}`; };
-const OPEN = 'Le nom mène au site de la montagne, pour les pistes et les remontées ouvertes.';
+const OPEN = 'Nous prenons les pistes ouvertes sur le site des stations qui permettent la lecture automatique. Pour les autres, et pour les remontées, le nom mène au site de la montagne.';
 
 /** Fragment d'une page de lieu, lu par public/app.js. */
-export const skiBlock = (say: Say, at: Point, known: Ski, now: number): Html => html`<ul>${mountainsNear(at).map(({ i, away }) => mountainRow(say, known, i, away))}</ul>
+export const skiBlock = (say: Say, at: Point, known: Ski, now: number): Html => html`<ul>${mountainsNear(at).map(({ i, away }) => mountainRow(say, known, i, away, now))}</ul>
 <p class="soft">${hourText(say, known, now)} ${say(OPEN)}</p>
 <p><a class="more" href="${say.base}${SKI_PATH}">${say('Toutes les montagnes de ski')}</a></p>`;
 
@@ -107,5 +113,5 @@ export function skiList(say: Say, known: Ski | null, now: number): Html {
   return html`<section class="panel"><h2>${say(known.snowLater ? 'Le plus de neige d’ici 7 jours' : 'Le plus de neige d’ici 2 jours')}</h2>
 ${best.length ? html`<ul class="facts">${best.map(({ name, v }) => html`<li><bdi lang="fr">${name}</bdi> <b>${cm(say, v)}</b></li>`)}</ul>` : missing(say(known.snowLater || known.snowSoon ? 'Presque pas de neige prévue sur les montagnes.' : 'La prévision de la neige ne se charge pas.'))}
 <p class="soft">${hourText(say, known, now)} ${say(OPEN)}</p></section>
-${Object.keys(REGIONS).map((region) => html`<section class="ski panel"><h2><bdi lang="fr">${region}</bdi></h2><ul>${MOUNTAINS.map((one, i) => one.region === region && mountainRow(say, known, i, null))}</ul></section>`)}`;
+${Object.keys(REGIONS).map((region) => html`<section class="ski panel"><h2><bdi lang="fr">${region}</bdi></h2><ul>${MOUNTAINS.map((one, i) => one.region === region && mountainRow(say, known, i, null, now))}</ul></section>`)}`;
 }

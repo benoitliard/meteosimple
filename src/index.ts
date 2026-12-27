@@ -9,6 +9,7 @@ import { KP_URL, RIVALS, afternoons, curiousBlock, groundTime, groundUrl, nights
 import type { Compared, Curious, Rival } from './curious.ts';
 import { cloudHours, nightAt, nightBlock } from './night.ts';
 import type { NightSky } from './night.ts';
+import { collectRuns, runsOf } from './runs.ts';
 import { MOUNTAINS, SKI_PATH, skiBlock, skiHour, skiMarks, skiSteps } from './ski.ts';
 import type { Ski } from './ski.ts';
 import { windAt } from '../public/wind.js';
@@ -314,6 +315,11 @@ async function cloudsAt(ctx: ExecutionContext, at: Point, t: number): Promise<nu
   const grid = await skyGrid(ctx, 'nuages', run, hour);
   return grid.ok ? skyAt('nuages', new Uint8Array(await grid.arrayBuffer()), ...at) : null;
 }
+/** La météo des montagnes et les pistes ouvertes. Sans les pistes, la météo sert quand même. */
+async function readSlopes(env: Env, ctx: ExecutionContext): Promise<Ski> {
+  const [ski, runs] = await Promise.all([readSki(ctx), orNull(reuse(ctx, 'pistes', () => runsOf(env.HISTORY, seconds()), 5 * MINUTE))]);
+  return { ...ski.data, runs: runs?.data ?? {} };
+}
 
 async function seaGrid(ctx: ExecutionContext, kind: SeaKind, run: number, t: number): Promise<Response> {
   if (!isBlowing((await readForecast(ctx, kind)).data, run, t)) return json({ error: 'Heure non offerte.' }, 404);
@@ -372,12 +378,12 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (!place) return json({ error: 'Lieu inconnu.' }, 404);
     return kept(ctx, `soir/${say.lang}/${place.slug}`, async () => json(nightBlock(say, place, await readNight(ctx, place), seconds()).text, 200, 600));
   }
-  if (pathname === '/api/ski') return json(skiMarks(say, (await readSki(ctx)).data, seconds()), 200, 300);
+  if (pathname === '/api/ski') return json(skiMarks(say, await readSlopes(env, ctx), seconds()), 200, 300);
   if (pathname.startsWith('/api/ski/')) {
     const place = placeOf(pathname.slice('/api/ski/'.length));
-    return place ? json(skiBlock(say, place.at, (await readSki(ctx)).data, seconds()).text, 200, 300) : json({ error: 'Lieu inconnu.' }, 404);
+    return place ? json(skiBlock(say, place.at, await readSlopes(env, ctx), seconds()).text, 200, 300) : json({ error: 'Lieu inconnu.' }, 404);
   }
-  if (pathname === SKI_PATH) return page(skiPage(say, origin, await orNull(readSki(ctx).then(({ data }) => data)), seconds()));
+  if (pathname === SKI_PATH) return page(skiPage(say, origin, await orNull(readSlopes(env, ctx)), seconds()));
   if (pathname === '/recherche') {
     const query = (searchParams.get('q') ?? '').slice(0, 80);
     const found = find(slugs().map((slug) => placeOf(slug) as Place), query, 20);
@@ -455,6 +461,8 @@ export default {
     }
   },
   async scheduled(_event, env) {
-    await collect(env.HISTORY, seconds(), async (url) => (await download(url, 'json')).text());
+    const read = (type: string) => async (url: string) => (await download(url, type)).text();
+    const done = await Promise.allSettled([collect(env.HISTORY, seconds(), read('json')), collectRuns(env.HISTORY, seconds(), read('html'))]);
+    for (const one of done) if (one.status === 'rejected') throw one.reason;
   },
 } satisfies ExportedHandler<Env>;
