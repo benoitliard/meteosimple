@@ -17,6 +17,7 @@ import { CHARGERS_URL, gasUrl, parseChargers, parseGas } from './energy.ts';
 import { collect, dayOf, pastOf, weekBlock, weekOf } from './history.ts';
 import { dailyUrl, hourlyUrl, observedAt, parseDaily, parseHourly } from './observed.ts';
 import type { Observed } from './observed.ts';
+import { OUTAGE_VERSION_URL, outagesBlock, outagesMap, outagesUrl, parseOutages, parseVersion } from './outages.ts';
 import { guess, placeOf, slugs, zoneOf } from './places.ts';
 import type { Place, Point } from './places.ts';
 import { FLASHES_URL, GRID, NEXT_URL, SATELLITE_URL, TIMES_URL, coverUrl, isOffered, isSeen, lastTime, nextTimes, satelliteTimes, satelliteUrl, parseCover, parseRun, parseTimes, tileUrl } from './radar.ts';
@@ -76,6 +77,11 @@ async function readFires(ctx: ExecutionContext) {
   ]);
   return { fires, bans: [open, access] };
 }
+/** Deux lectures : l'heure de la liste, puis la liste. */
+const readOutages = (ctx: ExecutionContext) => reuse(ctx, 'pannes', async () => {
+  const { version, t } = parseVersion(await (await download(OUTAGE_VERSION_URL, 'json')).text());
+  return parseOutages(await (await download(outagesUrl(version), 'json')).text(), t);
+}, 5 * MINUTE);
 const readBuoys = (ctx: ExecutionContext) => reuse(ctx, 'bouees', async () => parseBuoys(await (await download(buoysUrl(seconds()), 'json')).text()), 60 * MINUTE);
 const readStations = (ctx: ExecutionContext) => shared(ctx, 'eau', STATIONS_URL, 'json', parseStations, 15 * MINUTE);
 const readMarine = (ctx: ExecutionContext, { official }: Say) => shared(ctx, `maritime/${official}`, MARINE_URL, 'json', (body) => parseMarine(body, official), 15 * MINUTE);
@@ -462,6 +468,14 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   const [, smoked, smokedAt] = /^\/api\/fumee\/(\d{10})\/(\d{10})\.bin$/.exec(pathname) ?? [];
   if (smokedAt) return smokeGrid(ctx, Number(smoked), Number(smokedAt));
   if (pathname === '/api/feux') return kept(ctx, `carte/feux/${say.lang}`, async () => json(firesMap(say, await readFires(ctx), seconds()), 200, 300));
+  if (pathname === '/api/pannes') {
+    const known = outagesMap(say, (await readOutages(ctx)).data, seconds());
+    return known ? json(known, 200, 120) : json({ error: 'Liste des pannes trop vieille.' }, 503);
+  }
+  if (pathname.startsWith('/api/pannes/')) {
+    const place = placeOf(pathname.slice('/api/pannes/'.length));
+    return place ? json(outagesBlock(say, place, (await orNull(readOutages(ctx)))?.data ?? null, seconds()).text, 200, 120) : json({ error: 'Lieu inconnu.' }, 404);
+  }
   if (pathname === '/api/bouees') return json(buoysBlock(say, await readBuoys(ctx), seconds()).text, 200, 300);
   if (pathname === HELPERS_PATH) return page(helpersPage(say, origin));
   if (pathname === '/fleuve') return page(riverPage(say, origin, await orNull(readMarine(ctx, say)), searchParams.get('port'), seconds()));

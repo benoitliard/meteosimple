@@ -99,6 +99,9 @@ function style(places, box) {
     { id: 'hill-dots', type: 'circle', source: 'marks', filter: only('hill'), paint: { 'circle-radius': 5, 'circle-color': '#1f5fa8', 'circle-stroke-width': 1.5, 'circle-stroke-color': '#ffffff' } },
     // Sous les noms, donc placées après eux : une borne ne cache jamais une ville.
     { id: 'chargers', type: 'symbol', source: 'marks', filter: only('charger'), layout: { 'icon-image': ['case', ['get', 'fast'], 'fast', 'slow'], 'icon-size': 0.68, 'icon-padding': 1, 'symbol-sort-key': ['get', 'order'] } },
+    // Sous les noms des villes. La plus petite passe par-dessus : une grande panne ne la cache pas. De loin, les points rapetissent : une tempête en compte plus de mille.
+    { id: 'outages', type: 'circle', source: 'marks', filter: only('outage'), layout: { 'circle-sort-key': ['-', ['get', 'clients']] },
+      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, ['interpolate', ['linear'], ['log10', ['max', 1, ['get', 'clients']]], 0, 2.5, 2, 4, 3, 7, 4.5, 14], 8, ['interpolate', ['linear'], ['log10', ['max', 1, ['get', 'clients']]], 0, 5, 2, 8, 3, 13, 4.5, 22], 11, ['interpolate', ['linear'], ['log10', ['max', 1, ['get', 'clients']]], 0, 8, 2, 12, 3, 17, 4.5, 28]], 'circle-color': css('--outage'), 'circle-opacity': 0.85, 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 5, 0.5, 9, 2], 'circle-stroke-color': '#ffffff' } },
     { id: 'names', type: 'symbol', source: 'places', layout: {
       'text-field': ['get', 'name'], 'text-font': ['Barlow Bold', 'Barlow'], 'text-size': 15, 'symbol-sort-key': ['get', 'rank'],
       'text-variable-anchor': ['left', 'right', 'top', 'bottom', 'top-left', 'bottom-left', 'top-right', 'bottom-right'], 'text-radial-offset': 0.6, 'text-justify': 'auto',
@@ -164,7 +167,7 @@ export async function createMap(container, { places, box, limits, bounds, label 
   const dark = matchMedia('(prefers-color-scheme: dark)');
   const repaint = () => { for (const [id, property, name] of COLORS) if (!(drawn.photo && ['shore', 'border'].includes(id))) map.setPaintProperty(id, property, css(name)); };
   dark.addEventListener('change', repaint);
-  const TOUCH = ['road', 'road-closed', 'pins', 'stations', 'cameras', 'groups', 'fires', 'gas', 'chargers', 'hills', 'hill-dots'];
+  const TOUCH = ['road', 'road-closed', 'pins', 'stations', 'cameras', 'groups', 'fires', 'gas', 'chargers', 'hills', 'hill-dots', 'outages'];
   for (const id of TOUCH) {
     map.on('mousemove', id, () => { map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', id, () => { map.getCanvas().style.cursor = ''; });
@@ -225,7 +228,7 @@ export async function createMap(container, { places, box, limits, bounds, label 
     async marksAt({ x, y }) {
       const under = (reach, layers) => [...new globalThis.Map(map.queryRenderedFeatures([[x - reach, y - reach], [x + reach, y + reach]], { layers }).map(({ properties }) => [properties.key, properties])).values()];
       const [group] = map.queryRenderedFeatures([[x - 4, y - 4], [x + 4, y + 4]], { layers: ['groups'] });
-      const pins = under(8, ['pins', 'stations', 'cameras', 'fires', 'gas', 'chargers', 'hills', 'hill-dots']);
+      const pins = under(8, ['pins', 'stations', 'cameras', 'fires', 'gas', 'chargers', 'hills', 'hill-dots', 'outages']);
       if (group && !pins.some(({ kind }) => kind === 'note')) { // un avertissement passe avant le groupe qu'il recouvre
         const source = map.getSource('cameras');
         const { cluster_id: id, point_count: count } = group.properties;

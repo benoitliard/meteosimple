@@ -301,6 +301,7 @@ function watchSections() {
   const later = (id, path, failure) => { const box = $(id); if (box) nearScreen(box, () => fill(box, `${path}/${box.dataset.slug}`, failure)); };
   later('past', 'derniers', tr('Les derniers jours sont indisponibles pour le moment.'));
   later('night', 'soir', tr('Le ciel de cette nuit est indisponible pour le moment.'));
+  later('outages', 'pannes', tr('Impossible de vérifier les pannes pour le moment.'));
   later('slopes', 'ski', tr('La météo des montagnes est indisponible pour le moment.'));
   const curious = $('curious');
   if (curious) nearScreen(curious, () => {

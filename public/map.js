@@ -23,7 +23,7 @@ const STEP = 500; // ms par image
 const FADE = 250;
 const PAUSE = 1500;
 const HOUR = 3600;
-const LAYERS = [['radar', 'Radar'], ['satellite', 'Satellite et foudre'], ['neige', 'Neige'], ['temperature', 'Température'], ['nuages', 'Nuages'], ['wind', 'Vent'], ['ski', 'Ski'], ['roads', 'Circulation'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée'], ['oiseaux', 'Oiseaux']];
+const LAYERS = [['radar', 'Radar'], ['satellite', 'Satellite et foudre'], ['neige', 'Neige'], ['temperature', 'Température'], ['nuages', 'Nuages'], ['wind', 'Vent'], ['ski', 'Ski'], ['roads', 'Circulation'], ['pannes', 'Pannes'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée'], ['oiseaux', 'Oiseaux']];
 const RIVER_LAYERS = [['vagues', 'Vagues'], ['courants', 'Courants'], ['glaces', 'Glaces'], ['eau', 'Eau'], ['wind', 'Vent']];
 const RIVER_LIMITS = [-74.6, 45, SEA.box[2], 51.5];
 /** Du moins au plus : [à partir de (%), mots]. */
@@ -48,6 +48,7 @@ const LEGENDS = {
   smoke: [['foyer vu par satellite', 'fire'], ['feux à ciel ouvert interdits', 'ban-open'], ['accès à la forêt interdit', 'ban-access']],
   satellite: [['éclairs des 10 dernières minutes', 'flash']],
   ski: [],
+  pannes: [['panne : plus le point est gros, plus elle touche de clients', 'outage']],
   charger: [['borne rapide', 'plug-fast'], ['borne de niveau 2', 'plug-slow']],
   water: [['normal', 'water-normal'], ['en surveillance', 'water-watch'], ['inondation mineure', 'water-minor'], ['moyenne', 'water-medium'], ['majeure', 'water-major'], ['état inconnu', 'water-unknown']],
 };
@@ -588,6 +589,7 @@ export function start(section) {
   const readBirds = once(async () => parseBirds(await get('/oiseaux.json?v=3')));
   const readGas = lasting(async () => { const data = await get('/api/essence'); const known = readEnergy(data); return { date: data.date, ...known, marks: energyMarks(known, ENERGY_WORDS) }; });
   const readSki = lasting(() => get(`${base}/api/ski`));
+  const readOutages = lasting(() => get(`${base}/api/pannes`));
   const readRoads = lasting(() => get(`${base}/api/routes`));
   const readWater = lasting(() => get(`${base}/api/eau`));
   const readWinds = lasting(() => get('/api/vent'));
@@ -671,6 +673,16 @@ export function start(section) {
         basemap.map.getCanvas().setAttribute('aria-label', tr('Carte des montagnes de ski autour de {name}', { name }));
         return true;
       }
+      if (mode === 'pannes') {
+        const { t, count, clients, marks } = await wait(readOutages());
+        if (mine !== turn || ended) return false;
+        basemap.setMarks(marks);
+        const values = { n: count.toLocaleString(locale), clients: clients.toLocaleString(locale) };
+        time.textContent = shown(count ? tr(count > 1 ? '{n} pannes au Québec' : '{n} panne au Québec', values) : tr('Aucune panne signalée au Québec'));
+        status.textContent = `${count ? `${shown(tr('Clients sans courant : {clients}.', values))} ` : ''}${tr('Liste faite à {time}.', { time: clockOf(t) })}${count ? ` ${tr('Touche un point pour les détails.')}` : ''}`;
+        basemap.map.getCanvas().setAttribute('aria-label', tr('Carte des pannes d’électricité autour de {name}', { name }));
+        return true;
+      }
       const [data, flow, energy] = await wait(Promise.all([mode === 'roads' ? readRoads() : readWater(), flowing ? readFlow().catch((error) => { console.warn('Courants :', error); return null; }) : null,
         mode === 'roads' && (over.gas || over.charger) ? readGas().catch((error) => { console.warn('Essence et bornes :', error); return SILENT; }) : null]));
       if (mine !== turn || ended) return false;
@@ -690,7 +702,7 @@ export function start(section) {
       basemap.map.getCanvas().setAttribute('aria-label', tr(mode === 'roads' ? 'Carte des routes autour de {name}' : 'Carte des cours d’eau autour de {name}', { name }));
       return true;
     } catch (error) {
-      if (mine === turn && !ended) failed(error, line?.failure ?? (mode === 'ski' ? tr('La météo des montagnes est indisponible pour le moment.') : mode === 'roads' ? tr('L’état des routes ne se charge pas.') : tr('Les cours d’eau ne se chargent pas.')));
+      if (mine === turn && !ended) failed(error, line?.failure ?? (mode === 'ski' ? tr('La météo des montagnes est indisponible pour le moment.') : mode === 'pannes' ? tr('Impossible de vérifier les pannes pour le moment.') : mode === 'roads' ? tr('L’état des routes ne se charge pas.') : tr('Les cours d’eau ne se chargent pas.')));
       return false;
     }
   }
@@ -731,7 +743,7 @@ export function start(section) {
 
   /** Seulement sur demande : changer d'onglet garde la place et le zoom. Le radar se lit de loin, une route de près. */
   function fit() {
-    const reach = { roads: CLOSE, water: WATER, ski: WATER, smoke: SMOKY, oiseaux: SMOKY }[mode] ?? first;
+    const reach = { roads: CLOSE, water: WATER, ski: WATER, pannes: WATER, smoke: SMOKY, oiseaux: SMOKY }[mode] ?? first;
     basemap?.map.fitBounds(around(reach), { duration: still.matches ? 0 : 600 });
   }
   /** Barre de couleurs et ses repères. */
@@ -768,6 +780,7 @@ export function start(section) {
       radar: [tr('Sans couleur, le radar ne détecte rien, ou la zone est hors de sa portée.')],
       roads: [`${tr('Données de Québec 511. Un nombre réunit des caméras voisines : touche-le. Avant de partir, vérifie sur le site officiel :')} `, node('a', { href: `https://www.quebec511.info/${lang === 'fr' ? 'fr' : 'en'}/`, rel: 'noopener' }, 'Québec 511'), '.',
         ...(over.gas ? [' ', `${tr('Ordinaire, en cents le litre, dans chaque station à 7 h ce matin-là : le prix a pu changer. Touche un prix pour les détails.')} ${tr('Source : Régie de l’énergie, données simplifiées, licence CC-BY 4.0.')}`] : []), ...(over.charger ? [' ', `${tr('Bornes du Circuit électrique seulement. La carte ne dit pas si elles sont libres. Touche une borne pour les détails.')} ${tr('Source : Circuit électrique, données simplifiées, licence CC-BY 4.0.')}`] : [])],
+      pannes: [`${tr('Chaque panne est placée à un seul point, au milieu du secteur touché. Certaines villes ont leur propre réseau, comme Sherbrooke, Joliette ou Alma : leurs pannes peuvent manquer.')} ${tr('Source : Hydro-Québec, données simplifiées, licence CC BY-NC 4.0.')} `, node('a', { href: 'https://infopannes.hydroquebec.com/', rel: 'noopener' }, tr('Vérifier ton adresse chez Hydro-Québec')), '.'],
       water: [tr('Un état inconnu ne veut pas dire normal. Source : Vigilance, sécurité publique du Québec.')],
     };
     const scale = [];

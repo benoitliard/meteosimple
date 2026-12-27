@@ -82,7 +82,7 @@ ${SUPPORT && supportBlock(say, SUPPORT)}
     open: link(say.official === 'fr' ? 'https://ouvert.canada.ca/fr/licence-du-gouvernement-ouvert-canada' : 'https://open.canada.ca/en/open-government-licence-canada', say('licence du gouvernement ouvert')),
     cc: link(`https://creativecommons.org/licenses/by/4.0/deed.${say.lang}`, say('licence CC-BY 4.0')),
     vigilance: link('https://www.donneesquebec.ca/recherche/dataset/station-et-bassin-debit-niveau-grand-public', 'Vigilance'),
-  })} ${say('Interdictions liées aux feux de forêt : ministère de la Sécurité publique du Québec, tracés simplifiés, licence CC-BY 4.0.')} ${say('Prix de l’essence : Régie de l’énergie, et bornes de recharge : Circuit électrique, données simplifiées, licence CC-BY 4.0. Indice Kp des aurores : NOAA, domaine public.')} ${say('Qualité de l’air hors de Montréal, Québec et Gatineau : ministère de l’Environnement du Québec, données simplifiées, licence CC-BY 4.0.')} ${say('Observations d’oiseaux : eBird, publié par GBIF, données simplifiées, licence CC-BY 4.0.')}</p>
+  })} ${say('Interdictions liées aux feux de forêt : ministère de la Sécurité publique du Québec, tracés simplifiés, licence CC-BY 4.0.')} ${say('Prix de l’essence : Régie de l’énergie, et bornes de recharge : Circuit électrique, données simplifiées, licence CC-BY 4.0. Indice Kp des aurores : NOAA, domaine public.')} ${say('Qualité de l’air hors de Montréal, Québec et Gatineau : ministère de l’Environnement du Québec, données simplifiées, licence CC-BY 4.0.')} ${say('Pannes d’électricité : Hydro-Québec, données simplifiées, licence CC BY-NC 4.0.')} ${say('Observations d’oiseaux : eBird, publié par GBIF, données simplifiées, licence CC-BY 4.0.')}</p>
 ${say.lang !== 'fr' && html`<p>${say('Environnement Canada publie en français et en anglais. Québec 511 et Vigilance publient certains textes en français seulement. Ces textes officiels ne sont pas traduits ici.')}</p>`}
 <p>${say('Aucun compte, aucun témoin. L’accueil estime ta ville selon ta connexion Internet. Ta position exacte ne quitte pas ton appareil. Tes lieux, ta langue et ta dernière ville y sont gardés : le serveur reçoit seulement le nom des lieux, pour lire leur météo. La vidéo d’une caméra vient directement de Québec 511.')}</p>
 </footer>
@@ -122,7 +122,7 @@ ${alertBlock(say, place, alerts, now, time)}</div>
 ${sides(say, place, city, now, time, quality, roads, water, observed)}`;
 }
 
-const PARTS = (say: Say): Anchor[] => [['heures', say('Prochaines heures')], ['jours', say('Prochains jours')], ['derniers', say('Derniers jours')], ['soir', say('Ciel ce soir')], ['carte', say('Carte')], ['ski', say('Ski')], ['routes', say('Routes')], ['maree', say('Marée')], ['eau', say('Cours d’eau')], ['curieux', say('Pour les curieux')]];
+const PARTS = (say: Say): Anchor[] => [['heures', say('Prochaines heures')], ['jours', say('Prochains jours')], ['derniers', say('Derniers jours')], ['soir', say('Ciel ce soir')], ['carte', say('Carte')], ['ski', say('Ski')], ['pannes', say('Pannes d’électricité')], ['routes', say('Routes')], ['maree', say('Marée')], ['eau', say('Cours d’eau')], ['curieux', say('Pour les curieux')]];
 /** Les sections d'un lieu, les mêmes à l'accueil et sur sa page. Deux colonnes sur grand écran ; au téléphone, public/style.css les met dans l'ordre d'intérêt. */
 function sides(say: Say, place: Place, city: Copy<City> | null, now: number, time: Clock, quality: Quality | null, roads: Roads | null, water: Water | null, observed: Observed | null): Html {
   const current = city && currentAt(city.data, place.at, now);
@@ -134,6 +134,7 @@ ${forecast(say, place, city, now, time)}
 <section id="curieux" class="panel"><h2>${say('Pour les curieux')}</h2><div id="curious" class="later" data-slug="${place.slug}"><p class="soft">${say('Lecture des records et des modèles…')}</p></div></section></div>
 <div class="side">${mapBlock(say, place)}
 ${isSkiSeason(now) && mountainsNear(place.at).length > 0 && html`<section id="ski" class="ski panel"><h2>${say('Ski')}</h2><div id="slopes" data-slug="${place.slug}"><p class="soft">${say('Lecture de la météo des montagnes…')}</p></div></section>`}
+<section id="pannes" class="outages panel"><h2>${say('Pannes d’électricité')}</h2><div id="outages" data-slug="${place.slug}"><p class="soft">${say('Lecture des pannes…')}</p></div></section>
 ${roads && roadsBlock(say, roads, now, time)}
 ${water && waterBlock(say, water, time)}
 <nav id="autour" class="panel" aria-labelledby="alentours"><h2 id="alentours">${say('Aux alentours')}</h2><ul class="cities plain">${nearby(place, 6).map(({ slug, name: town, away }) => html`<li><a href="${say.base}/${slug}"><span>${town}</span><span class="soft">${say('{v} km', { v: say.number(Math.max(1, away)) })}</span></a></li>`)}</ul></nav></div>`;

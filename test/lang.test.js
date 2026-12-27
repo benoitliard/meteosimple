@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { CLOUD_LEVELS } from '../public/sky.js';
 import { SMOKE_LEVELS } from '../public/smoke.js';
 import { BIRDS } from '../public/birds.js';
+import { outagesBlock } from '../src/outages.ts';
 import { TEXTS as BROWSER } from '../public/texts.js';
 import { SAY, clock, languageOf } from '../src/lang.ts';
 import { moonAt } from '../src/moon.ts';
@@ -73,6 +74,7 @@ const CURIOUS = (now) => ({
   days: [0, 1, 2, 3, 4].map((i) => now + i * 86400), models: [{ rival: 'gdps', run: now, temps: [1, 2, 3, 4, 5], rains: [0, 3, 12, null, null] }, { rival: 'geml', run: now, temps: [2, 2, 2, 2, null], rains: null }, { rival: 'rdps', run: now, temps: [2, 2, null, null, null], rains: [1, 5, null, null, null] }],
 });
 const NIGHT = (now) => ({ kp: Array.from({ length: 24 }, (_, i) => ({ t: Math.floor(now / 10800) * 10800 + i * 10800, kp: 5 })), clouds: [20, 90], auroraClouds: [20, 90, null] });
+const OUTAGES = (now) => ({ t: now, list: [['équipe au travail', 'bris d’équipement'], ['travaux assignés', 'mauvais temps'], ['équipe en route', 'végétation'], [null, null]].map(([state, cause], i) => ({ at: placeOf('quebec').at, clients: i + 1, since: now - 3600 * (1 + i * 60), until: i ? now + 86400 * 3 * i : null, state, cause })) });
 const each = (value) => MOUNTAINS.map(() => value);
 const SKI = (now) => ({ t: now + 3600, temps: each(-8), winds: each(22), soon: now, later: now, snowSoon: each(0.7), snowLater: each(14), ground: [{ at: [-71.39, 47.03], cm: 60, change: 0 }] });
 test('pages : traduites, sans mot français hors des textes marqués', () => {
@@ -85,7 +87,7 @@ test('pages : traduites, sans mot français hors des textes marqués', () => {
     const roads = { segments: [], events: [], works: [], cameras: [], sure: false, season: true, at: now };
     const water = { stations: null, zone: null, port: 'rimouski', marine: false, stationsAt: null, marineAt: null };
     const pages = [cityPage(say, 'https://x', quebec, { data: city, at: now, failing: true }, null, now, null, roads, water, { humidity: null, pressure: null, sight: { km: 16.09, most: true, away: 9 }, ceiling: { value: 'none', away: 0.4 }, yesterday: { high: 6, low: -0.9, away: 9 } }), homePage(say, 'https://x', [], false, null), searchPage(say, 'https://x', 'zzz', []), tideBlock(say, 'rimouski', null, null, now).text, supportBlock(say, 'https://x').text,
-      helpersPage(say, 'https://x'), curiousBlock(say, quebec, CURIOUS(now), now).text, nightBlock(say, quebec, NIGHT(now), now).text, weekBlock(say, quebec, [{ id: '1', name: 'X', at: quebec.at, days: [{ day: '2026-12-24', high: 2, low: -3, gust: 40, rain: 4.5, snow: 12, hours: 24 }] }], now).text, weekBlock(say, quebec, [], now).text, skiBlock(say, quebec.at, SKI(now), now).text, skiPage(say, 'https://x', SKI(now), now), hereBlock(say, quebec, { data: city, at: now, failing: false }, null, now, null, roads, water).text, riverPage(say, 'https://x', null, null, now), buoysBlock(say, { data: [{ id: 'IML-7', t: now - 60, at: [-66.2, 49.24], wind: 20, gust: 30, from: 270, air: 5, water: 4, waves: 1, highest: 2 }], at: now, failing: true }, now).text];
+      helpersPage(say, 'https://x'), curiousBlock(say, quebec, CURIOUS(now), now).text, nightBlock(say, quebec, NIGHT(now), now).text, weekBlock(say, quebec, [{ id: '1', name: 'X', at: quebec.at, days: [{ day: '2026-12-24', high: 2, low: -3, gust: 40, rain: 4.5, snow: 12, hours: 24 }] }], now).text, weekBlock(say, quebec, [], now).text, outagesBlock(say, placeOf('sherbrooke'), OUTAGES(now), now).text, outagesBlock(say, quebec, OUTAGES(now), now).text, outagesBlock(say, quebec, null, now).text, skiBlock(say, quebec.at, SKI(now), now).text, skiPage(say, 'https://x', SKI(now), now), hereBlock(say, quebec, { data: city, at: now, failing: false }, null, now, null, roads, water).text, riverPage(say, 'https://x', null, null, now), buoysBlock(say, { data: [{ id: 'IML-7', t: now - 60, at: [-66.2, 49.24], wind: 20, gust: 30, from: 270, air: 5, water: 4, waves: 1, highest: 2 }], at: now, failing: true }, now).text];
     for (const page of pages) {
       const visible = page.replace(/<head>.*<\/head>/s, '').replace(/<footer.*<\/footer>/s, '').replace(/<ul class="langs".*?<\/ul>/s, '').replace(/<option.*?<\/option>/gs, '').replace(/<bdi lang="fr">.*?<\/bdi>/gs, '').replace(/<[^>]+>/g, ' ').replace(/Météo simple|Québec|Montréal/g, '');
       assert.doesNotMatch(visible, /[àçèêùœ]|\b(?:avis|aucun|vent|neige|pluie|nuit|jour|météo|routes?|prévisions?)\b/i, `${lang} : ${visible.match(/.{0,40}(?:[àçèêùœ]|\b(?:avis|aucun|vent|neige|pluie|nuit|jour|météo|routes?|prévisions?)\b).{0,40}/i)?.[0]}`);
