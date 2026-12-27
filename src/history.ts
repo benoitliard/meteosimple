@@ -113,8 +113,12 @@ export interface Week { id: string; name: string; at: Point; days: PastDay[] }
 /** Les derniers jours complets de toutes les stations. Une seule lecture sert à tous les lieux : le coût ne suit pas le nombre de visiteurs. */
 export async function weekOf(db: D1Database, now: number): Promise<Week[]> {
   const today = startOf(dayOf(now)); // fin de la dernière journée complète
+  // Le rattrapage remonte le temps : la plus vieille journée peut être lue à moitié. Son maximum serait faux.
+  const first = (await db.prepare('SELECT MIN(t) AS t FROM reads').all<{ t: number | null }>()).results[0]?.t ?? now;
+  const whole = dayOf(first + DAY - HOUR);
+  const from = dayOf(today - (SHOWN - 1) * DAY);
   const { results } = await db.prepare(`SELECT s.id, s.name, s.lon, s.lat, d.day, d.high, d.low, d.gust, d.rain, d.snow, d.hours
-    FROM stations s CROSS JOIN days d ON d.station = s.id AND d.day BETWEEN ? AND ? ORDER BY s.id, d.day DESC`).bind(dayOf(today - (SHOWN - 1) * DAY), dayOf(today)).all<{ id: string; name: string; lon: number; lat: number } & PastDay>();
+    FROM stations s CROSS JOIN days d ON d.station = s.id AND d.day BETWEEN ? AND ? ORDER BY s.id, d.day DESC`).bind(from > whole ? from : whole, dayOf(today)).all<{ id: string; name: string; lon: number; lat: number } & PastDay>();
   const found = new Map<string, Week>();
   for (const { id, name, lon, lat, ...day } of results) {
     const one = found.get(id) ?? { id, name, at: [lon, lat] as Point, days: [] };

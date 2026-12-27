@@ -409,7 +409,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   if (pathname.startsWith('/api/derniers/')) {
     const place = placeOf(pathname.slice('/api/derniers/'.length));
     if (!place) return json({ error: 'Lieu inconnu.' }, 404);
-    return json(weekBlock(say, place, (await reuse(ctx, `derniers/${dayOf(seconds())}`, () => weekOf(env.HISTORY, seconds()), 60 * MINUTE)).data, seconds()).text, 200, 600);
+    return json(weekBlock(say, place, (await reuse(ctx, `derniers2/${dayOf(seconds())}`, () => weekOf(env.HISTORY, seconds()), 60 * MINUTE)).data, seconds()).text, 200, 600);
   }
   if (pathname.startsWith('/api/soir/')) {
     const place = placeOf(pathname.slice('/api/soir/'.length));

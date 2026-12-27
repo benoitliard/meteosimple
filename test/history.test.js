@@ -67,6 +67,9 @@ test('derniers jours : bilans complets seulement, station la plus proche, trou d
   for (let i = 0; i < 9; i++) await collect(db, NOW, source);
   const list = await weekOf(db, NOW);
   assert.deepEqual([list.length, list[0].days.map(({ day }) => day)], [120, ['2026-12-25']]);
+  const half = memory(); // 32 heures lues : il en manque une au 25 décembre
+  for (let i = 0; i < 8; i++) await collect(half, NOW, source);
+  assert.deepEqual([half.count('days'), (await weekOf(half, NOW)).length], [120, 0]);
   const day = (name, more) => ({ day: name, high: 2.4, low: -7.6, gust: null, rain: 9.5, snow: null, hours: 24, ...more });
   const place = placeOf('baie-saint-paul');
   const week = [{ id: 'b', name: 'LOIN', at: [-70.3, 47.5], days: [day('2026-12-25')] }, { id: 'a', name: 'BAIE-ST-PAUL', at: place.at, days: [day('2026-12-25'), day('2026-12-24', { rain: null })] }];
