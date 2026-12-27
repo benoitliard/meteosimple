@@ -4,7 +4,7 @@ import { Html, html, icon, facts, missing } from './html.ts';
 import { moonAt, moonEvents, nextFull, nextNew } from './moon.ts';
 import { LANGS } from '../public/words.js';
 import type { Lang } from '../public/words.js';
-import { DRAFTS } from '../public/drafts.js';
+import { DRAFTS, momentWords } from '../public/drafts.js';
 import { SAY, TRIES, clock } from './lang.ts';
 import type { Clock, Say } from './lang.ts';
 import { distance, placeOf, slugs, zoneOf, fullName, nearby } from './places.ts';
@@ -293,6 +293,7 @@ function nowBlock(say: Say, place: Place, city: City, current: NonNullable<Retur
   const dayOf = (t: number) => date.format(t * 1000);
   return html`<section class="panel now" data-sky="${sky}"><div class="big"><p class="temp">${say.degrees(temp)}</p>${icon(sky)}</div>
 <p class="say">${condition && say.label(condition)}${measured?.feels != null && html` <span>${say('Ressenti {v}', { v: say.degrees(measured.feels) })}</span>`}</p>
+${say.draft && html`<ul class="moment">${momentWords(say.draft, { day: clock(SAY.fr, zoneOf(place.at), now).weekday(now), condition, wind, temp }).map(([word, text]) => html`<li><strong lang="${say.draft as string}">${word}</strong> <span>${text}</span></li>`)}</ul>`}
 ${ahead && html`<p class="ahead">${aheadText(say, ahead, time)}</p>`}
 <p class="soft">${station ? say.rich((current as { away: number }).away >= 2 ? 'Mesuré {when}, station {station}, à {km} km' : 'Mesuré {when}, station {station}', station)
     : say('Prévision pour cette heure : aucune mesure récente à moins de 25 km')}</p></section>

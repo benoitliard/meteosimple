@@ -168,10 +168,11 @@ export function weekBlock(say: Say, place: Place, list: Week[], now: number): Ht
   const { days } = near;
   const yesterday = new Intl.DateTimeFormat('en-CA', { timeZone: zone, dateStyle: 'short' }).format((now - DAY) * 1000);
   const date = new Intl.DateTimeFormat(say.locale, { timeZone: 'UTC', weekday: 'short', day: 'numeric' });
+  const dayOf = (t: number) => (say.draft ? `${say.label(new Intl.DateTimeFormat('fr-CA', { timeZone: 'UTC', weekday: 'long' }).format(t))} ${new Date(t).getUTCDate()}` : date.format(t));
   const columns = ([['Max.', '°C', 'high'], ['Min.', '°C', 'low'], ['Pluie', 'mm', 'rain'], ['Rafale', 'km/h', 'gust'], ['Neige au sol', 'cm', 'snow']] as const)
     .filter(([, , key]) => days.some((day) => day[key] !== null) && (key !== 'snow' || days.some(({ snow }) => (snow ?? 0) >= 1)));
   const wet = columns.some(([, , key]) => key === 'rain');
   return html`<div class="scroll past" tabindex="0" role="region" aria-label="${say('Derniers jours')}"><table><thead><tr><th scope="col"><span class="sr">${say('Jour')}</span></th>${columns.map(([name, unit]) => html`<th scope="col">${say(name)} <span class="soft">${unit}</span></th>`)}</tr></thead>
-<tbody>${days.map((day) => html`<tr><th scope="row">${day.day === yesterday ? say('Hier') : date.format(Date.parse(`${day.day}T12:00:00Z`))}</th>${columns.map(([, , key]) => { const value = day[key]; return html`<td>${value === null ? '–' : say.number(value, key === 'rain' && value % 1 ? 1 : 0)}</td>`; })}</tr>`)}</tbody></table></div>
+<tbody>${days.map((day) => html`<tr><th scope="row">${day.day === yesterday ? say('Hier') : dayOf(Date.parse(`${day.day}T12:00:00Z`))}</th>${columns.map(([, , key]) => { const value = day[key]; return html`<td>${value === null ? '–' : say.number(value, key === 'rain' && value % 1 ? 1 : 0)}</td>`; })}</tr>`)}</tbody></table></div>
 <p class="soft">${say('Station {name}, à {km} km. Une journée va de {hour} à la même heure le lendemain.', { name: titled(near.name.replace(/\s*\(.*\)$/, '')), km: say.number(near.away), hour: clock(say, zone, now).hour(startOf((days[0] as PastDay).day)) })}${wet && html` ${say('La pluie comprend la neige fondue.')}`}</p>`;
 }

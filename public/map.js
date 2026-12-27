@@ -5,7 +5,7 @@ import { BIRDS, BIRD_BOX, BIRD_SCALE, PERIODS, bestMonths, birdColors, birdOf, d
 import { cameraPage, openCamera } from './camera.js';
 import { AROUND, cheapest, energyMarks, nearestFast, readEnergy, routeTo } from './energy.js';
 import { LAND, NO_RADAR, latOf, lonOf, xOf, yOf } from './geo.js';
-import { base, lang, locale, shown, tr } from './lang.js';
+import { base, dayName, lang, locale, shown, tr } from './lang.js';
 import { tint, typesOf } from './nextradar.js';
 import { NEAR, lately, parseQuakes, quakesNear, quakesUrl } from './quakes.js';
 import { KINDS, SEA, bytesOf, seaAt, seaColors } from './sea.js';
@@ -358,7 +358,7 @@ export function start(section) {
 
   const clockOf = (t) => new Date(t * 1000).toLocaleTimeString(locale, { timeZone, hour: 'numeric', minute: '2-digit', ...(lang === 'en' ? { hour12: true } : { hourCycle: 'h23' }) }).replace(/([ap])\.m\./, '$1m').replaceAll(' ', '\u00a0');
   const dateOf = (t) => new Date(t * 1000).toLocaleDateString('fr-CA', { timeZone });
-  const dayOf = (t) => (dateOf(t) === dateOf(seconds()) ? '' : `${new Date(t * 1000).toLocaleDateString(locale, { timeZone, weekday: 'long' })}${tr(', ')}`);
+  const dayOf = (t) => (dateOf(t) === dateOf(seconds()) ? '' : `${dayName(new Date(t * 1000).toLocaleDateString(locale, { timeZone, weekday: 'long' }))}${tr(', ')}`);
   const wait = async (work) => { busy += 1; spinner.hidden = false; try { return await work; } finally { busy -= 1; spinner.hidden = busy > 0 ? false : true; } };
 
   // Prévision en grilles, une par heure : le vent et les couches du fleuve.

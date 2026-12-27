@@ -8,18 +8,25 @@ export const DRAFTS = {
     name: 'Atikamekw nehiromowin', french: 'Atikamekw', hello: 'Kwei', from: 'Wiktionnaire (CC BY-SA 4.0) et Wikidata (CC0)',
     words: {
       lundi: 'ockorkananiwon', mardi: 'nicw kicikaw', mercredi: 'nicto kicikaw', jeudi: 'new kicikaw', vendredi: 'tcipaiatikw kicikaw', samedi: 'mari kicikaw', dimanche: 'manactakaniwon',
-      demain: 'wapake', Vent: 'rotin', Neige: 'sokipon', Pluie: 'kimiwon', Printemps: 'miroskamin', Eau: 'nipi',
+      'Aujourd\'hui': 'ke kicikak', demain: 'wapake', Hier: 'otakocik', nuit: 'e tipiskak', Brouillard: 'pikiskan', 'Aurores boréales': 'wawacte', Aurores: 'wawacte', Vent: 'rotin', Neige: 'sokipon', Pluie: 'kimiwon', Printemps: 'miroskamin', Eau: 'nipi',
     },
-    more: { 'aujourd’hui': 'ke kicikak', hier: 'otakocik', 'il fait froid': 'kisinaw', nuage: 'osko', soleil: 'pisimw', nord: 'kiwetinok', sud: 'cawonok', est: 'wapanok', ouest: 'nakapehonok', 'été': 'nipin', hiver: 'pipon', lac: 'sakihikan', merci: 'mikwetc' },
+    more: { 'il fait froid': 'kisinaw', nuage: 'osko', brume: 'kickonoc', glace: 'maskomi', feu: 'ickote', oiseau: 'pirecic', jour: 'kicikaw', 'après-demain': 'awoswapake', automne: 'takwakin', soleil: 'pisimw', nord: 'kiwetinok', sud: 'cawonok', est: 'wapanok', ouest: 'nakapehonok', 'été': 'nipin', hiver: 'pipon', lac: 'sakihikan', merci: 'mikwetc' },
   },
   iu: {
     name: 'ᐃᓄᒃᑎᑐᑦ', french: 'Inuktitut', hello: null, from: 'M.-A. Mahieu, 2021 (CC BY-NC 4.0), Wiktionnaire (CC BY-SA 4.0) et Wikidata (CC0)',
     words: {
       lundi: 'ᐊᓪᓕᕇᕐᑐᑦ', mardi: 'ᐁᑉᐱᑐᑦ', mercredi: 'ᐱᖓᑦᓯᑐᑦ', jeudi: 'ᓯᑕᒻᒥᑐᑦ', vendredi: 'ᓂᕿᑦᓯᑐᑦ', samedi: 'ᐊᓪᓕᖏᓱᖓᕐᑐᑦ', dimanche: 'ᐊᓪᓕᑐᑦ',
-      demain: 'ᖃᐅᑉᐸᑦ', 'En ce moment': 'ᒫᓐᓇ', Vent: 'ᐊᓄᕆ', Neige: 'ᖃᓐᓂᖅ', Eau: 'ᐃᒪᖅ',
+      'Aujourd\'hui': 'ᐅᓪᓗᒥ', demain: 'ᖃᐅᑉᐸᑦ', Hier: 'ᐃᑉᐸᓴᖅ', nuit: 'ᐅᓐᓄᐊᖅ', Brouillard: 'ᑕᒃᑐᒃ', Bruine: 'ᒥᓂᔪᖅ', Pluie: 'ᒪᖁᒃᑐᖅ', Printemps: 'ᐅᐱᕐᖔᖅ', 'Aurores boréales': 'ᐊᖅᓴᕐᓂᖅ', Aurores: 'ᐊᖅᓴᕐᓂᖅ', 'En ce moment': 'ᒫᓐᓇ', Vent: 'ᐊᓄᕆ', Neige: 'ᖃᓐᓂᖅ', Eau: 'ᐃᒪᖅ',
     },
-    more: { 'aujourd’hui': 'ᐅᓪᓗᒥ', hier: 'ᐃᑉᐸᓴᖅ', nuage: 'ᓄᕗᔭᖅ', soleil: 'ᓯᕿᓂᖅ', 'rivière': 'ᑰᒃ', lac: 'ᑕᓯᖅ' },
+    more: { nuage: 'ᓄᕗᔭᖅ', tonnerre: 'ᑲᓪᓕᖅ', foudre: 'ᑲᓪᓕᑕᖅ', 'arc-en-ciel': 'ᑲᑕᐅᔭᖅ', glace: 'ᓯᑯ', 'neige au sol': 'ᐊᐳᑦ', jour: 'ᐅᓪᓗᖅ', matin: 'ᐅᓪᓛᖅ', soir: 'ᐅᓐᓄᒃ', 'été': 'ᐊᐅᔭᖅ', automne: 'ᐅᑭᐊᖅ', hiver: 'ᐅᑭᐅᖅ', mer: 'ᑕᕆᐅᖅ', 'étoile': 'ᐅᓪᓗᕆᐊᖅ', oiseau: 'ᑎᖕᒥᐊᖅ', soleil: 'ᓯᕿᓂᖅ', 'rivière': 'ᑰᒃ', lac: 'ᑕᓯᖅ' },
   },
 };
 /** Texte à écrire : le mot de l'essai, sinon le français. */
 export const drafted = (draft, text) => (draft && Object.hasOwn(DRAFTS[draft].words, text) ? DRAFTS[draft].words[text] : text);
+/** Le temps qu'il fait, un mot à la fois : [mot, sens]. Pas de phrase, car la grammaire n'est pas la nôtre. Seulement ce qui est observé ou prévu pour cette heure, jamais un « possible ». */
+export function momentWords(draft, { day, condition, wind, temp }) {
+  const { words, more } = DRAFTS[draft];
+  const is = (pattern) => pattern.test(condition ?? '') && !/possib|probab|risque/i.test(condition);
+  return [[day, true], ['Neige', is(/neige/i)], ['Pluie', is(/pluie/i)], ['Bruine', is(/bruine/i)], ['Brouillard', is(/brouillard/i)], ['nuage', is(/nuage|couvert/i)], ['soleil', is(/ensoleill|soleil/i)], ['Vent', (wind ?? 0) >= 20], ['il fait froid', temp !== null && temp <= -10]]
+    .filter(([text, now]) => now && (words[text] ?? more[text])).map(([text]) => [words[text] ?? more[text], text.toLowerCase()]);
+}

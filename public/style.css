@@ -50,6 +50,9 @@ main, .side, #here { display: grid; grid-template-columns: minmax(0, 1fr); align
 .drop small { display: block; font-size: 14px; font-weight: 400; color: var(--soft); }
 .drop a.soft { font-size: 15px; line-height: 1.25; padding-block: 6px; }
 /* Essai dans une langue autochtone */
+.moment { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 12px 0 14px; padding: 0; list-style: none; }
+.moment strong { display: block; font-size: 20px; line-height: 1.25; }
+.moment span { font-size: 14px; color: #e3ebf2; }
 .try .panel { margin-bottom: 12px; }
 .try p { margin: 0 0 8px; }
 .try summary { min-height: 44px; padding: 10px 0; cursor: pointer; font-weight: 700; }

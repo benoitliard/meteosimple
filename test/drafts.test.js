@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { DRAFTS } from '../public/drafts.js';
+import { DRAFTS, momentWords } from '../public/drafts.js';
 import { TEXTS as BROWSER } from '../public/texts.js';
 import { SAY, TRIES, clock, languageOf } from '../src/lang.ts';
 import { cityPage } from '../src/pages.ts';
@@ -11,6 +11,8 @@ import { parseAlerts } from '../src/weather.ts';
 import { TEXTS as SERVER } from '../src/texts.ts';
 
 const DAYS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+/** Mots des bulletins d'Environnement Canada, remplacés seulement s'ils sont seuls. */
+const FORECAST = ["Aujourd'hui", 'Brouillard', 'Bruine'];
 const NOW = Date.UTC(2026, 11, 28, 17) / 1000; // un lundi
 
 test('essais : chaque adresse mène à sa langue, le reste demeure en français', () => {
@@ -23,7 +25,7 @@ test('essais : chaque adresse mène à sa langue, le reste demeure en français'
 
 test('essais : un mot remplace un texte qui existe, les sept jours y sont, et l’inuktitut est en syllabique', () => {
   for (const { words } of Object.values(DRAFTS)) {
-    for (const text of Object.keys(words)) assert.ok(DAYS.includes(text) || text in SERVER || text in BROWSER, text);
+    for (const text of Object.keys(words)) assert.ok(DAYS.includes(text) || FORECAST.includes(text) || text in SERVER || text in BROWSER, text);
     assert.ok(DAYS.every((day) => words[day]));
   }
   for (const word of Object.values({ ...DRAFTS.iu.words, ...DRAFTS.iu.more })) assert.match(word, /^\p{Script=Canadian_Aboriginal}+$/u);
@@ -51,4 +53,18 @@ test('essais : un avis officiel reste tout en français, même son jour', () => 
   const block = (say) => String(cityPage(say, 'https://x', placeOf('quebec'), null, { data: all, at: NOW, failing: false }, NOW)).match(/<div class="alerts">.*?<\/details><\/div>/s)[0];
   assert.match(block(SAY.fr), /dimanche/);
   assert.equal(block(TRIES.atj), block(SAY.fr));
+});
+
+test('essais : le temps du moment, un mot à la fois, sans rien affirmer d’incertain', () => {
+  const texts = (draft, condition, wind, temp) => momentWords(draft, { day: 'lundi', condition, wind, temp }).map(([, text]) => text).join();
+  assert.equal(texts('atj', 'Faible neige', 30, -15), 'lundi,neige,vent,il fait froid');
+  assert.equal(texts('iu', 'Généralement nuageux', 5, -15), 'lundi,nuage');
+  assert.equal(texts('atj', 'Possibilité de neige', null, null), 'lundi');
+  assert.equal(texts('atj', null, null, null), 'lundi');
+});
+
+test('essais : le jour d’un bulletin est traduit, avec ou sans majuscule', () => {
+  assert.equal(TRIES.atj.label('Lundi'), 'ockorkananiwon');
+  assert.equal(TRIES.iu.label("Aujourd'hui"), 'ᐅᓪᓗᒥ');
+  assert.equal(SAY.fr.label('Lundi'), 'Lundi');
 });

@@ -36,6 +36,7 @@ export interface Say {
 }
 
 const ARROWS: Record<string, string> = { N: 'شمال', S: 'جنوب', E: 'شرق', W: 'غرب' };
+const DAY = /^(lun|mar|mercre|jeu|vendre|same)di$|^dimanche$/i;
 function speak(lang: Lang, draft: Draft | null = null): Say {
   const tag = draft ?? lang;
   const [locale, official] = [LOCALES[lang], lang === 'fr' ? 'fr' : 'en'] as const;
@@ -46,7 +47,7 @@ function speak(lang: Lang, draft: Draft | null = null): Say {
   return Object.assign(say, {
     draft, tag, lang, locale, official, base: tag === 'fr' ? '' : `/${tag}`, foreign: official === lang ? '' as const : html` lang="${official}" dir="ltr"`,
     rich: (text: string, values: Record<string, Html | string | number>) => html`${phrase(TEXTS, lang, text).split(/(\{\w+\})/).map((part) => { const value = values[part.slice(1, -1)]; return value !== undefined && part.startsWith('{') ? (value instanceof Html ? value : show(String(value))) : show(part); })}`,
-    label: (text: string) => (lang === 'es' || lang === 'ar' ? labelIn(lang, text) : null) ?? drafted(draft, text),
+    label: (text: string) => (lang === 'es' || lang === 'ar' ? labelIn(lang, text) : null) ?? (draft && DAY.test(text) ? drafted(draft, text.toLowerCase()) : drafted(draft, text)),
     quote: (text: string | null) => mark(text ?? '', official),
     french: (text: string) => mark(text, 'fr'),
     number, percent: (v: number) => `${number(v)}${lang === 'fr' || lang === 'es' ? '\u00a0' : ''}%`,
