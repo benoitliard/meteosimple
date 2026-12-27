@@ -457,9 +457,13 @@ function watchTide() {
 }
 watchSections();
 const copy = $('copy');
-if (copy && navigator.clipboard) {
+const canShare = copy?.dataset.share !== undefined && Boolean(navigator.share);
+if (copy && (navigator.clipboard || canShare)) {
   copy.hidden = false;
-  copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(copy.dataset.copy); copy.textContent = tr('Copié'); } catch { getSelection().selectAllChildren(copy.previousElementSibling); } });
+  copy.addEventListener('click', async () => {
+    if (canShare) return navigator.share({ title: document.title, url: copy.dataset.copy }).catch(() => {}); // menu fermé sans choisir
+    try { await navigator.clipboard.writeText(copy.dataset.copy); copy.textContent = tr('Copié'); } catch { getSelection().selectAllChildren(copy.previousElementSibling); }
+  });
 }
 const buoys = $('buoys');
 if (buoys) nearScreen(buoys, () => fill(buoys, 'bouees', tr('Bouées indisponibles pour le moment.'), buoysUrl(Date.now() / 1000)));

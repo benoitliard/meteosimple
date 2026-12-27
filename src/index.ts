@@ -3,7 +3,7 @@ import type { BanKind } from './fire.ts';
 import { firesMap, roadsMap, waterMap } from './map.ts';
 import { SAY, languageOf } from './lang.ts';
 import type { Say } from './lang.ts';
-import { HELPERS_PATH, helpersPage, alertName, briefRow, buoysBlock, cityPage, hereBlock, homePage, isChecked, messagePage, riverPage, searchPage, skiPage, surgeBlock, tideBlock, safe } from './pages.ts';
+import { HELPERS_PATH, INSTALL_PATH, helpersPage, installPage, alertName, briefRow, buoysBlock, cityPage, hereBlock, homePage, isChecked, messagePage, riverPage, searchPage, skiPage, surgeBlock, tideBlock, safe } from './pages.ts';
 import type { Brief, Water } from './pages.ts';
 import { AURORA_URL, KP_URL, RIVALS, afternoons, curiousBlock, groundTime, groundUrl, nightsOf, parseAurora, parseGround, parseKp, parseRecords, parseSnowRecords, recordsUrl, rivalTimesUrl, rivalUrl, sample, mornings, perDay, rainUrl } from './curious.ts';
 import type { Compared, Curious, Rival } from './curious.ts';
@@ -557,6 +557,7 @@ async function route(request: Request, env: Env, ctx: Asker): Promise<Response> 
     return place ? json(outagesBlock(say, place, (await orNull(readOutages(ctx)))?.data ?? null, seconds()).text, 200, 120) : json({ error: 'Lieu inconnu.' }, 404);
   }
   if (pathname === HELPERS_PATH) return page(helpersPage(say, origin));
+  if (pathname === INSTALL_PATH) return page(installPage(say, origin));
   if (pathname === '/fleuve') {
     const marine = await orNull(readMarine(quick, say));
     return pageOf(quick, safe(() => riverPage(say, origin, marine, searchParams.get('port'), seconds()), () => riverPage(say, origin, null, searchParams.get('port'), seconds())));
@@ -576,7 +577,7 @@ async function route(request: Request, env: Env, ctx: Asker): Promise<Response> 
     return json(surgeBlock(say, port, surge, seconds()).text, 200, surge ? 300 : 30);
   }
   if (pathname === '/sitemap.xml') {
-    const urls = ['', '/en', '/es', '/ar'].flatMap((base) => [base || '/', `${base}/fleuve`, `${base}${SKI_PATH}`, `${base}${HELPERS_PATH}`, ...slugs().map((slug) => `${base}/${slug}`)]).map((path) => `<url><loc>${origin}${path}</loc></url>`).join('');
+    const urls = ['', '/en', '/es', '/ar'].flatMap((base) => [base || '/', `${base}/fleuve`, `${base}${SKI_PATH}`, `${base}${HELPERS_PATH}`, `${base}${INSTALL_PATH}`, ...slugs().map((slug) => `${base}/${slug}`)]).map((path) => `<url><loc>${origin}${path}</loc></url>`).join('');
     return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`, { headers: { 'content-type': 'application/xml', 'cache-control': 'public, max-age=86400' } });
   }
   const place = placeOf(pathname.slice(1));

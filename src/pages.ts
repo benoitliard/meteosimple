@@ -37,6 +37,7 @@ const urlIn = (say: Say, path: string) => (path === '/' ? say.base || '/' : `${s
 
 const RIVER_PATH = '/fleuve';
 export const HELPERS_PATH = '/assistants';
+export const INSTALL_PATH = '/installer'; // adresse à envoyer à quelqu'un
 /** Page de dons. Sans adresse, le site ne montre rien. */
 const SUPPORT: string | null = null;
 type Anchor = [id: string, title: string];
@@ -49,6 +50,9 @@ function draftBlock(say: Say, path: string): Html {
 }
 
 interface Page { title: string; description: string; path: string; origin: string; body: Html; data?: object; index?: boolean; query?: string; parts?: Anchor[] }
+/** Étapes d'installation : les mêmes dans le menu et dans la page à envoyer. */
+const IPHONE = (say: Say) => html`<ol><li>${say('Ouvre cette page dans Safari.')}</li><li>${say('Touche Partager. Sur un iPhone récent, ce bouton peut être dans le menu ⋯.')}</li><li>${say('Fais défiler la liste, choisis « Sur l’écran d’accueil », puis « Ajouter ».')}</li></ol>`;
+const ANDROID = (say: Say) => html`<ol><li>${say('Ouvre cette page dans Chrome.')}</li><li>${say('Touche le menu ⋮, en haut à droite.')}</li><li>${say('Choisis « Ajouter à l’écran d’accueil », puis « Installer ».')}</li></ol>`;
 function layout(say: Say, { title, description, path, origin, body, data, index = true, query = '', parts = [] }: Page): string {
   // Sans réponse d'une source, sa section manque : le menu ne mène qu'à ce qui est sur la page. À l'accueil, le lieu peut changer : public/app.js refait ce tri.
   const shown = parts.map(([id, name]) => ({ id, name, here: body.text.includes(` id="${id}"`) })).filter(({ here }) => here || path === '/');
@@ -96,12 +100,13 @@ ${data && facts(data)}
 <h2>${say('Installer l’app')}</h2>
 <details>
   <summary>${say('Sur iPhone ou iPad')}</summary>
-  <ol><li>${say('Ouvre cette page dans Safari.')}</li><li>${say('Touche Partager. Sur un iPhone récent, ce bouton peut être dans le menu ⋯.')}</li><li>${say('Fais défiler la liste, choisis « Sur l’écran d’accueil », puis « Ajouter ».')}</li></ol>
+  ${IPHONE(say)}
 </details>
 <details>
   <summary>${say('Sur Android')}</summary>
-  <ol><li>${say('Ouvre cette page dans Chrome.')}</li><li>${say('Touche le menu ⋮, en haut à droite.')}</li><li>${say('Choisis « Ajouter à l’écran d’accueil », puis « Installer ».')}</li></ol>
+  ${ANDROID(say)}
 </details>
+<a href="${say.base}${INSTALL_PATH}">${say('Page à envoyer à quelqu’un')}</a>
 </div>
 </nav>
 ${say.draft && draftBlock(say, path)}
@@ -235,6 +240,19 @@ ${steps([say('Ouvre chatgpt.com/plugins, touche « + », puis « Add custom MCP 
 <section class="panel"><h2>Gemini</h2><p>${say('Google commence à offrir cette option, d’abord aux États-Unis selon les premiers essais. Elle n’est peut-être pas encore dans ton compte au Québec.')}</p>
 ${steps([say('Sur gemini.google.com, ouvre les réglages, puis les applications connectées.'), say('Cherche « + Custom ». S’il n’y est pas, ton compte n’y a pas encore droit.'), say('Colle l’adresse, puis accepte et connecte.')])}</section>
 <p class="soft">${say('Étapes vérifiées en décembre 2026. Ces menus changent souvent. L’assistant peut se tromper : pour ta sécurité, lis les avis officiels.')}</p></main>`,
+  });
+}
+
+export function installPage(say: Say, origin: string): string {
+  const address = `${origin}${say.base}${INSTALL_PATH}`;
+  return layout(say, {
+    origin, path: INSTALL_PATH, title: say('Installer Météo simple sur ton téléphone'), description: say('Les étapes pour mettre Météo simple sur ton écran d’accueil, avec un iPhone ou un Android.'),
+    body: html`<main class="text"><h1 class="lead">${say('Installer Météo simple sur ton téléphone')}</h1>
+<section class="panel"><h2>${say('Sur iPhone ou iPad')}</h2>${IPHONE(say)}</section>
+<section class="panel"><h2>${say('Sur Android')}</h2>${ANDROID(say)}</section>
+<section class="panel"><p>${say('Dans Facebook, Messenger ou Instagram, touche d’abord le menu ⋯, puis ouvre la page dans Safari ou Chrome.')}</p>
+<p>${say('Météo simple s’ouvre alors d’un toucher, depuis ton écran d’accueil. C’est gratuit, sans compte et sans boutique d’applications.')}</p>
+<p class="soft">${say('Adresse à envoyer')}</p><p class="address"><code dir="ltr">${address}</code><button id="copy" type="button" data-copy="${address}" data-share hidden>${say('Envoyer ces instructions')}</button></p></section></main>`,
   });
 }
 
