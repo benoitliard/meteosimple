@@ -1,5 +1,5 @@
 {
-  "name": "Météo simple", "short_name": "Météo", "lang": "fr-CA", "start_url": "/", "display": "standalone",
+  "name": "Météo simple", "short_name": "Météo simple", "lang": "fr-CA", "id": "/", "start_url": "/", "scope": "/", "display": "standalone",
   "background_color": "#edf1f4", "theme_color": "#edf1f4",
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },

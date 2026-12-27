@@ -321,22 +321,24 @@ function forecastBlock(say: Say, place: Place, city: City, now: number, time: Cl
   const [low, high] = [Math.min(...temps), Math.max(...temps)];
   const amountsOf = ({ day, night }: { day?: Part; night?: Part }) => ((day ?? night) as Part).amounts.length ? ((day ?? night) as Part).amounts.map(say.amount) : (night?.amounts ?? []).map((amount) => say('{v} la nuit', { v: say.amount(amount) }));
   const textOf = ({ day, night }: { day?: Part; night?: Part }) => html`<p${say.foreign}>${((day ?? night) as Part).text}</p>${day && night && html`<p${say.foreign}><strong>${capital(night.name)}${say.official === 'fr' ? '\u00a0' : ''}:</strong> ${night.text}</p>`}`;
-  const row = ({ day, night }: { day?: Part; night?: Part }) => {
+  // Un jour du bulletin va de 12 h UTC à 12 h UTC, environ de 7 h à 7 h. Émis la nuit, il commence la veille.
+  const dateOf = (i: number) => time.date((Math.floor((city.issued - 9 * 3600) / 86400) + i) * 86400 + 12 * 3600);
+  const row = ({ day, night }: { day?: Part; night?: Part }, i: number) => {
     const main = (day ?? night) as Part;
     const amounts = amountsOf({ day, night });
     const [a, b] = [day?.temp ?? null, night?.temp ?? null];
-    return html`<details><summary><span class="name">${capital(say.label(main.name))}</span>${icon(main.sky)}<span class="mid"><span class="soft">${main.short && say.label(main.short)}</span>${amounts.length > 0 && html`<span class="amount">${capital(amounts.join(say(', ')))}</span>`}${a !== null && b !== null && span(Math.min(a, b), Math.max(a, b), low, high)}</span><b>${say.degrees(main.temp)}</b><span class="soft low">${day && night && html`<span class="sr">${say('nuit')} </span>${say.degrees(night.temp)}`}</span></summary>
+    return html`<details><summary><span class="name">${capital(say.label(main.name))} <small class="soft">${dateOf(i)}</small></span>${icon(main.sky)}<span class="mid"><span class="soft">${main.short && say.label(main.short)}</span>${amounts.length > 0 && html`<span class="amount">${capital(amounts.join(say(', ')))}</span>`}${a !== null && b !== null && span(Math.min(a, b), Math.max(a, b), low, high)}</span><b>${say.degrees(main.temp)}</b><span class="soft low">${day && night && html`<span class="sr">${say('nuit')} </span>${say.degrees(night.temp)}`}</span></summary>
 ${textOf({ day, night })}</details>`;
   };
   // Téléphone : tous les jours côte à côte, et le texte d'un seul. Grand écran : la liste.
   const pick = ({ day, night }: { day?: Part; night?: Part }, i: number) => {
     const main = (day ?? night) as Part;
-    return html`<label><input class="sr" type="radio" name="jour" value="${String(i)}"${i === 0 && ' checked'}><span class="sr">${capital(say.label(main.name))}${say(', ')}${main.short && say.label(main.short)}${say(', ')}</span><span aria-hidden="true">${shortName(say, main, Boolean(day))}</span>${icon(main.sky)}<b>${say.degrees(main.temp)}</b><span class="soft">${day && night ? html`<span class="sr">${say('nuit')} </span>${say.degrees(night.temp)}` : '\u00a0'}</span></label>`;
+    return html`<label><input class="sr" type="radio" name="jour" value="${String(i)}"${i === 0 && ' checked'}><span class="sr">${capital(say.label(main.name))} ${dateOf(i)}${say(', ')}${main.short && say.label(main.short)}${say(', ')}</span><span aria-hidden="true">${shortName(say, main, Boolean(day))}<small class="soft">${dateOf(i).replace(/\D/g, '')}</small></span>${icon(main.sky)}<b>${say.degrees(main.temp)}</b><span class="soft">${day && night ? html`<span class="sr">${say('nuit')} </span>${say.degrees(night.temp)}` : '\u00a0'}</span></label>`;
   };
-  const chosen = ({ day, night }: { day?: Part; night?: Part }) => {
+  const chosen = ({ day, night }: { day?: Part; night?: Part }, i: number) => {
     const main = (day ?? night) as Part;
     const amounts = amountsOf({ day, night });
-    return html`<div><p><strong>${capital(say.label(main.name))}</strong>${amounts.length > 0 && html` <span class="amount">${capital(amounts.join(say(', ')))}</span>`}</p>${textOf({ day, night })}</div>`;
+    return html`<div><p><strong>${capital(say.label(main.name))}</strong> <span class="soft">${dateOf(i)}</span>${amounts.length > 0 && html` <span class="amount">${capital(amounts.join(say(', ')))}</span>`}</p>${textOf({ day, night })}</div>`;
   };
   const near = place.stationDistance < 5 && place.stationName === place.name;
   const issued = { name: place.stationName, km: say.number(place.stationDistance), when: time.when(city.issued) };

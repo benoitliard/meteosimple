@@ -138,3 +138,17 @@ test('radar prévu : seuls les calculs récents sont offerts', () => {
   assert.ok(!isOffered(run, run - 3600, nextTimes(run - 3600)[0]) && !isOffered(run, run, run + 60) && !isOffered(run, run + 360, run + 1080));
   assert.match(tileUrl(run + 720, [0, 0], run), /Extrapolation.*dim_reference_time=2026-12-25T03:36:00Z/);
 });
+
+test('prochains jours : chaque date tombe sur le jour nommé par le bulletin', () => {
+  const page = cityPage(SAY.fr, 'https://x', placeOf('quebec'), { data: city, at: now, failing: false }, null, now);
+  const shown = [...page.matchAll(/<summary><span class="name">(\S+)[^<]*<small class="soft">([^<]+)<\/small>/g)];
+  assert.equal(shown.length, city.days.length);
+  const dates = shown.map((_, i) => new Date((Math.floor((city.issued - 9 * 3600) / 86400) + i) * 86400_000));
+  const as = (options, date) => new Intl.DateTimeFormat('fr-CA', { timeZone: 'UTC', ...options }).format(date);
+  let named = 0;
+  shown.forEach(([, name, date], i) => {
+    assert.equal(date, as({ day: 'numeric', month: 'short' }, dates[i]));
+    if (/di$|^dimanche/i.test(name)) { named += 1; assert.equal(name.toLowerCase(), as({ weekday: 'long' }, dates[i])); }
+  });
+  assert.ok(named >= 4);
+});

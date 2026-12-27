@@ -91,6 +91,8 @@ export function clock(say: Say, zone: string, now: number) {
   const far = (t: number) => (t - now > 12 * 3600 ? weekday(t) : ''); // au-delà de 12 h, l'heure seule serait ambiguë
   return {
     time: whole, weekday, hour,
+    /** « 28 déc. », « Dec. 28 » */
+    date: format({ day: 'numeric', month: 'short' }),
     /** « à 5 h 00 », ou « mercredi à 16 h 00 » pour un autre jour. */
     when: (t: number) => (today(t) ? words.at(whole(t)) : `${words.on(weekday(t))} ${words.at(whole(t))}`),
     soon: (t: number) => (today(t) ? words.at(whole(t)) : `${day(t) === next ? say('demain') : words.on(weekday(t))} ${words.at(whole(t))}`),
