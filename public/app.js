@@ -115,7 +115,11 @@ const STAY = '.search, .title, .intro, .whole, h1, h2, #derniers, #soir, #curieu
 /** Remplace les enfants de `live` par ceux de `next`, sauf STAY, sans changer l'ordre. Un élément pareil reste en place, ouvert s'il l'était. */
 function merge(live, next) {
   const stay = [...live.children].filter((child) => child.matches(STAY));
-  const looks = (child) => child.outerHTML.replaceAll(' open=""', '');
+  const looks = (child) => {
+    const copy = child.cloneNode(true);
+    for (const added of copy.querySelectorAll('.slide')) added.remove();
+    return copy.outerHTML.replaceAll(' open=""', '');
+  };
   const before = new Map([...live.children].filter((child) => !stay.includes(child)).map((child) => [looks(child), child]));
   const used = new Set();
   let fresh = [];
@@ -147,6 +151,7 @@ async function complete(read, boxes) {
         document.querySelectorAll(box).forEach((live, i) => { if (fresh[i]) merge(live, fresh[i]); });
       }
       openCameras();
+      slideHours();
       for (const link of menu.querySelectorAll('a[href^="#"]')) link.parentElement.hidden = !$(link.hash.slice(1));
       if (!late) break;
     } catch (error) { console.warn('Suite de la page :', error); }
@@ -213,6 +218,7 @@ if (here) {
       watchMap();
       watchSections();
       openCameras();
+      slideHours();
       for (const link of menu.querySelectorAll('a[href^="#"]')) link.parentElement.hidden = !$(link.hash.slice(1));
       if (response.headers.has('x-en-retard')) complete(async (round) => {
         const response = await fetch(`${base}/api/ici/${encodeURIComponent(slug)}`, patient(round));
@@ -427,6 +433,41 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && Da
 
 // Caméras de Québec 511 : la vidéo joue dans la page, une à la fois. Sans ce fichier, le lien ouvre Québec 511.
 let playing = null;
+/** Prochaines heures : deux flèches et le glissement à la souris. Au doigt, la bande défile déjà. */
+function slideHours() {
+  const hours = document.querySelector('.hours');
+  if (!hours || hours.parentElement.querySelector('.slide')) return;
+  const COLUMN = 56; // largeur d'une heure, comme .hours li dans style.css
+  const tools = Object.assign(document.createElement('div'), { className: 'slide', dir: 'ltr' }); // le temps va de gauche à droite dans toutes les langues
+  const [back, next] = [['m15 18-6-6 6-6', tr('Heures précédentes'), -1], ['m9 18 6-6-6-6', tr('Heures suivantes'), 1]].map(([path, text, way]) => {
+    const button = Object.assign(document.createElement('button'), { type: 'button', title: text, innerHTML: drawing(path) });
+    button.setAttribute('aria-label', text);
+    button.addEventListener('click', () => {
+      const step = Math.max(1, Math.floor(hours.clientWidth / COLUMN) - 2) * COLUMN; // deux heures restent à l'écran, comme repère
+      hours.scrollBy({ left: way * step, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    });
+    return button;
+  });
+  tools.append(back, next);
+  const draw = () => {
+    const rest = hours.scrollWidth - hours.clientWidth;
+    tools.hidden = rest < 2;
+    back.setAttribute('aria-disabled', String(hours.scrollLeft < 2));
+    next.setAttribute('aria-disabled', String(hours.scrollLeft > rest - 2));
+  };
+  hours.before(tools);
+  hours.addEventListener('scroll', draw, { passive: true });
+  new ResizeObserver(draw).observe(hours);
+  let from = null;
+  hours.addEventListener('pointerdown', (event) => {
+    if (event.pointerType !== 'mouse' || event.button || event.offsetY > hours.clientHeight) return; // plus bas : la barre de défilement
+    from = event.clientX + hours.scrollLeft;
+    hours.setPointerCapture(event.pointerId);
+  });
+  hours.addEventListener('pointermove', (event) => { if (from !== null) hours.scrollLeft = from - event.clientX; });
+  for (const end of ['pointerup', 'pointercancel']) hours.addEventListener(end, () => { from = null; });
+}
+slideHours();
 function openCameras() {
   for (const link of document.querySelectorAll('a[data-camera]')) {
     const name = link.textContent;

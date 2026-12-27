@@ -162,6 +162,7 @@ export const TEXTS: Table = {
   '{v} de pluie': ['{v} of rain', '{v} de lluvia', '{v} من المطر'],
   '{v} de neige': ['{v} of snow', '{v} de nieve', '{v} من الثلج'],
   '{v} par endroits': ['{v} in places', '{v} en algunos lugares', '{v} في بعض الأماكن'],
+  'Quantités en caractères minces : estimation des modèles d’Environnement Canada, d’un matin à l’autre. Moins sûre après 2 jours, ou quand il fait près de 0°.': ['Amounts in light type: estimate from Environment Canada’s models, from one morning to the next. Less certain after 2 days, or when it is close to 0°.', 'Cantidades en letra fina: estimación de los modelos de Environment Canada, de una mañana a la siguiente. Menos segura después de 2 días o cuando la temperatura ronda los 0°.', 'الكميات بالخط الرفيع: تقدير نماذج وزارة البيئة الكندية، من صباح إلى صباح اليوم التالي. أقل دقة بعد يومين، أو عندما تقترب الحرارة من 0°.'],
   '{v} la nuit': ['{v} at night', '{v} por la noche', '{v} ليلًا'],
   'Normales de saison : {high} le jour, {low} la nuit.': ['Seasonal normals: {high} by day, {low} at night.', 'Valores normales de la época: {high} de día, {low} de noche.', 'المعدلات الموسمية: {high} نهارًا و{low} ليلًا.'],
   'Bulletin officiel, émis {when}.': ['Official forecast, issued {when}.', 'Boletín oficial, emitido {when}.', 'نشرة رسمية، صدرت {when}.'],

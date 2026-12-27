@@ -228,6 +228,8 @@ export const TEXTS = {
   'Carte du fleuve': ['Map of the river', 'Mapa del río', 'خريطة النهر'],
   'Touche l’eau pour lire un autre endroit. Sans couleur : aucune donnée. Prévision d’Environnement Canada, ne sert pas à la navigation.': ['Tap the water to read another place. No colour: no data. Environment Canada forecast, not for navigation.', 'Toca el agua para leer otro lugar. Sin color: sin datos. Pronóstico de Environment Canada, no sirve para la navegación.', 'اضغط على الماء لقراءة مكان آخر. بلا لون: لا بيانات. توقعات وزارة البيئة الكندية، لا تُستخدم للملاحة.'],
   'Calcul de la marée…': ['Calculating the tide…', 'Calculando la marea…', 'جارٍ حساب المد والجزر…'],
+  'Heures précédentes': ['Earlier hours', 'Horas anteriores', 'الساعات السابقة'],
+  'Heures suivantes': ['Later hours', 'Horas siguientes', 'الساعات التالية'],
   'Une source est lente. La suite arrive…': ['One source is slow. The rest is on its way…', 'Una fuente está lenta. El resto ya llega…', 'أحد المصادر بطيء. البقية في الطريق…'],
   'Bouées indisponibles pour le moment.': ['Buoys unavailable right now.', 'Boyas no disponibles por ahora.', 'العوامات غير متاحة حاليًا.'],
   // Feux et fumée

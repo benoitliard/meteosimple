@@ -9,6 +9,9 @@ export interface Patience { ends: number; late: boolean }
 export interface Asker { waitUntil(work: Promise<unknown>): void; patience?: Patience }
 export const hurried = (ctx: Asker, wait = 1000): Asker & { patience: Patience } => ({ waitUntil: (work) => ctx.waitUntil(work), patience: { ends: Date.now() + wait, late: false } });
 
+/** Pour une lecture qui en contient d'autres : la page peut partir, mais la copie gardée doit être complète. */
+export const unhurried = (ctx: Asker): Asker => ({ waitUntil: (work) => ctx.waitUntil(work) });
+
 export interface Copy<T> { data: T; at: number; failing: boolean }
 export const seconds = () => Date.now() / 1000;
 export const message = (error: unknown) => (error instanceof Error ? error.message : String(error));

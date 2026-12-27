@@ -11,6 +11,10 @@ export const MODELS: Record<Model, { layer: string; every: number; reach: number
   mondial: { layer: 'GDPS_15km_Snow-Accum', every: 12 * HOUR, reach: 240 * HOUR },
 };
 export const snowTimesUrl = (model: Model) => timesUrl(MODELS[model].layer);
+/** Pluie des deux mêmes modèles, en millimètres. La pluie verglaçante n'en fait pas partie. */
+const RAIN: Record<Model, string> = { fin: 'HRDPS.CONTINENTAL_RN', mondial: 'GDPS_15km_Rain-Accum' };
+export type Fall = 'neige' | 'pluie';
+export const rainTotalUrl = (model: Model, run: number, t: number) => gridUrl(RAIN[model], run, t);
 export const snowUrl = (model: Model, run: number, t: number) => gridUrl(MODELS[model].layer, run, t);
 
 /** Heure du dernier calcul. */
@@ -69,3 +73,20 @@ export function smooth(values: Float32Array): Float32Array {
 }
 /** 1 mm d'eau donne environ 1 cm de neige : la règle d'usage, et la médiane du modèle. Un octet par case. */
 export const packSnow = (grids: { values: Float32Array; sign: 1 | -1 }[]): Uint8Array<ArrayBuffer> => Uint8Array.from({ length: SNOW_BYTES }, (_, i) => packedSnow(grids.reduce((sum, { values, sign }) => sum + sign * (values[i] as number), 0)));
+
+/** Quantités de chaque jour du bulletin, d'un matin à l'autre (12 h, temps universel). Le premier jour va de `from` au matin suivant. `null` : inconnu. */
+export interface Falls { from: number; ends: number[]; neige: (number | null)[]; pluie: (number | null)[] }
+const DAY = 24 * HOUR;
+export const endsOf = (from: number): number[] => Array.from({ length: 8 }, (_, i) => (Math.floor((from - DAY / 2) / DAY) + 1 + i) * DAY + DAY / 2);
+/** Totaux depuis `from` -> total de chaque jour. */
+export const daily = (totals: (number | null)[]): (number | null)[] => totals.map((end, i) => {
+  const start = i ? totals[i - 1] ?? null : 0;
+  return end === null || start === null ? null : Math.max(0, end - start);
+});
+/** Une estimation n'a pas la précision du bulletin : à l'unité, puis aux 5 unités. Moins d'une unité ne s'écrit pas. */
+export const roughly = (v: number): number => (v < 1 ? 0 : v < 10 ? Math.round(v) : Math.round(v / 5) * 5);
+/** 1 mm d'eau donne 1 cm de neige par temps froid, souvent moins quand elle est mouillée : une fourchette dès que le jour atteint 0°. */
+export function roughSnow(v: number, high: number | null): string {
+  const [low, most] = [roughly(high !== null && high >= 0 ? v * 0.6 : v), roughly(v)];
+  return low && low !== most ? `${low} à ${most}` : String(most);
+}

@@ -135,6 +135,18 @@ footer p + p { margin-top: 8px; }
 :is(.views, .layers) :checked + span { color: var(--ink); font-weight: 700; background: var(--page); }
 :is(.views, .layers) :focus-visible + span { outline: 2px solid var(--water); outline-offset: -2px; }
 .hours { position: relative; margin: 0 -20px; padding: 14px 20px 8px; overflow-x: auto; scrollbar-width: thin; }
+/* Le bord estompé dit que la bande continue. */
+.hourly { position: relative; }
+.hourly:has(.slide [aria-disabled=false]) .hours { --left: 0px; --right: 0px; mask-image: linear-gradient(to right, transparent, #000 var(--left), #000 calc(100% - var(--right)), transparent); }
+.hourly:has(.slide :first-child[aria-disabled=false]) .hours { --left: 48px; }
+.hourly:has(.slide :last-child[aria-disabled=false]) .hours { --right: 48px; }
+.slide { position: absolute; top: 8px; inset-inline-end: 12px; display: flex; }
+[dir=rtl] .slide { right: auto; left: 12px; } /* la bande va de gauche à droite, mais le titre est à droite */
+.slide[hidden] { display: none; }
+.slide button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: var(--ink); }
+.slide [aria-disabled=true] { opacity: .3; cursor: default; }
+@media (hover: hover) { .hours { cursor: grab; user-select: none; } .hours:active { cursor: grabbing; } }
+@media (hover: none) { .slide { display: none; } }
 .hours ul { display: flex; }
 .hours li { position: relative; flex: 0 0 56px; display: grid; justify-items: center; align-content: start; gap: 5px; height: 212px; }
 .hours .from { position: absolute; bottom: 4px; font-size: 14px; color: var(--soft); }
@@ -156,6 +168,7 @@ footer p + p { margin-top: 8px; }
 .days .name small { display: block; font-size: 14px; white-space: nowrap; }
 .days .mid { display: grid; gap: 4px; min-width: 0; padding: 6px 0; }
 .days .amount { font-size: 15px; font-weight: 700; color: var(--water); }
+.days .guess { font-weight: 400; }
 .span { width: 100%; height: 4px; border-radius: 2px; fill: var(--ink); }
 .span .rail { fill: var(--line); }
 .days b, .days .low { text-align: end; font-size: 17px; }
@@ -175,6 +188,7 @@ footer p + p { margin-top: 8px; }
   .chosen { padding-top: 12px; }
   .chosen p { padding-bottom: 8px; font-size: 16px; }
   .chosen .amount { font-weight: 700; color: var(--water); }
+  .chosen .guess { font-weight: 400; }
   @supports selector(:has(*)) { .chosen > div { display: none; } }
   .week:has(label:nth-child(1) :checked) .chosen > :nth-child(1),
   .week:has(label:nth-child(2) :checked) .chosen > :nth-child(2),

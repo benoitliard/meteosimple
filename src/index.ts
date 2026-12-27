@@ -30,10 +30,10 @@ import { SEA } from '../public/sea.js';
 import { isSky, packSky, skyTimesUrl, skyUrl } from './sky.ts';
 import type { SkyKind } from '../public/sky.js';
 import { skyAt } from '../public/sky.js';
-import { MODELS, checkSnow, isPlanned, keyOf, packSnow, parseSnowRun, partsOf, smooth, planFrom, planNow, snowTimesUrl, snowUrl, stepsOf } from './snow.ts';
-import type { Model, Plan } from './snow.ts';
+import { MODELS, checkSnow, daily, endsOf, isPlanned, rainTotalUrl, keyOf, packSnow, parseSnowRun, partsOf, smooth, planFrom, planNow, snowTimesUrl, snowUrl, stepsOf } from './snow.ts';
+import type { Fall, Falls, Model, Plan } from './snow.ts';
 import { snowAt } from '../public/snow.js';
-import { download, hurried, kept, message, reuse, seconds, shared, visitorOf } from './source.ts';
+import { download, hurried, unhurried, kept, message, reuse, seconds, shared, visitorOf } from './source.ts';
 import type { Asker, Copy } from './source.ts';
 import { DELAYS, MARINE_URL, PORTS, STATIONS_URL, parseMarine, parseSea, parseStations, portNear, seaUrl, stationsNear, SURGE, surgeAt, surgeTimes, surgesIn, tideAt, turnsOf, zoneNear } from './water.ts';
 import type { Tide } from './water.ts';
@@ -202,14 +202,14 @@ async function briefs(ctx: Asker, say: Say, places: Place[]): Promise<{ list: Br
 }
 /** Tout ce que montre un lieu, à l'accueil comme sur sa page. */
 async function readPlace(ctx: Asker, say: Say, place: Place) {
-  const [city, alerts, quality, roads, water, observed] = await Promise.all([orNull(readCity(ctx, place.station, say)), orNull(readAlerts(ctx, say)), orNull(readQuality(ctx, place, say)),
+  const [city, alerts, quality, falls, roads, water, observed] = await Promise.all([orNull(readCity(ctx, place.station, say)), orNull(readAlerts(ctx, say)), orNull(readQuality(ctx, place, say)), orNull(readFalls(ctx, place)),
     readRoads(ctx, say).then((roads) => roadsAt(roads, place.at, seconds())).catch(() => roadsAt({ segments: null, events: null, works: null, cameras: null }, place.at, seconds())),
     readWater(ctx, say, place).catch((): Water => ({ stations: null, zone: null, port: portNear(place.at), stationsAt: null, marine: false, marineAt: null })), orNull(readObserved(ctx, place))]);
-  return { city, alerts, quality, roads, water, observed };
+  return { city, alerts, quality, roads, water, observed, falls };
 }
 async function here(ctx: Asker, say: Say, place: Place) {
-  const { city, alerts, quality, roads, water, observed } = await readPlace(ctx, say, place);
-  return hereBlock(say, place, city, alerts, seconds(), quality, roads, water, observed);
+  const { city, alerts, quality, roads, water, observed, falls } = await readPlace(ctx, say, place);
+  return hereBlock(say, place, city, alerts, seconds(), quality, roads, water, observed, falls);
 }
 const lieux = (say: Say, { list, sure }: Awaited<ReturnType<typeof briefs>>) => json({ sure, rows: list.map((brief) => briefRow(say, brief).text) });
 const placesOf = (list: string[]) => list.slice(0, MOST).map(placeOf).filter((place) => place !== null);
@@ -279,8 +279,8 @@ async function readSnow(ctx: Asker): Promise<Plan> {
 }
 const GRID_HEADERS = { ...HEADERS, 'content-type': 'application/octet-stream', 'cache-control': 'public, max-age=21600, immutable' };
 /** Total d'un modèle, gardé à part : plusieurs heures de la carte s'en servent. */
-const readTotal = async (ctx: Asker, model: Model, run: number, t: number) => new Float32Array(await (await kept(ctx, `neige/cumul/${model}/${run}/${t}`, async () => new Response(
-  (model === 'mondial' ? smooth : (values: Float32Array) => values)(checkSnow(parseTiff(await (await download(snowUrl(model, run, t), 'image/tiff')).arrayBuffer()))).buffer as ArrayBuffer, { headers: GRID_HEADERS }))).arrayBuffer());
+const readTotal = async (ctx: Asker, model: Model, run: number, t: number, fall: Fall = 'neige') => new Float32Array(await (await kept(ctx, `${fall}/cumul/${model}/${run}/${t}`, async () => new Response(
+  (model === 'mondial' ? smooth : (values: Float32Array) => values)(checkSnow(parseTiff(await (await download((fall === 'neige' ? snowUrl : rainTotalUrl)(model, run, t), 'image/tiff')).arrayBuffer()))).buffer as ArrayBuffer, { headers: GRID_HEADERS }))).arrayBuffer());
 const snowGrid = (ctx: Asker, plan: Plan, t: number) => kept(ctx, `neige/grille/${keyOf(plan)}/${t}`, async () => new Response(
   packSnow(await Promise.all(partsOf(plan, t).map(async ({ model, run, t: at, sign }) => ({ values: await readTotal(ctx, model, run, at), sign })))), { headers: GRID_HEADERS }));
 /** Neige à venir en un lieu : [heure, cm depuis `from`]. Toutes les 12 heures pendant 3 jours, puis chaque soir. */
@@ -289,6 +289,26 @@ async function snowHere(ctx: Asker, { at }: Place) {
   const times = stepsOf(plan).filter((t) => t - plan.from <= 72 * HOUR || t % (24 * HOUR) === 0);
   const steps = await Promise.all(times.map(async (t) => [t, snowAt(new Uint8Array(await (await snowGrid(ctx, plan, t)).arrayBuffer()), ...at)] as [number, number]));
   return { from: plan.from, fineUntil: plan.fine + MODELS.fin.reach, steps };
+}
+
+/** Neige et pluie de chaque jour, lues une fois pour tous les lieux. Le Nord dépasse les grilles : inconnu. */
+async function readFalls(ctx: Asker, { slug }: Place): Promise<Falls> {
+  const { data } = await reuse(ctx, 'quantites', async () => {
+    const whole = unhurried(ctx);
+    const plan = await readSnow(whole);
+    const ends = endsOf(plan.from);
+    const points = slugs().map((one) => (placeOf(one) as Place).at);
+    const last = plan.wide ? plan.wide + MODELS.mondial.reach : plan.fine + MODELS.fin.reach;
+    const total = (fall: Fall, t: number) => (t > last ? null : Promise.all(partsOf(plan, t).map(async ({ model, run, t: at, sign }) => sample(await readTotal(whole, model, run, at, fall), points, [-1, 3000]).map((v) => v * sign)))
+      .then((parts) => points.map((_, i) => Math.round(parts.reduce((sum, part) => sum + (part[i] as number), 0) * 10) / 10)));
+    const all = (fall: Fall) => orNull(Promise.all(ends.map((t) => total(fall, t))));
+    const [neige, pluie] = await Promise.all([all('neige'), all('pluie')]);
+    if (!neige && !pluie) throw new Error('quantités absentes');
+    return { from: plan.from, ends, neige, pluie } as { from: number; ends: number[]; neige: ((number | null)[] | null)[] | null; pluie: ((number | null)[] | null)[] | null };
+  }, 60 * MINUTE);
+  const i = slugs().indexOf(slug);
+  const here = (totals: ((number | null)[] | null)[] | null) => daily(data.ends.map((_, day) => { const v = totals?.[day]?.[i]; return typeof v === 'number' && Number.isFinite(v) ? v : null; }));
+  return { from: data.from, ends: data.ends, neige: here(data.neige), pluie: here(data.pluie) };
 }
 
 /** Un modèle, lu une fois par calcul pour tous les lieux. */
@@ -344,7 +364,8 @@ async function readNight(ctx: Asker, { at }: Place): Promise<NightSky> {
   return { kp, clouds, auroraClouds };
 }
 /** Une lecture pour toutes les montagnes : les grilles servent aussi à la carte. */
-const readSki = (ctx: Asker) => reuse(ctx, `ski3/${MOUNTAINS.length}`, async (): Promise<Ski> => {
+const readSki = (asker: Asker) => reuse(asker, `ski3/${MOUNTAINS.length}`, async (): Promise<Ski> => {
+  const ctx = unhurried(asker);
   const now = seconds();
   const t = skiHour(now);
   const bytes = async (grid: Response) => { if (!grid.ok) throw new Error('grille refusée'); return new Uint8Array(await grid.arrayBuffer()); };
@@ -527,8 +548,8 @@ async function route(request: Request, env: Env, ctx: Asker): Promise<Response> 
   }
   const place = placeOf(pathname.slice(1));
   if (!place) return page(messagePage(say, origin, say('Page introuvable'), say('Cherche ta ville ou ton village.')), 404);
-  const { city, alerts, quality, roads, water, observed } = await readPlace(quick, say, place);
-  return pageOf(quick, cityPage(say, origin, place, city, alerts, seconds(), quality, roads, water, observed), city ? 200 : 503);
+  const { city, alerts, quality, roads, water, observed, falls } = await readPlace(quick, say, place);
+  return pageOf(quick, cityPage(say, origin, place, city, alerts, seconds(), quality, roads, water, observed, falls), city ? 200 : 503);
 }
 
 const HOME = 'meteosimple.org';
