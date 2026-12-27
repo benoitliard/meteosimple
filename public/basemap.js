@@ -1,12 +1,13 @@
 // Carte MapLibre GL JS (https://maplibre.org, licence BSD-3-Clause : maplibre-LICENSE.txt), servie par ce site. Repris du projet acurite.
 // Rivage, lacs, rivières et limites : Natural Earth 1:10m (https://www.naturalearthdata.com), domaine public.
+// Rivage du Québec : adapté de Statistique Canada, limites des provinces de 2021, par scripts/land.py.
 import { cornersOf } from './geo.js';
 import { tr } from './lang.js';
 import { SEA } from './sea.js';
 import { SMOKE } from './smoke.js';
 import { WIND_BOX } from './wind.js';
 
-const MAX_ZOOM = 11.5; // plus près, le rivage devient grossier
+const MAX_ZOOM = 11.5; // plus près, le rivage simplifié se voit
 const RADAR_OPACITY = 0.75;
 const BOLT = 'M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z';
 const FEW = 4; // caméras : un groupe plus grand s'ouvre d'abord en approchant la carte
@@ -127,7 +128,7 @@ function style(places, box) {
   return {
     version: 8,
     sources: {
-      land: { type: 'geojson', data: new URL('land.json?v=4', import.meta.url).href, tolerance: 0.3 },
+      land: { type: 'geojson', data: new URL('land.json?v=5', import.meta.url).href, tolerance: 0.3 },
       places: { type: 'geojson', data: { type: 'FeatureCollection', features: places.map(({ name, rank, at }) => ({ type: 'Feature', properties: { name, rank }, geometry: { type: 'Point', coordinates: at } })) } },
       marks: { type: 'geojson', data: EMPTY },
       cameras: { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 44 },

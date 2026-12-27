@@ -114,7 +114,7 @@ ${body}
 ${SUPPORT && supportBlock(say, SUPPORT)}
 <footer id="sources">
 <p>${say.rich('Une erreur, une idée ? {link}. Il faut un compte GitHub, et le message est public.', { link: link(reportUrl(say, path), say('Écris-la sur GitHub')) })}</p>
-<p>${say.rich('Données : {canada}. Noms de lieux : Ressources naturelles Canada, {open}. Routes : ministère des Transports et de la Mobilité durable du Québec, données simplifiées, {cc}. Cours d’eau : {vigilance}, ministère de la Sécurité publique du Québec, données simplifiées, licence CC-BY 4.0. Fond de carte : Natural Earth.', {
+<p>${say.rich('Données : {canada}. Noms de lieux : Ressources naturelles Canada, {open}. Routes : ministère des Transports et de la Mobilité durable du Québec, données simplifiées, {cc}. Cours d’eau : {vigilance}, ministère de la Sécurité publique du Québec, données simplifiées, licence CC-BY 4.0. Fond de carte : Natural Earth ; rivage adapté de Statistique Canada, Limites des provinces, 2021, sans approbation de sa part.', {
     canada: link(`https://eccc-msc.github.io/open-data/${say.official}/licence/`, say('Environnement et Changement climatique Canada')),
     open: link(say.official === 'fr' ? 'https://ouvert.canada.ca/fr/licence-du-gouvernement-ouvert-canada' : 'https://open.canada.ca/en/open-government-licence-canada', say('licence du gouvernement ouvert')),
     cc: link(`https://creativecommons.org/licenses/by/4.0/deed.${say.lang}`, say('licence CC-BY 4.0')),

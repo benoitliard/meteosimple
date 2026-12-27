@@ -107,7 +107,7 @@ const lasting = (read) => {
   };
 };
 /** Terre de la carte : le fichier est déjà dans le navigateur. Sans elle, les courants s'affichent quand même. */
-const readLand = once(async () => (await get('/land.json?v=4')).features.find(({ properties }) => properties.kind === 'land').geometry.coordinates);
+const readLand = once(async () => (await get('/land.json?v=5')).features.find(({ properties }) => properties.kind === 'land').geometry.coordinates);
 const readPlaces = once(() => get('/places.json'));
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 

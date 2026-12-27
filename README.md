@@ -153,6 +153,7 @@ En local, remplace `--remote` par `--local`. Les mesures à l'heure restent un a
 | Signes du printemps | [iNaturalist Research-grade Observations](https://doi.org/10.15468/ab3s5x), par GBIF, données simplifiées | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/deed.fr) |
 | Observations d'oiseaux | [EOD – eBird Observation Dataset](https://doi.org/10.15468/aomfnb), Cornell Lab of Ornithology, par GBIF, données simplifiées | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Fond de carte | [Natural Earth](https://www.naturalearthdata.com) | Domaine public |
+| Rivage du Québec | Adapté de Statistique Canada, [Limites des provinces, 2021](https://www12.statcan.gc.ca/census-recensement/2021/geo/sip-pis/boundary-limites/index2021-fra.cfm?year=21), par `scripts/land.py`. Ce n'est pas une approbation de sa part | [Licence ouverte de Statistique Canada](https://www.statcan.gc.ca/fr/reference/licence) |
 | Carte interactive | [MapLibre GL JS](https://maplibre.org) | [BSD-3-Clause](public/maplibre-LICENSE.txt) |
 | Serveur MCP | [@modelcontextprotocol/server](https://github.com/modelcontextprotocol/typescript-sdk) et [Zod](https://zod.dev) | Apache-2.0 et MIT |
 | Police Barlow | Barlow | [SIL OFL](public/barlow-OFL.txt) |
