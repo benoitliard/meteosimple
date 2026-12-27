@@ -17,7 +17,6 @@ import { CHARGERS_URL, gasUrl, parseChargers, parseGas } from './energy.ts';
 import { collect, dayOf, pastOf, weekBlock, weekOf } from './history.ts';
 import { dailyUrl, hourlyUrl, observedAt, parseDaily, parseHourly } from './observed.ts';
 import type { Observed } from './observed.ts';
-import { parseQuakes, quakesMap, quakesUrl } from './quakes.ts';
 import { OUTAGE_VERSION_URL, outagesBlock, outagesMap, outagesUrl, parseOutages, parseVersion } from './outages.ts';
 import { guess, placeOf, slugs, zoneOf } from './places.ts';
 import type { Place, Point } from './places.ts';
@@ -78,7 +77,6 @@ async function readFires(ctx: ExecutionContext) {
   ]);
   return { fires, bans: [open, access] };
 }
-const readQuakes = (ctx: ExecutionContext) => shared(ctx, 'seismes', quakesUrl(seconds()), 'text/plain', parseQuakes, 15 * MINUTE);
 /** Deux lectures : l'heure de la liste, puis la liste. */
 const readOutages = (ctx: ExecutionContext) => reuse(ctx, 'pannes', async () => {
   const { version, t } = parseVersion(await (await download(OUTAGE_VERSION_URL, 'json')).text());
@@ -164,9 +162,9 @@ async function readSurge(ctx: ExecutionContext, port: string) {
 /** Une source en panne ne bloque pas les autres. */
 const orNull = <T>(reading: Promise<T>): Promise<T | null> => reading.catch(() => null);
 
-// La vidéo d'une caméra va de Québec 511 au navigateur, seulement au toucher.
+// La vidéo d'une caméra va de Québec 511 au navigateur, seulement au toucher. Les séismes vont de Séismes Canada au navigateur, seulement à l'ouverture de leur onglet.
 const HEADERS = {
-  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; worker-src 'self'; media-src https://www.quebec511.info; connect-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; worker-src 'self'; media-src https://www.quebec511.info; connect-src 'self' https://www.earthquakescanada.nrcan.gc.ca; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
 };
@@ -316,12 +314,12 @@ async function readCurious(ctx: ExecutionContext, say: Say, place: Place): Promi
   const now = seconds();
   const day = new Intl.DateTimeFormat('en-CA', { timeZone: zoneOf(place.at), dateStyle: 'short' }).format(now * 1000).slice(5);
   const days = afternoons(now);
-  const [records, snowRecords, ground, city, quakes, ...models] = await Promise.all([
+  const [records, snowRecords, ground, city, ...models] = await Promise.all([
     known(shared(ctx, `records/${day}`, recordsUrl('temperature', day), 'json', parseRecords, 12 * 60 * MINUTE)), known(shared(ctx, `records-neige/${day}`, recordsUrl('snowfall', day), 'json', parseSnowRecords, 12 * 60 * MINUTE)),
-    known(readGround(ctx)), orNull(readCity(ctx, place.station, say)), known(readQuakes(ctx)),
+    known(readGround(ctx)), orNull(readCity(ctx, place.station, say)),
     ...(Object.keys(RIVALS) as Rival[]).map((rival) => orNull(readRival(ctx, rival, days, place.slug))),
   ]);
-  return { records, snowRecords, ground, quakes, days, high: city && now - city.data.issued < 24 * HOUR ? city.data.days[0]?.day?.temp ?? null : null, models: models.filter((one) => one !== null) };
+  return { records, snowRecords, ground, days, high: city && now - city.data.issued < 24 * HOUR ? city.data.days[0]?.day?.temp ?? null : null, models: models.filter((one) => one !== null) };
 }
 async function readNight(ctx: ExecutionContext, { at }: Place): Promise<NightSky> {
   const now = seconds();
@@ -412,7 +410,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   if (pathname.startsWith('/api/curieux/')) {
     const place = placeOf(pathname.slice('/api/curieux/'.length));
     if (!place) return json({ error: 'Lieu inconnu.' }, 404);
-    return kept(ctx, `curieux2/${say.lang}/${place.slug}`, async () => json(curiousBlock(say, place, await readCurious(ctx, say, place), seconds()).text, 200, 600));
+    return kept(ctx, `curieux/${say.lang}/${place.slug}`, async () => json(curiousBlock(say, place, await readCurious(ctx, say, place), seconds()).text, 200, 600));
   }
   if (pathname.startsWith('/api/derniers/')) {
     const place = placeOf(pathname.slice('/api/derniers/'.length));
@@ -473,10 +471,6 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   if (pathname === '/api/pannes') {
     const known = outagesMap(say, (await readOutages(ctx)).data, seconds());
     return known ? json(known, 200, 120) : json({ error: 'Liste des pannes trop vieille.' }, 503);
-  }
-  if (pathname === '/api/seismes') {
-    const { data, at } = await readQuakes(ctx);
-    return json(quakesMap(say, data, at, seconds()), 200, 300);
   }
   if (pathname.startsWith('/api/pannes/')) {
     const place = placeOf(pathname.slice('/api/pannes/'.length));

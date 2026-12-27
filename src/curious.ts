@@ -5,8 +5,6 @@ import type { Html } from './html.ts';
 import { clock } from './lang.ts';
 import type { Say } from './lang.ts';
 import { distance, placeOf, slugs, zoneOf } from './places.ts';
-import { quakesPart } from './quakes.ts';
-import type { Quake } from './quakes.ts';
 import type { Place, Point } from './places.ts';
 import { gridUrl, timesUrl } from './wind.ts';
 
@@ -154,7 +152,6 @@ export function sample(values: Float32Array, points: Point[], [least, most]: [nu
 export interface Compared { rival: Rival; run: number; temps: (number | null)[]; rains: (number | null)[] | null }
 
 export interface Curious {
-  quakes?: Quake[] | null;
   records: DayRecord[] | null; snowRecords: SnowRecord[] | null; high: number | null;
   ground: Ground[] | null; days: number[]; models: Compared[];
 }
@@ -214,5 +211,5 @@ ${rows(say('Comparaison des modèles'), shown.map(({ rival, temps }) => ({ rival
 ${wet.length > 1 && html`<p class="soft">${say('Pluie et neige fondue, en mm, de {hour} à la même heure le lendemain. Pour la neige, 1 mm donne environ 1 cm. GEML n’en donne pas.', { hour: time.hour((known.days[0] as number) - 6 * HOUR) })}</p>
 ${rows(say('Comparaison des précipitations'), wet.map(({ rival, rains }) => ({ rival, values: rains })), 0, false)}`}
 <p class="soft">${say('Quatre calculs d’Environnement Canada pour la même heure. Un petit écart : la prévision est solide. Un grand écart : elle peut encore changer.')}</p>`}</section>`;
-  return html`${records}${ground}${known.quakes !== undefined && quakesPart(say, place, known.quakes, now)}${models}`;
+  return html`${records}${ground}${models}`;
 }

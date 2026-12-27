@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SAY } from '../src/lang.ts';
+import { parseQuakes, quakesNear } from '../public/quakes.js';
 import { placeOf } from '../src/places.ts';
-import { parseQuakes, quakesMap, quakesPart } from '../src/quakes.ts';
 
 const NOW = Date.parse('2026-12-26T23:00:00-05:00') / 1000;
 const HEAD = '#EventID|Time|Latitude|Longitude|Depth/km|MagType|Magnitude|EventLocationName';
@@ -17,21 +16,14 @@ const ROWS = [
 const read = (rows) => parseQuakes([HEAD, ...rows].join('\n'));
 
 test('séismes : un dynamitage ou une mine n’est pas un séisme', () => {
-  assert.deepEqual(read(ROWS).map(({ town, away, felt, human }) => [town, away, felt, human]), [
+  assert.deepEqual(read(ROWS).map(({ town, km, felt, human }) => [town, km, felt, human]), [
     ['La Malbaie', 10, false, null], ['Saint-Ferréol-les-Neiges', 19, false, 'dynamitage'], ['mine Fire Lake', 7, false, 'dynamitage'],
     ['Saint-Siméon', 6, true, null], ['Mine Niobec', null, true, 'événement minier']]);
 });
 test('séismes : une réponse vide ou illisible est une panne', () => {
   for (const body of ['', HEAD, `${HEAD}\n<html>`, [HEAD, ROWS[0], 'x|y', 'x|z'].join('\n')]) assert.throws(() => parseQuakes(body));
 });
-test('séismes : la page sépare les séismes et les dynamitages', () => {
-  const place = placeOf('baie-saint-paul');
-  const text = quakesPart(SAY.fr, place, read(ROWS), NOW).text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-  assert.match(text, /1 séisme à moins de 100 km en 30 jours/);
-  assert.match(text, /Le plus fort magnitude 1,5/);
-  assert.match(text, /Le dernier ressenti magnitude 2,7/);
-  assert.match(text, /Dynamitages et mines : 1 secousse à moins de 100 km en 30 jours, le 17 déc/);
-  assert.match(quakesPart(SAY.fr, place, null, NOW).text, /ne se chargent pas/);
-  const map = quakesMap(SAY.fr, read(ROWS), NOW, NOW);
-  assert.deepEqual([map.count, map.blasts, map.felt], [1, 1, 0]);
+test('séismes : autour d’un lieu, les dynamitages sont comptés à part', () => {
+  const { recent, strongest, felt, blasts } = quakesNear(read(ROWS), placeOf('baie-saint-paul').at, NOW);
+  assert.deepEqual([recent.length, strongest.town, felt.town, blasts.map(({ town }) => town)], [1, 'La Malbaie', 'Saint-Siméon', ['Saint-Ferréol-les-Neiges']]);
 });

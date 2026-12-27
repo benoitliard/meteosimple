@@ -6,6 +6,7 @@ import { AROUND, cheapest, energyMarks, nearestFast, readEnergy, routeTo } from 
 import { DRAWN_WEST, LAND, latOf, lonOf, xOf, yOf } from './geo.js';
 import { base, lang, locale, shown, tr } from './lang.js';
 import { tint, typesOf } from './nextradar.js';
+import { NEAR, lately, parseQuakes, quakesNear, quakesUrl } from './quakes.js';
 import { KINDS, SEA, bytesOf, seaAt, seaColors } from './sea.js';
 import { SNOW, SNOW_BYTES, SOME, snowAt, snowColors } from './snow.js';
 import { CLOUD_LEVELS, SKY, SKY_BYTES, skyAt, skyColors } from './sky.js';
@@ -590,7 +591,18 @@ export function start(section) {
   const readBirds = once(async () => parseBirds(await get('/oiseaux.json?v=3')));
   const readGas = lasting(async () => { const data = await get('/api/essence'); const known = readEnergy(data); return { date: data.date, ...known, marks: energyMarks(known, ENERGY_WORDS) }; });
   const readSki = lasting(() => get(`${base}/api/ski`));
-  const readQuakes = lasting(() => get(`${base}/api/seismes`));
+  const readQuakes = lasting(async () => {
+    const response = await fetch(quakesUrl(seconds()), { signal: AbortSignal.timeout(20_000) });
+    if (!response.ok) throw new Error(`réponse ${response.status}`);
+    return { t: seconds(), list: parseQuakes(await response.text()) };
+  });
+  const quakeDay = (t) => new Date(t * 1000).toLocaleDateString(locale, { timeZone, day: 'numeric', month: 'long' });
+  const quakeMark = ({ at, t, magnitude, depth, town, km, felt, human }, i) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: at }, properties: {
+    kind: 'quake', key: `s${i}`, magnitude, human: human !== null,
+    head: shown(`${human ? `${tr(human)[0].toUpperCase()}${tr(human).slice(1)}, ` : ''}${human ? tr('Magnitude {v}', { v: magnitude.toLocaleString(locale, { maximumFractionDigits: 1 }) }).toLowerCase() : tr('Magnitude {v}', { v: magnitude.toLocaleString(locale, { maximumFractionDigits: 1 }) })}`),
+    text: km === null ? town : shown(tr('À {km} km de : {town}', { km, town })),
+    more: shown([tr('{date} à {time}.', { date: quakeDay(t), time: clockOf(t) }), !human && depth > 0 && tr('Profondeur : {km} km.', { km: Math.max(1, Math.round(depth)) }), felt && tr('Des gens l’ont ressenti.')].filter(Boolean).join(' ')),
+  } });
   const readOutages = lasting(() => get(`${base}/api/pannes`));
   const readRoads = lasting(() => get(`${base}/api/routes`));
   const readWater = lasting(() => get(`${base}/api/eau`));
@@ -676,11 +688,21 @@ export function start(section) {
         return true;
       }
       if (mode === 'seismes') {
-        const { t, count, blasts, felt, marks } = await wait(readQuakes());
+        const { t, list } = await wait(readQuakes());
         if (mine !== turn || ended) return false;
-        basemap.setMarks(marks);
+        const now = seconds();
+        const month = lately(list, now);
+        basemap.setMarks({ type: 'FeatureCollection', features: month.map(quakeMark) });
+        const count = month.filter(({ human }) => !human).length;
         time.textContent = shown(count ? tr(count > 1 ? '{n} séismes en 30 jours' : '{n} séisme en 30 jours', { n: count.toLocaleString(locale) }) : tr('Aucun séisme en 30 jours'));
-        status.textContent = `${blasts ? `${shown(tr('Dynamitages et mines : {n}.', { n: blasts.toLocaleString(locale) }))} ` : ''}${shown(felt ? tr('Séismes ressentis : {n}.', { n: felt.toLocaleString(locale) }) : tr('Aucun séisme signalé comme ressenti.'))} ${tr('Liste lue à {time}.', { time: clockOf(t) })}${count + blasts ? ` ${tr('Touche un point pour les détails.')}` : ''}`;
+        const { recent, strongest, felt, blasts } = quakesNear(list, [lon, lat], now);
+        const about = (one) => ({ v: one.magnitude.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }), date: quakeDay(one.t), km: one.away, n: blasts.length });
+        status.textContent = shown([
+          tr(recent.length > 1 ? '{n} séismes à moins de {km} km en 30 jours.' : recent.length ? '{n} séisme à moins de {km} km en 30 jours.' : 'Aucun séisme à moins de {km} km en 30 jours.', { n: recent.length, km: NEAR }),
+          strongest && tr('Le plus fort : magnitude {v}, le {date}, à {km} km.', about(strongest)), felt && tr('Dernier ressenti : magnitude {v}, le {date}, à {km} km.', about(felt)),
+          blasts.length ? tr('Dynamitages et mines : {n} en un an, le dernier le {date}, à {km} km.', about(blasts[0])) : tr('Aucun dynamitage détecté en un an.'),
+          tr('Liste lue à {time}.', { time: clockOf(t) }), month.length > 0 && tr('Touche un point pour les détails.'),
+        ].filter(Boolean).join(' '));
         basemap.map.getCanvas().setAttribute('aria-label', tr('Carte des séismes autour de {name}', { name }));
         return true;
       }
@@ -791,7 +813,7 @@ export function start(section) {
       radar: [tr('Sans couleur, le radar ne détecte rien, ou la zone est hors de sa portée.')],
       roads: [`${tr('Données de Québec 511. Un nombre réunit des caméras voisines : touche-le. Avant de partir, vérifie sur le site officiel :')} `, node('a', { href: `https://www.quebec511.info/${lang === 'fr' ? 'fr' : 'en'}/`, rel: 'noopener' }, 'Québec 511'), '.',
         ...(over.gas ? [' ', `${tr('Ordinaire, en cents le litre, dans chaque station à 7 h ce matin-là : le prix a pu changer. Touche un prix pour les détails.')} ${tr('Source : Régie de l’énergie, données simplifiées, licence CC-BY 4.0.')}`] : []), ...(over.charger ? [' ', `${tr('Bornes du Circuit électrique seulement. La carte ne dit pas si elles sont libres. Touche une borne pour les détails.')} ${tr('Source : Circuit électrique, données simplifiées, licence CC-BY 4.0.')}`] : [])],
-      seismes: [`${tr('Au Québec et autour, secousses détectées par Séismes Canada. Les petits dynamitages peuvent manquer.')} ${tr('Source : Séismes Canada, licence du gouvernement ouvert – Canada.')}`],
+      seismes: [`${tr('Au Québec et autour, secousses détectées par Séismes Canada. Les petits dynamitages peuvent manquer.')} ${tr('Sous une magnitude de 2, presque aucun séisme n’est ressenti.')} ${tr('Source : Séismes Canada, licence du gouvernement ouvert – Canada.')} `, node('a', { href: lang === 'fr' ? 'https://www.seismescanada.rncan.gc.ca/index-fr.php' : 'https://www.earthquakescanada.nrcan.gc.ca/index-en.php', rel: 'noopener' }, tr('Voir Séismes Canada')), '.'],
       pannes: [`${tr('Chaque panne est placée à un seul point, au milieu du secteur touché. Certaines villes ont leur propre réseau, comme Sherbrooke, Joliette ou Alma : leurs pannes peuvent manquer.')} ${tr('Source : Hydro-Québec, données simplifiées, licence CC BY-NC 4.0.')} `, node('a', { href: 'https://infopannes.hydroquebec.com/', rel: 'noopener' }, tr('Vérifier ton adresse chez Hydro-Québec')), '.'],
       water: [tr('Un état inconnu ne veut pas dire normal. Source : Vigilance, sécurité publique du Québec.')],
     };
