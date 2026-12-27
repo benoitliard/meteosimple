@@ -1,5 +1,6 @@
 // Carte à onglets : radar, vent prévu, circulation et cours d'eau, centrée sur le lieu.
 // Tout se charge au besoin : la bibliothèque quand la carte approche de l'écran, chaque couche à l'ouverture de son onglet.
+import { AURORA_SCALE, DARK, auroraAt, auroraColors, sunAltitude } from './aurora.js';
 import { BIRDS, BIRD_BOX, BIRD_SCALE, PERIODS, bestMonths, birdColors, birdOf, daysOf, oneIn, parseBirds, periodOf, seasonOf, shareAt } from './birds.js';
 import { cameraPage, openCamera } from './camera.js';
 import { AROUND, cheapest, energyMarks, nearestFast, readEnergy, routeTo } from './energy.js';
@@ -25,7 +26,7 @@ const STEP = 500; // ms par image
 const FADE = 250;
 const PAUSE = 1500;
 const HOUR = 3600;
-const LAYERS = [['radar', 'Radar'], ['satellite', 'Satellite et foudre'], ['neige', 'Neige'], ['temperature', 'Température'], ['nuages', 'Nuages'], ['wind', 'Vent'], ['ski', 'Ski'], ['roads', 'Circulation'], ['pannes', 'Pannes'], ['seismes', 'Séismes'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée'], ['oiseaux', 'Oiseaux']];
+const LAYERS = [['radar', 'Radar'], ['satellite', 'Satellite et foudre'], ['neige', 'Neige'], ['temperature', 'Température'], ['nuages', 'Nuages'], ['aurores', 'Aurores'], ['wind', 'Vent'], ['ski', 'Ski'], ['roads', 'Circulation'], ['pannes', 'Pannes'], ['seismes', 'Séismes'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée'], ['oiseaux', 'Oiseaux']];
 const RIVER_LAYERS = [['vagues', 'Vagues'], ['courants', 'Courants'], ['glaces', 'Glaces'], ['eau', 'Eau'], ['wind', 'Vent']];
 const RIVER_LIMITS = [-74.6, 45, SEA.box[2], 51.5];
 /** Du moins au plus : [à partir de (%), mots]. */
@@ -38,10 +39,11 @@ const SEA_LEGENDS = {
   eau: { from: -2, to: 22, step: 4, unit: '°C', note: 'Température de l’eau en surface.' },
 };
 /** Couches qui couvrent aussi la terre. */
-const AIR = { ...SKY, neige: SNOW, oiseaux: { scale: BIRD_SCALE } };
+const AIR = { ...SKY, neige: SNOW, aurores: { scale: AURORA_SCALE }, oiseaux: { scale: BIRD_SCALE } };
 const AIR_LEGENDS = {
   neige: { from: 0, to: 50, step: 10, unit: 'cm', note: 'Neige qui tombera d’ici l’heure choisie, prévue par Environnement Canada : environ 1 cm par millimètre d’eau. Une neige légère en donne plus, une neige mouillée moins. Touche la carte pour lire un autre endroit.' },
   temperature: { from: -40, to: 40, step: 20, unit: '°C', note: 'Température de l’air près du sol, prévue par Environnement Canada. Touche la carte pour lire un autre endroit.' },
+  aurores: { from: 0, to: 100, step: 25, unit: '%', note: 'Chances de voir une aurore dans l’heure qui vient, si le ciel est noir et dégagé. Une aurore forte se voit aussi de plus loin, bas vers le nord. Touche la carte pour lire un autre endroit. Source : NOAA, domaine public.' },
   nuages: { from: 0, to: 100, step: 25, unit: '%', note: 'Part du ciel couverte de nuages, prévue par Environnement Canada. Touche la carte pour lire un autre endroit.' },
 };
 const LEGENDS = {
@@ -427,6 +429,25 @@ export function start(section) {
       return tr(kind === 'nuages' ? 'Carte des nuages prévus autour de {name}' : 'Carte de la température prévue autour de {name}', { name });
     },
   });
+  /** Une seule heure : la NOAA ne prévoit pas plus loin sur cette carte. */
+  const auroraLine = {
+    at: 0, times: [], alone: true, failure: tr('La carte des aurores ne se charge pas.'), list: lasting(() => get('/api/aurores')),
+    async open() {
+      const { t } = await this.list();
+      if (seconds() - t > HOUR) throw new Error('prévision trop ancienne');
+      this.times = [t];
+    },
+    async read() { return (await this.list()).grid; },
+    show(t, grid) {
+      basemap.setAir(grid, () => airPicture((width, height) => auroraColors(grid, width, height)));
+      particles.show(null);
+      const label = tr('{v} %', { v: plain(auroraAt(grid, ...point)) });
+      const said = chosen() ? tr('Chances d’aurores au point choisi : {text}.', { text: label }) : tr('Chances d’aurores à {name} : {text}.', { name, text: label });
+      status.textContent = sunAltitude(t, point) < DARK ? said : `${said} ${tr('Le ciel n’y est pas assez noir à cette heure-là.')}`;
+      setPin(label);
+      return tr('Carte des aurores autour de {name}', { name });
+    },
+  };
   const snowLine = {
     at: null, times: [], key: null, grids: new Map(), failure: tr('La prévision de la neige ne se charge pas.'), list: lasting(() => get('/api/neige')), url: '/api/neige', bytes: SNOW_BYTES, form: Uint8Array, ...FORECAST,
     first: (times) => Math.max(0, times.findLastIndex((t) => t < seconds() + 48 * HOUR)), // les deux prochains jours, avant de regarder plus loin
@@ -598,6 +619,7 @@ export function start(section) {
         return tr('Carte de la fumée et des feux autour de {name}', { name });
       },
     },
+    aurores: auroraLine,
     neige: snowLine,
     oiseaux: birdLine,
     ...Object.fromEntries(Object.keys(SKY).map((kind) => [kind, skyLine(kind)])),
@@ -666,7 +688,7 @@ export function start(section) {
     if (!basemap) return false;
     const mine = ++turn;
     const line = lines[mode];
-    player.hidden = slider.hidden = !line;
+    player.hidden = slider.hidden = !line || line.alone;
     birds.hidden = mode !== 'oiseaux';
     extras.hidden = mode !== 'roads';
     slider.disabled = !line?.times.length;
@@ -792,7 +814,7 @@ export function start(section) {
 
   /** Seulement sur demande : changer d'onglet garde la place et le zoom. Le radar se lit de loin, une route de près. */
   function fit() {
-    const reach = { roads: CLOSE, water: WATER, ski: WATER, pannes: WATER, seismes: WATER, smoke: SMOKY, oiseaux: SMOKY }[mode] ?? first;
+    const reach = { roads: CLOSE, water: WATER, ski: WATER, pannes: WATER, seismes: WATER, smoke: SMOKY, oiseaux: SMOKY, aurores: SMOKY }[mode] ?? first;
     basemap?.map.fitBounds(around(reach), { duration: still.matches ? 0 : 600 });
   }
   /** Barre de couleurs et ses repères. */

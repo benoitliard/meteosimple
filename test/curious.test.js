@@ -1,8 +1,9 @@
 // Records, neige au sol, aurores, essence et bornes : une donnée douteuse ne passe pas, une source muette se dit.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { auroraAt, auroraColors } from '../public/aurora.js';
 import { cheapest, energyMarks, nearestFast, readEnergy, routeTo } from '../public/energy.js';
-import { afternoons, chanceAt, curiousBlock, kpNeeded, magneticLatitude, nightsOf, parseGround, parseKp, parseRecords, sample, sunAltitude, titled, RIVALS, mornings, perDay } from '../src/curious.ts';
+import { afternoons, chanceAt, curiousBlock, kpNeeded, magneticLatitude, nightsOf, parseAurora, parseGround, parseKp, parseRecords, sample, sunAltitude, titled, RIVALS, mornings, perDay } from '../src/curious.ts';
 import { parseChargers, parseGas } from '../src/energy.ts';
 import { SAY } from '../src/lang.ts';
 import { placeOf } from '../src/places.ts';
@@ -104,4 +105,16 @@ test('satellite : six images au plus, et aucune heure inventée', () => {
 test('itinéraire : Plans chez Apple, Google Maps ailleurs, latitude en premier', () => {
   assert.equal(routeTo([-70.5, 47.44], 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X)'), 'https://maps.apple.com/?daddr=47.44000,-70.50000');
   assert.equal(routeTo([-70.5, 47.44], 'Mozilla/5.0 (Linux; Android 15)'), 'https://www.google.com/maps/dir/?api=1&destination=47.44000%2C-70.50000');
+});
+
+test('carte des aurores : chaque degré à sa place, et rien d’inventé', () => {
+  const world = (skip) => JSON.stringify({ 'Forecast Time': '2026-12-27T14:34:00Z', coordinates: Array.from({ length: 360 * 181 }, (_, i) => [Math.floor(i / 181), i % 181 - 90, i % 181 - 90 === 58 && Math.floor(i / 181) === 292 ? 40 : 0]).filter(([lon]) => lon !== skip) });
+  const { t, grid } = parseAurora(world());
+  assert.equal(t, Date.parse('2026-12-27T14:34:00Z') / 1000);
+  assert.equal(auroraAt(grid, -68, 58), 40);
+  assert.equal(auroraAt(grid, -68.5, 58), 20);
+  assert.equal(auroraAt(grid, -71, 46), 0);
+  assert.equal(auroraColors(grid, 4, 4).length, 64);
+  assert.throws(() => parseAurora(world(290)));
+  assert.throws(() => parseAurora('{}'));
 });

@@ -154,7 +154,7 @@ export const TEXTS: Table = {
   'vent {v} km/h': ['wind {v} km/h', 'viento {v} km/h', 'الرياح {v} كم/س'],
   'Prochaines heures': ['Next hours', 'Próximas horas', 'الساعات القادمة'],
   'Mesure affichée': ['Measurement shown', 'Medición mostrada', 'القياس المعروض'],
-  'En pointillé : température ressentie.': ['Dotted line: feels-like temperature.', 'Línea de puntos: sensación térmica.', 'الخط المنقّط: الحرارة المحسوسة.'],
+  'En pointillé : température ressentie, calculée avec le vent quand Environnement Canada ne la donne pas.': ['Dotted line: feels-like temperature, worked out from the wind when Environment Canada does not give it.', 'Línea de puntos: sensación térmica, calculada con el viento cuando Environnement Canada no la da.', 'الخط المنقّط: الحرارة المحسوسة، محسوبة من الرياح عندما لا تعطيها Environnement Canada.'],
   'Température de l’air.': ['Air temperature.', 'Temperatura del aire.', 'حرارة الهواء.'],
   'Probabilité de précipitations.': ['Chance of precipitation.', 'Probabilidad de precipitaciones.', 'احتمال الهطول.'],
   'Vent en km/h.': ['Wind in km/h.', 'Viento en km/h.', 'الرياح بوحدة كم/س.'],

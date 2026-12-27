@@ -1,5 +1,7 @@
 // Pour les curieux : records du jour, neige au sol et comparaison des modèles. Calcul des aurores pour night.ts. Lu après la page, quand la section approche de l'écran.
+import { AURORA, DARK, sunAltitude } from '../public/aurora.js';
 import { mixAt } from '../public/smoke.js';
+export { sunAltitude };
 import { factRow, html, icon, missing } from './html.ts';
 import type { Html } from './html.ts';
 import { clock } from './lang.ts';
@@ -79,17 +81,22 @@ export function parseKp(body: string): Kp[] {
   if (!list.length) throw new Error('aucun indice Kp');
   return list;
 }
-const rad = (degrees: number) => degrees * Math.PI / 180;
-/** Hauteur du soleil en degrés, à une fraction de degré près. */
-export function sunAltitude(t: number, [lon, lat]: Point): number {
-  const days = (t - 946728000) / DAY;
-  const mean = rad(357.529 + 0.98560028 * days);
-  const along = rad(280.459 + 0.98564736 * days + 1.915 * Math.sin(mean) + 0.02 * Math.sin(2 * mean));
-  const tilt = rad(23.439);
-  const hour = rad(280.46062 + 360.98564737 * days + lon) - Math.atan2(Math.cos(tilt) * Math.sin(along), Math.cos(along));
-  const rise = Math.asin(Math.sin(tilt) * Math.sin(along));
-  return Math.asin(Math.sin(rad(lat)) * Math.sin(rise) + Math.cos(rad(lat)) * Math.cos(rise) * Math.cos(hour)) * 180 / Math.PI;
+/** Chances de voir une aurore dans l'heure qui vient, en % : grille mondiale d'un degré, coupée autour du Québec. */
+export const AURORA_URL = 'https://services.swpc.noaa.gov/json/ovation_aurora_latest.json';
+export interface Aurora { t: number; grid: number[] }
+export function parseAurora(body: string): Aurora {
+  const { 'Forecast Time': time, coordinates } = JSON.parse(body) as { 'Forecast Time'?: string; coordinates?: [number, number, number][] };
+  const t = Date.parse(time ?? '') / 1000;
+  if (!Number.isFinite(t) || !Array.isArray(coordinates)) throw new Error('réponse inattendue');
+  const grid = new Array<number>(AURORA.cols * AURORA.rows).fill(-1);
+  for (const [lon, lat, value] of coordinates) {
+    const [x, y] = [lon - 360 - AURORA.west, AURORA.north - lat];
+    if (x >= 0 && x < AURORA.cols && y >= 0 && y < AURORA.rows) grid[y * AURORA.cols + x] = value;
+  }
+  if (!grid.every((value) => value >= 0 && value <= 100)) throw new Error('grille des aurores incomplète');
+  return { t, grid };
 }
+const rad = (degrees: number) => degrees * Math.PI / 180;
 /** Latitude comptée depuis le pôle magnétique (dipôle de 2025) : les aurores suivent celle-là, pas la latitude des cartes. */
 export const magneticLatitude = ([lon, lat]: Point) => Math.asin(Math.sin(rad(lat)) * Math.sin(rad(80.8)) + Math.cos(rad(lat)) * Math.cos(rad(80.8)) * Math.cos(rad(lon + 72.8))) * 180 / Math.PI;
 /** Bord sud de l'ovale selon la NOAA : 66,5 degrés à Kp 0, environ 2 degrés plus bas par point. Au nord, une aurore se voit encore à quelques degrés de là. */
@@ -101,7 +108,6 @@ export const chanceAt = (at: Point, kp: number): Chance => {
   const lat = magneticLatitude(at);
   return lat >= edge(kp) ? 'possibles, haut dans le ciel' : lat >= edge(kp) - SEEN_FROM ? 'possibles, bas vers le nord' : 'peu probables';
 };
-const DARK = -9; // degrés : assez noir pour une aurore
 export interface Night { t: number; kp: number; chance: Chance }
 /** Le meilleur moment de chacune des trois prochaines nuits. `t` : milieu de la tranche, ou l'heure noire la plus proche. */
 export function nightsOf(list: Kp[], at: Point, now: number): Night[] {

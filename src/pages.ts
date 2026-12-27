@@ -321,7 +321,7 @@ function hoursBlock(say: Say, hours: Hour[], time: Clock): Html {
 ${lines('temp', hours.map(({ temp }) => temp), hours.map((hour) => hour.feels), say.degrees)}
 ${bars('rain', hours.map(({ chance }) => chance), say.percent)}
 ${lines('wind', hours.map(({ wind }) => wind), hours.map(({ gust }) => gust), plain, 0)}</div>
-<p class="key soft small of-temp">${say(feels ? 'En pointillé : température ressentie.' : 'Température de l’air.')}</p>
+<p class="key soft small of-temp">${say(feels ? 'En pointillé : température ressentie, calculée avec le vent quand Environnement Canada ne la donne pas.' : 'Température de l’air.')}</p>
 <p class="key soft small of-rain">${say('Probabilité de précipitations.')}</p>
 <p class="key soft small of-wind">${say(gusts ? 'Vent en km/h. En pointillé : rafales.' : 'Vent en km/h.')}</p></section>`;
 }

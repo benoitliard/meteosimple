@@ -10,7 +10,7 @@ import { cityPage, hereBlock } from '../src/pages.ts';
 import { moonAt } from '../src/moon.ts';
 import { placeOf, slugs, zoneOf } from '../src/places.ts';
 import { isOffered, nextTimes, parseRun, parseTimes, tileUrl } from '../src/radar.ts';
-import { airAt, airStation, alertsAt, amountsOf, currentAt, kindOf, outlook, parseAir, iqaAt, iqaLevel, parseIqa, parseAlerts, parseCity } from '../src/weather.ts';
+import { feltAt, airAt, airStation, alertsAt, amountsOf, currentAt, kindOf, outlook, parseAir, iqaAt, iqaLevel, parseIqa, parseAlerts, parseCity } from '../src/weather.ts';
 
 const read = (name) => readFileSync(join(import.meta.dirname, 'fixtures', name), 'utf8');
 const city = parseCity(read('city.json'));
@@ -151,4 +151,11 @@ test('prochains jours : chaque date tombe sur le jour nommé par le bulletin', (
     if (/di$|^dimanche/i.test(name)) { named += 1; assert.equal(name.toLowerCase(), as({ weekday: 'long' }, dates[i])); }
   });
   assert.ok(named >= 4);
+});
+
+test('température ressentie calculée quand la source se tait', () => {
+  assert.equal(feltAt(1, 23, 80), -4);
+  assert.equal(feltAt(-20, 30, null), -33); // table d'Environnement Canada
+  assert.equal(feltAt(30, 10, 70), 41); // humidex
+  for (const [temp, wind, humidity] of [[15, 40, 90], [1, 2, 80], [1, null, null], [25, 10, null], [22, 10, 20]]) assert.equal(feltAt(temp, wind, humidity), null);
 });

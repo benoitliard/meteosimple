@@ -93,7 +93,7 @@ export function parseCity(body: string, official: Official = 'fr'): City {
     return [{
       t, temp, sky: skyOf(hour.iconCode?.value), condition: said(hour.condition), kind: kindOf(text(fr(hour.condition))), chance: finite(fr(hour.lop?.value)),
       wind: finite(fr(hour.wind?.speed?.value)), gust: finite(fr(hour.wind?.gust?.value)),
-      feels: finite(fr(hour.windChill?.value)) ?? finite(fr(hour.humidex?.value)), direction: said(hour.wind?.direction?.value),
+      feels: finite(fr(hour.windChill?.value)) ?? finite(fr(hour.humidex?.value)) ?? feltAt(temp, finite(fr(hour.wind?.speed?.value)), null), direction: said(hour.wind?.direction?.value),
     }];
   });
   const normal = (kind: string) => finite(fr(array(group?.regionalNormals?.temperature).find((entry) => fr(entry.class) === kind)?.value));
@@ -105,6 +105,20 @@ export function parseCity(body: string, official: Official = 'fr'): City {
   };
 }
 
+/**
+ * Température ressentie, quand Environnement Canada ne la donne pas : il se tait souvent près de 0 °C.
+ * Mêmes formules que lui : refroidissement éolien jusqu'à 10 °C avec un vent d'au moins 5 km/h, humidex à partir de 20 °C. Rien si l'écart est de moins d'un degré.
+ */
+export function feltAt(temp: number, wind: number | null, humidity: number | null): number | null {
+  let felt = temp;
+  if (temp <= 10 && wind !== null && wind >= 5) felt = 13.12 + 0.6215 * temp + (0.3965 * temp - 11.37) * wind ** 0.16;
+  else if (temp >= 20 && humidity !== null && humidity > 0) {
+    const vapour = humidity / 100 * 6.112 * Math.exp(17.67 * temp / (temp + 243.5)); // hPa
+    felt = Math.max(temp, temp + 5 / 9 * (vapour - 10));
+  }
+  return Math.abs(felt - temp) < 1 ? null : Math.round(felt);
+}
+
 function parseNow(c: Raw, said: ReturnType<typeof saidIn>): Now | null {
   const t = seconds(fr(c?.timestamp));
   const temp = finite(fr(c?.temperature?.value));
@@ -113,7 +127,7 @@ function parseNow(c: Raw, said: ReturnType<typeof saidIn>): Now | null {
   const [lat, lon] = [degrees(fr(c.station?.lat)), degrees(fr(c.station?.lon))];
   return {
     t, temp, station, at: lat === null || lon === null ? null : [lon, lat],
-    feels: finite(fr(c.windChill?.value)) ?? finite(fr(c.humidex?.value)),
+    feels: finite(fr(c.windChill?.value)) ?? finite(fr(c.humidex?.value)) ?? feltAt(temp, finite(fr(c.wind?.speed?.value)), finite(fr(c.relativeHumidity?.value))),
     sky: skyOf(c.iconCode?.value), condition: said(c.condition),
     wind: finite(fr(c.wind?.speed?.value)), gust: finite(fr(c.wind?.gust?.value)), direction: said(c.wind?.direction?.value),
     humidity: finite(fr(c.relativeHumidity?.value)), pressure: finite(fr(c.pressure?.value)), tendency: said(c.pressure?.tendency),

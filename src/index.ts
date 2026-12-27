@@ -5,7 +5,7 @@ import { SAY, languageOf } from './lang.ts';
 import type { Say } from './lang.ts';
 import { HELPERS_PATH, helpersPage, alertName, briefRow, buoysBlock, cityPage, hereBlock, homePage, isChecked, messagePage, riverPage, searchPage, skiPage, surgeBlock, tideBlock, safe } from './pages.ts';
 import type { Brief, Water } from './pages.ts';
-import { KP_URL, RIVALS, afternoons, curiousBlock, groundTime, groundUrl, nightsOf, parseGround, parseKp, parseRecords, parseSnowRecords, recordsUrl, rivalTimesUrl, rivalUrl, sample, mornings, perDay, rainUrl } from './curious.ts';
+import { AURORA_URL, KP_URL, RIVALS, afternoons, curiousBlock, groundTime, groundUrl, nightsOf, parseAurora, parseGround, parseKp, parseRecords, parseSnowRecords, recordsUrl, rivalTimesUrl, rivalUrl, sample, mornings, perDay, rainUrl } from './curious.ts';
 import type { Compared, Curious, Rival } from './curious.ts';
 import { cloudHours, nightAt, nightBlock } from './night.ts';
 import type { NightSky } from './night.ts';
@@ -543,6 +543,7 @@ async function route(request: Request, env: Env, ctx: Asker): Promise<Response> 
   if (plan) return isPlanned(plan, await readSnow(ctx), Number(snowTime)) ? snowGrid(ctx, plan, Number(snowTime)) : json({ error: 'Heure non offerte.' }, 404);
   const [, sky = '', skyRun, skyHour] = /^\/api\/ciel\/(\w+)(?:\/(\d{10})\/(\d{10})\.bin)?$/.exec(pathname) ?? [];
   if (isSky(sky)) return skyHour ? skyGrid(ctx, sky, Number(skyRun), Number(skyHour)) : json((await readSky(ctx, sky)).data, 200, 300);
+  if (pathname === '/api/aurores') return json((await shared(ctx, 'aurores', AURORA_URL, 'json', parseAurora, 5 * MINUTE)).data, 200, 120);
   if (pathname === '/api/fumee') return json((await readSmoke(ctx)).data, 200, 300);
   const [, smoked, smokedAt] = /^\/api\/fumee\/(\d{10})\/(\d{10})\.bin$/.exec(pathname) ?? [];
   if (smokedAt) return smokeGrid(ctx, Number(smoked), Number(smokedAt));
