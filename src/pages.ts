@@ -84,7 +84,7 @@ ${SUPPORT && supportBlock(say, SUPPORT)}
     open: link(say.official === 'fr' ? 'https://ouvert.canada.ca/fr/licence-du-gouvernement-ouvert-canada' : 'https://open.canada.ca/en/open-government-licence-canada', say('licence du gouvernement ouvert')),
     cc: link(`https://creativecommons.org/licenses/by/4.0/deed.${say.lang}`, say('licence CC-BY 4.0')),
     vigilance: link('https://www.donneesquebec.ca/recherche/dataset/station-et-bassin-debit-niveau-grand-public', 'Vigilance'),
-  })} ${say('Interdictions liées aux feux de forêt : ministère de la Sécurité publique du Québec, tracés simplifiés, licence CC-BY 4.0.')} ${say('Prix de l’essence : Régie de l’énergie, et bornes de recharge : Circuit électrique, données simplifiées, licence CC-BY 4.0. Indice Kp des aurores : NOAA, domaine public.')} ${say('Qualité de l’air hors de Montréal, Québec et Gatineau : ministère de l’Environnement du Québec, données simplifiées, licence CC-BY 4.0.')} ${say('Pannes d’électricité : Hydro-Québec, données simplifiées, licence CC BY-NC 4.0.')} ${say('Séismes : Séismes Canada, Ressources naturelles Canada, données simplifiées, licence du gouvernement ouvert – Canada.')} ${say('Observations d’oiseaux : eBird, publié par GBIF, données simplifiées, licence CC-BY 4.0.')}</p>
+  })} ${say('Interdictions liées aux feux de forêt : ministère de la Sécurité publique du Québec, tracés simplifiés, licence CC-BY 4.0.')} ${say('Prix de l’essence : Régie de l’énergie, et bornes de recharge : Circuit électrique, données simplifiées, licence CC-BY 4.0. Indice Kp des aurores : NOAA, domaine public.')} ${say('Qualité de l’air hors de Montréal, Québec et Gatineau : ministère de l’Environnement du Québec, données simplifiées, licence CC-BY 4.0.')} ${say('Pannes d’électricité : Hydro-Québec, données simplifiées, licence CC BY-NC 4.0.')} ${say('Séismes : Séismes Canada, Ressources naturelles Canada, données simplifiées, licence du gouvernement ouvert – Canada.')} ${say('Observations d’oiseaux : eBird, publié par GBIF, données simplifiées, licence CC-BY 4.0.')} ${say('« En bref » : résumé du bulletin officiel écrit par Gemma, une IA de Google qui tourne chez Cloudflare. Elle reçoit seulement le bulletin, rien sur toi.')}</p>
 ${say.lang !== 'fr' && html`<p>${say('Environnement Canada publie en français et en anglais. Québec 511 et Vigilance publient certains textes en français seulement. Ces textes officiels ne sont pas traduits ici.')}</p>`}
 <p>${say('Aucun compte, aucun témoin. L’accueil estime ta ville selon ta connexion Internet. Ta position exacte ne quitte pas ton appareil. Tes lieux, ta langue et ta dernière ville y sont gardés : le serveur reçoit seulement le nom des lieux, pour lire leur météo. La vidéo d’une caméra vient directement de Québec 511, et la liste des séismes de Séismes Canada, seulement si tu les ouvres : ils voient alors ton adresse IP.')} ${say('Sur la page du fleuve, la liste des bouées vient directement de l’Observatoire global du Saint-Laurent, quand tu descends jusqu’à elle : il voit alors ton adresse IP.')}</p>
 </footer>
@@ -124,7 +124,7 @@ ${alertBlock(say, place, alerts, now, time)}</div>
 ${sides(say, place, city, now, time, quality, roads, water, observed, falls)}`;
 }
 
-const PARTS = (say: Say): Anchor[] => [['heures', say('Prochaines heures')], ['jours', say('Prochains jours')], ['derniers', say('Derniers jours')], ['soir', say('Ciel ce soir')], ['carte', say('Carte')], ['ski', say('Ski')], ['pannes', say('Pannes d’électricité')], ['routes', say('Routes')], ['maree', say('Marée')], ['eau', say('Cours d’eau')], ['curieux', say('Pour les curieux')]];
+const PARTS = (say: Say): Anchor[] => [['heures', say('Prochaines heures')], ['jours', say('Prochains jours')], ['quatorze', say('Tendance sur 14 jours')], ['derniers', say('Derniers jours')], ['soir', say('Ciel ce soir')], ['carte', say('Carte')], ['ski', say('Ski')], ['pannes', say('Pannes d’électricité')], ['routes', say('Routes')], ['maree', say('Marée')], ['eau', say('Cours d’eau')], ['curieux', say('Pour les curieux')]];
 /** Une donnée imprévue fait échouer sa section, jamais la page. `instead` : ce que la page dit à la place. */
 export function safe<T>(draw: () => T, instead: () => T): T {
   try { return draw(); } catch (error) {
@@ -140,8 +140,10 @@ function sides(say: Say, place: Place, city: Copy<City> | null, now: number, tim
     return city && current ? nowBlock(say, place, city.data, current, now, time, quality, observed) : noTemperature(say);
   };
   return html`<div class="side">${safe(today, () => noTemperature(say))}
+<section id="resume" class="panel"><h2>${say('En bref')}</h2><div id="gist" data-slug="${place.slug}"><p class="soft">${say('Lecture du bulletin…')}</p></div></section>
 ${failing(say, city, time)}
 ${safe(() => forecast(say, place, city, now, time, falls), () => forecast(say, place, null, now, time, null))}
+<section id="quatorze" class="hourly panel"><h2>${say('Tendance sur 14 jours')}</h2><div id="fortnight" data-slug="${place.slug}"><p class="soft">${say('Lecture de la tendance…')}</p></div></section>
 <section id="derniers" class="panel"><h2>${say('Derniers jours')}</h2><div id="past" class="later" data-slug="${place.slug}"><p class="soft">${say('Lecture des mesures…')}</p></div></section>
 <section id="soir" class="panel"><h2>${say('Ciel ce soir')}</h2><div id="night" class="later" data-slug="${place.slug}"><p class="soft">${say('Calcul du ciel de cette nuit…')}</p></div></section>
 <section id="curieux" class="panel"><h2>${say('Pour les curieux')}</h2><div id="curious" class="later" data-slug="${place.slug}"><p class="soft">${say('Lecture des records et des modèles…')}</p></div></section></div>

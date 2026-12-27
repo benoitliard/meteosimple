@@ -70,3 +70,25 @@ export function moonDisc(age: number): Html {
 <g id="moon-face" clip-path="url(#moon-edge)"><circle cx="50" cy="50" r="48" fill="url(#moon-ball)"/><g fill="#8f8f8d" opacity=".62" filter="url(#moon-soft)">${SEAS.map(([x, y, rx, ry]) => html`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}"/>`)}</g><g fill="#fffdf6" opacity=".6">${CRATERS.map(([x, y, r]) => html`<circle cx="${x}" cy="${y}" r="${r}"/>`)}</g></g>
 </defs><circle cx="50" cy="50" r="48" fill="#26323d"/><use href="#moon-face" opacity=".13"/><use href="#moon-face" mask="url(#moon-lit)"/></svg>`;
 }
+
+export interface Column { high: number | null; low: number | null; highs: [number, number] | null; lows: [number, number] | null; wet: number | null; snow: boolean }
+/** Quatorze jours : maximum, minimum, fourchettes de la tendance, puis probabilité de précipitations. */
+export function fortnight(days: Column[], show: (v: number) => string, percent: (v: number) => string): Html {
+  const [top, bottom, floor, tall] = [30, 150, 236, 48];
+  const all = days.flatMap(({ high, low, highs, lows }) => [high, low, ...(highs ?? []), ...(lows ?? [])]).filter((v) => v !== null);
+  const [least, most] = [Math.min(...all), Math.max(...all)];
+  const y = (v: number) => bottom - ((v - least) / Math.max(most - least, 8)) * (bottom - top);
+  /** La zone part du dernier chiffre officiel : l'incertitude s'ouvre avec le temps. */
+  const band = (kind: 'high' | 'low') => {
+    const edges = days.map((day, i): [number, number] | null => day[`${kind}s`] ?? (days[i + 1]?.[`${kind}s`] && day[kind] !== null ? [day[kind], day[kind]] as [number, number] : null));
+    const known = edges.flatMap((edge, i) => (edge ? [[xAt(i), edge] as const] : []));
+    return known.length > 1 && html`<path class="band ${kind}" d="M${[...known.map(([x, [, up]]) => `${x} ${at(y(up))}`), ...known.reverse().map(([x, [down]]) => `${x} ${at(y(down))}`)].join('L')}Z"/>`;
+  };
+  const line = (kind: 'high' | 'low') => html`<path class="${kind}" d="${curve(days.map((day) => day[kind]), y)}"/>`;
+  const width = days.length * COLUMN;
+  return html`<svg class="chart trend" width="${width}" height="${floor + 4}" viewBox="0 0 ${width} ${floor + 4}" aria-hidden="true">${band('high')}${band('low')}${line('low')}${line('high')}
+${days.map(({ high, low, highs, lows, wet, snow }, i) => {
+    const height = Math.max(2, (wet ?? 0) / 100 * tall);
+    return html`${high !== null && label(i, y(high) - 9, show(high), highs ? 'thin' : '')}${low !== null && label(i, y(low) + 20, show(low), lows ? 'cold thin' : 'cold')}${wet !== null && html`<rect class="${snow ? 'snow' : 'rain'}" x="${xAt(i) - 14}" y="${at(floor - height)}" width="28" height="${at(height)}" rx="3"/>${wet >= 10 && label(i, floor - height - 5, percent(wet), 'soft')}`}`;
+  })}</svg>`;
+}

@@ -36,6 +36,11 @@ database_name = "meteosimple"
 database_id = "6f5afb79-8bdc-4480-829c-c96940712096"
 migrations_dir = "migrations"
 
+# IA de Cloudflare, pour le résumé du bulletin. Gratuite jusqu'à 10 000 neurones par jour ; src/summary.ts plafonne les essais.
+[ai]
+binding = "AI"
+remote = true
+
 # Chaque heure, quand les stations ont envoyé leur relevé.
 [triggers]
 crons = ["25 * * * *"]

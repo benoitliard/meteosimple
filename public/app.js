@@ -111,7 +111,7 @@ if (locate && navigator.geolocation) {
 const ROUNDS = [2_500, 6_000, 30_000]; // ms d'attente au serveur
 const patient = (round) => ({ headers: { 'x-attendre': String(ROUNDS[round]) }, cache: 'reload', signal: AbortSignal.timeout(ROUNDS[round] + 10_000) });
 // Ces éléments ne dépendent d'aucune source, ou se remplissent seuls : ils restent en place.
-const STAY = '.search, .title, .intro, .whole, h1, h2, #derniers, #soir, #curieux, #cartes, #ski, #pannes, #maree, #bouees, #autour, :has(> #carte)';
+const STAY = '.search, .title, .intro, .whole, h1, h2, #resume, #quatorze, #derniers, #soir, #curieux, #cartes, #ski, #pannes, #maree, #bouees, #autour, :has(> #carte)';
 /** Remplace les enfants de `live` par ceux de `next`, sauf STAY, sans changer l'ordre. Un élément pareil reste en place, ouvert s'il l'était. */
 function merge(live, next) {
   const stay = [...live.children].filter((child) => child.matches(STAY));
@@ -381,6 +381,9 @@ async function fill(box, path, failure, source = null) {
 /** Sections lues après la page. À l'accueil, le lieu peut changer : elles repartent avec lui. */
 function watchSections() {
   const later = (id, path, failure) => { const box = $(id); if (box) nearScreen(box, () => fill(box, `${path}/${box.dataset.slug}`, failure)); };
+  later('gist', 'resume', ''); // sans résumé, la section disparaît : le bulletin est plus bas
+  const fortnight = $('fortnight');
+  if (fortnight) nearScreen(fortnight, () => fill(fortnight, `quatorze/${fortnight.dataset.slug}`, tr('La tendance est indisponible pour le moment.')).then(slideHours));
   later('past', 'derniers', tr('Les derniers jours sont indisponibles pour le moment.'));
   later('night', 'soir', tr('Le ciel de cette nuit est indisponible pour le moment.'));
   later('outages', 'pannes', tr('Impossible de vérifier les pannes pour le moment.'));
@@ -434,12 +437,13 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && Da
 // Caméras de Québec 511 : la vidéo joue dans la page, une à la fois. Sans ce fichier, le lien ouvre Québec 511.
 let playing = null;
 /** Prochaines heures : deux flèches et le glissement à la souris. Au doigt, la bande défile déjà. */
-function slideHours() {
-  const hours = document.querySelector('.hours');
-  if (!hours || hours.parentElement.querySelector('.slide')) return;
+function slideHours() { document.querySelectorAll('.hours').forEach(slide); }
+function slide(hours) {
+  if (hours.parentElement.querySelector('.slide')) return;
+  const days = Boolean(hours.closest('#quatorze'));
   const COLUMN = 56; // largeur d'une heure, comme .hours li dans style.css
   const tools = Object.assign(document.createElement('div'), { className: 'slide', dir: 'ltr' }); // le temps va de gauche à droite dans toutes les langues
-  const [back, next] = [['m15 18-6-6 6-6', tr('Heures précédentes'), -1], ['m9 18 6-6-6-6', tr('Heures suivantes'), 1]].map(([path, text, way]) => {
+  const [back, next] = [['m15 18-6-6 6-6', tr(days ? 'Jours précédents' : 'Heures précédentes'), -1], ['m9 18 6-6-6-6', tr(days ? 'Jours suivants' : 'Heures suivantes'), 1]].map(([path, text, way]) => {
     const button = Object.assign(document.createElement('button'), { type: 'button', title: text, innerHTML: drawing(path) });
     button.setAttribute('aria-label', text);
     button.addEventListener('click', () => {

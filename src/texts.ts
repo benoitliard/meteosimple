@@ -487,4 +487,22 @@ export const TEXTS: Table = {
   'Colle l’adresse, puis accepte et connecte.': ['Paste the address, then accept and connect.', 'Pega la dirección, luego acepta y conecta.', 'الصق العنوان ثم اقبل واتصل.'],
   'Étapes vérifiées en décembre 2026. Ces menus changent souvent. L’assistant peut se tromper : pour ta sécurité, lis les avis officiels.': ['Steps checked in December 2026. These menus change often. The assistant can be wrong: for your safety, read the official alerts.', 'Pasos verificados en diciembre de 2026. Estos menús cambian a menudo. El asistente puede equivocarse: por tu seguridad, lee los avisos oficiales.', 'جرى التحقق من الخطوات في ديسمبر 2026. تتغير هذه القوائم كثيرًا. قد يخطئ المساعد: من أجل سلامتك اقرأ التنبيهات الرسمية.'],
   'Séismes : Séismes Canada, Ressources naturelles Canada, données simplifiées, licence du gouvernement ouvert – Canada.': ['Earthquakes: Earthquakes Canada, Natural Resources Canada, simplified data, Open Government Licence – Canada.', 'Terremotos: Earthquakes Canada, Natural Resources Canada, datos simplificados, Open Government Licence – Canada.', 'الزلازل: Earthquakes Canada، Natural Resources Canada، بيانات مبسطة، Open Government Licence – Canada.'],
+  // Résumé du bulletin
+  'En bref': ['In short', 'En breve', 'باختصار'],
+  'Lecture du bulletin…': ['Reading the forecast…', 'Leyendo el boletín…', 'جارٍ قراءة النشرة…'],
+  'Résumé du bulletin officiel écrit par une IA. Elle peut se tromper : le bulletin complet est plus bas.': ['Summary of the official forecast written by an AI. It can be wrong: the full forecast is below.', 'Resumen del boletín oficial escrito por una IA. Puede equivocarse: el boletín completo está más abajo.', 'ملخص للنشرة الرسمية كتبه ذكاء اصطناعي. قد يخطئ: النشرة الكاملة في الأسفل.'],
+  '« En bref » : résumé du bulletin officiel écrit par Gemma, une IA de Google qui tourne chez Cloudflare. Elle reçoit seulement le bulletin, rien sur toi.': ['“In short”: summary of the official forecast written by Gemma, a Google AI that runs at Cloudflare. It receives only the forecast, nothing about you.', '«En breve»: resumen del boletín oficial escrito por Gemma, una IA de Google que funciona en Cloudflare. Recibe solo el boletín, nada sobre ti.', '«باختصار»: ملخص للنشرة الرسمية كتبه Gemma، وهو ذكاء اصطناعي من Google يعمل لدى Cloudflare. لا يتلقى سوى النشرة، ولا شيء عنك.'],
+  // Tendance sur 14 jours
+  'Tendance sur 14 jours': ['14-day trend', 'Tendencia a 14 días', 'الاتجاه خلال 14 يومًا'],
+  'Lecture de la tendance…': ['Reading the trend…', 'Leyendo la tendencia…', 'جارٍ قراءة الاتجاه…'],
+  'de {a} à {b}': ['from {a} to {b}', 'de {a} a {b}', 'من {a} إلى {b}'],
+  'maximum {v}': ['high {v}', 'máxima {v}', 'العظمى {v}'],
+  'minimum {v}': ['low {v}', 'mínima {v}', 'الصغرى {v}'],
+  '{v} de probabilité de neige': ['{v} chance of snow', '{v} de probabilidad de nieve', 'احتمال الثلج {v}'],
+  '{v} de probabilité de pluie': ['{v} chance of rain', '{v} de probabilidad de lluvia', 'احتمال المطر {v}'],
+  'Maximum': ['High', 'Máxima', 'العظمى'],
+  'Minimum': ['Low', 'Mínima', 'الصغرى'],
+  'Neige probable': ['Snow likely', 'Nieve probable', 'ثلج محتمل'],
+  'Pluie probable': ['Rain likely', 'Lluvia probable', 'مطر محتمل'],
+  'Chiffres gras : bulletin officiel. Chiffres minces : tendance d’Environnement Canada, bien moins sûre. La zone pâle contient la température 8 fois sur 10. En bas : probabilité d’au moins 1 mm de pluie ou de neige fondue.': ['Bold numbers: official forecast. Thin numbers: Environment Canada trend, much less certain. The pale area holds the temperature 8 times out of 10. At the bottom: chance of at least 1 mm of rain or melted snow.', 'Cifras en negrita: boletín oficial. Cifras finas: tendencia de Environment Canada, mucho menos segura. La zona clara contiene la temperatura 8 de cada 10 veces. Abajo: probabilidad de al menos 1 mm de lluvia o nieve derretida.', 'الأرقام العريضة: النشرة الرسمية. الأرقام الرفيعة: اتجاه من Environment Canada، وهو أقل يقينًا بكثير. المنطقة الباهتة تضم درجة الحرارة 8 مرات من 10. في الأسفل: احتمال هطول 1 مم على الأقل من المطر أو الثلج الذائب.'],
 };

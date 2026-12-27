@@ -230,6 +230,9 @@ export const TEXTS = {
   'Calcul de la marée…': ['Calculating the tide…', 'Calculando la marea…', 'جارٍ حساب المد والجزر…'],
   'Heures précédentes': ['Earlier hours', 'Horas anteriores', 'الساعات السابقة'],
   'Heures suivantes': ['Later hours', 'Horas siguientes', 'الساعات التالية'],
+  'Jours précédents': ['Earlier days', 'Días anteriores', 'الأيام السابقة'],
+  'Jours suivants': ['Later days', 'Días siguientes', 'الأيام التالية'],
+  'La tendance est indisponible pour le moment.': ['The trend is unavailable right now.', 'La tendencia no está disponible por ahora.', 'الاتجاه غير متاح حاليًا.'],
   'Une source est lente. La suite arrive…': ['One source is slow. The rest is on its way…', 'Una fuente está lenta. El resto ya llega…', 'أحد المصادر بطيء. البقية في الطريق…'],
   'Bouées indisponibles pour le moment.': ['Buoys unavailable right now.', 'Boyas no disponibles por ahora.', 'العوامات غير متاحة حاليًا.'],
   // Feux et fumée

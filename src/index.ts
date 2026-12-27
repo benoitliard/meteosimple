@@ -12,6 +12,9 @@ import type { NightSky } from './night.ts';
 import { collectRuns, runsOf } from './runs.ts';
 import { MOUNTAINS, SKI_PATH, skiBlock, skiHour, skiMarks, skiSteps } from './ski.ts';
 import type { Ski } from './ski.ts';
+import { DAYS, NAMES as TRENDS, RUNS_URL, fortnightBlock, parseMidnight, readTrend, trendUrl } from './fortnight.ts';
+import type { Layer, Trend } from './fortnight.ts';
+import { forget, isRobot, summaryBlock, summaryOf } from './summary.ts';
 import { windAt } from '../public/wind.js';
 import { CHARGERS_URL, gasUrl, parseChargers, parseGas } from './energy.ts';
 import { collect, dayOf, pastOf, weekBlock, weekOf } from './history.ts';
@@ -292,6 +295,26 @@ async function snowHere(ctx: Asker, { at }: Place) {
 }
 
 /** Neige et pluie de chaque jour, lues une fois pour tous les lieux. Le Nord dépasse les grilles : inconnu. */
+/** Tendance de tous les lieux à la fois : le calcul change une fois par jour. Une grille perdue laisse un trou ; plus de dix, et la lecture échoue. */
+async function readFortnight(ctx: Asker, { slug }: Place): Promise<Trend> {
+  const run = (await shared(ctx, 'tendance', RUNS_URL, 'xml', parseMidnight, 60 * MINUTE)).data;
+  const { data } = await reuse(ctx, `quatorze/${run}`, async () => {
+    const points = slugs().map((one) => (placeOf(one) as Place).at);
+    const tasks = TRENDS.flatMap((layer) => Array.from({ length: DAYS + 2 }, (_, i) => ({ layer, day: i + 1 })));
+    const values = Object.fromEntries(TRENDS.map((layer) => [layer, []])) as unknown as Record<Layer, (number[] | null)[]>;
+    let lost = 0;
+    const work = async () => { for (let task = tasks.shift(); task; task = tasks.shift()) {
+      const { layer, day } = task;
+      const once = async () => readTrend(await (await download(trendUrl(layer, run, day), 'image/tiff')).arrayBuffer(), layer, points);
+      values[layer][day] = await once().catch(once).catch(() => { lost += 1; return null; });
+      if (lost > 10) throw new Error('tendance incomplète');
+    } };
+    await Promise.all(Array.from({ length: 6 }, work));
+    return values;
+  }, 12 * HOUR);
+  const i = slugs().indexOf(slug);
+  return { run, values: Object.fromEntries(TRENDS.map((layer) => [layer, data[layer].map((all) => all?.[i] ?? null)])) as Trend['values'] };
+}
 async function readFalls(ctx: Asker, { slug }: Place): Promise<Falls> {
   const { data } = await reuse(ctx, 'quantites', async () => {
     const whole = unhurried(ctx);
@@ -451,6 +474,24 @@ async function route(request: Request, env: Env, ctx: Asker): Promise<Response> 
     const place = placeOf(pathname.slice('/api/ici/'.length));
     return place ? partial(json((await here(quick, say, place)).text), quick) : json({ error: 'Lieu inconnu.' }, 404);
   }
+  if (pathname.startsWith('/api/resume/')) {
+    const place = placeOf(pathname.slice('/api/resume/'.length));
+    if (!place) return json({ error: 'Lieu inconnu.' }, 404);
+    if (isRobot(request.headers.get('user-agent'))) return json('', 200, 0);
+    const city = await readCity(ctx, place.station, say);
+    // L'écriture finit même si le visiteur est parti : elle est déjà comptée.
+    const writing = summaryOf(env.HISTORY, env.AI, place.station, say.lang, city.data, seconds());
+    ctx.waitUntil(writing.catch(() => {}));
+    const text = await writing;
+    return text ? json(summaryBlock(say, text).text, 200, 300) : json('', 200, 0);
+  }
+  if (pathname.startsWith('/api/quatorze/')) {
+    const place = placeOf(pathname.slice('/api/quatorze/'.length));
+    if (!place) return json({ error: 'Lieu inconnu.' }, 404);
+    const [city, trend] = await Promise.all([orNull(readCity(ctx, place.station, say)), readFortnight(ctx, place)]);
+    const block = fortnightBlock(say, place, city?.data ?? null, trend, seconds());
+    return block ? json(block.text, 200, 600) : json({ error: 'Tendance absente.' }, 503);
+  }
   if (pathname.startsWith('/api/curieux/')) {
     const place = placeOf(pathname.slice('/api/curieux/'.length));
     if (!place) return json({ error: 'Lieu inconnu.' }, 404);
@@ -569,7 +610,7 @@ export default {
   },
   async scheduled(_event, env) {
     const read = (type: string) => async (url: string) => (await download(url, type)).text();
-    const done = await Promise.allSettled([collect(env.HISTORY, seconds(), read('json')), collectRuns(env.HISTORY, seconds(), read('html'))]);
+    const done = await Promise.allSettled([collect(env.HISTORY, seconds(), read('json')), collectRuns(env.HISTORY, seconds(), read('html')), forget(env.HISTORY, seconds())]);
     for (const one of done) if (one.status === 'rejected') throw one.reason;
   },
 } satisfies ExportedHandler<Env>;
