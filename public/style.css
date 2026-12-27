@@ -414,7 +414,7 @@ select.bird { min-height: 44px; margin: 12px 0 0; font-weight: 700; }
 /* Téléphone : une seule colonne, dans l'ordre d'intérêt : la météo, ce soir, la carte, le ski, la route, l'eau. */
 @media (max-width: 999px) {
   .place:not(.river) > .side { display: contents; }
-  .place:not(.river) #soir { order: 1; }
+  .place:not(.river) :is(#soir, #printemps) { order: 1; }
   .place:not(.river) #cartes { order: 2; }
   .place:not(.river) #ski { order: 3; }
   .place:not(.river) :is(#pannes, #routes) { order: 4; }

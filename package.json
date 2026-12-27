@@ -10,6 +10,7 @@
     "dev": "wrangler dev --port 8790",
     "places": "node scripts/places.js",
     "birds": "node scripts/birds.js",
+    "spring": "node scripts/birds.js printemps",
     "check": "wrangler types && tsc --noEmit",
     "test": "node --test test/*.test.js",
     "deploy": "wrangler deploy"

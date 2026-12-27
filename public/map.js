@@ -12,6 +12,7 @@ import { KINDS, SEA, bytesOf, seaAt, seaColors } from './sea.js';
 import { SNOW, SNOW_BYTES, SOME, snowAt, snowColors } from './snow.js';
 import { CLOUD_LEVELS, SKY, SKY_BYTES, skyAt, skyColors } from './sky.js';
 import { SMOKE_BYTES, SMOKE_LEVELS, SMOKE_SCALE, isInside, kmBetween, smokeAt, smokeColors } from './smoke.js';
+import { SIGNS, WEEKS, bestDays, isSpring, oneIn as signIn, parseSpring, signAt, signsAt } from './spring.js';
 import { GRID_BYTES, SCALE, fromOf, windAt, windColors } from './wind.js';
 
 const GRID = { west: -9_000_000, north: 7_100_000, size: 700_000, columns: 4, rows: 3 }; // mêmes valeurs dans src/radar.ts
@@ -26,7 +27,7 @@ const STEP = 500; // ms par image
 const FADE = 250;
 const PAUSE = 1500;
 const HOUR = 3600;
-const LAYERS = [['radar', 'Radar'], ['satellite', 'Satellite et foudre'], ['neige', 'Neige'], ['temperature', 'Température'], ['nuages', 'Nuages'], ['aurores', 'Aurores'], ['wind', 'Vent'], ['ski', 'Ski'], ['roads', 'Circulation'], ['pannes', 'Pannes'], ['seismes', 'Séismes'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée'], ['oiseaux', 'Oiseaux']];
+const LAYERS = [['radar', 'Radar'], ['satellite', 'Satellite et foudre'], ['neige', 'Neige'], ['temperature', 'Température'], ['nuages', 'Nuages'], ['aurores', 'Aurores'], ['wind', 'Vent'], ['ski', 'Ski'], ['roads', 'Circulation'], ['pannes', 'Pannes'], ['seismes', 'Séismes'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée'], ['printemps', 'Printemps'], ['oiseaux', 'Oiseaux']];
 const RIVER_LAYERS = [['vagues', 'Vagues'], ['courants', 'Courants'], ['glaces', 'Glaces'], ['eau', 'Eau'], ['wind', 'Vent']];
 const RIVER_LIMITS = [-74.6, 45, SEA.box[2], 51.5];
 /** Du moins au plus : [à partir de (%), mots]. */
@@ -39,7 +40,7 @@ const SEA_LEGENDS = {
   eau: { from: -2, to: 22, step: 4, unit: '°C', note: 'Température de l’eau en surface.' },
 };
 /** Couches qui couvrent aussi la terre. */
-const AIR = { ...SKY, neige: SNOW, aurores: { scale: AURORA_SCALE }, oiseaux: { scale: BIRD_SCALE } };
+const AIR = { ...SKY, neige: SNOW, aurores: { scale: AURORA_SCALE }, oiseaux: { scale: BIRD_SCALE }, printemps: { scale: BIRD_SCALE } };
 const AIR_LEGENDS = {
   neige: { from: 0, to: 50, step: 10, unit: 'cm', note: 'Neige qui tombera d’ici l’heure choisie, prévue par Environnement Canada : environ 1 cm par millimètre d’eau. Une neige légère en donne plus, une neige mouillée moins. Touche la carte pour lire un autre endroit.' },
   temperature: { from: -40, to: 40, step: 20, unit: '°C', note: 'Température de l’air près du sol, prévue par Environnement Canada. Touche la carte pour lire un autre endroit.' },
@@ -246,7 +247,7 @@ export function start(section) {
   const radar = createRadar(x, y, slug);
   const river = section.dataset.view === 'river'; // page du fleuve : d'autres couches, et une vue plus large
   const north = lat > NO_RADAR; // ni radar, ni routes, ni montagnes de ski : ces onglets seraient toujours vides
-  const layers = river ? RIVER_LAYERS : LAYERS.filter(([key]) => (key !== 'ski' || 'ski' in section.dataset) && !(north && ['radar', 'roads', 'ski'].includes(key))); // le ski a sa saison
+  const layers = river ? RIVER_LAYERS : LAYERS.filter(([key]) => (key !== 'ski' || 'ski' in section.dataset) && (key !== 'printemps' || isSpring(new Date())) && !(north && ['radar', 'roads', 'ski'].includes(key))); // le ski a sa saison
   const first = river ? RIVER : WIDE;
   const limits = river ? RIVER_LIMITS : [LAND.west, LAND.south, LAND.east, LAND.north];
   /** Vue de `size` m autour du lieu, glissée au besoin pour rester dans les limites. */
@@ -324,6 +325,10 @@ export function start(section) {
   extras.hidden = true;
   birds.addEventListener('change', () => { bird = birds.value; update(); });
   for (const touch of ['pointerdown', 'keydown']) birds.addEventListener(touch, () => pause()); // l'animation refait la liste : elle ne doit pas se fermer sous le doigt
+  let sign = null; // signe du printemps montré
+  const signs = node('select', { class: 'bird', 'aria-label': tr('Signe du printemps') }, ...SIGNS.map(([key, text]) => node('option', { value: key }, tr(text))));
+  signs.hidden = true;
+  signs.addEventListener('change', () => { sign = signs.value; update(); });
   let order = '';
   /** Les oiseaux notés autour du point à la période montrée, sans les improbables. L'oiseau affiché reste dans la liste. Tous, si trop peu de gens observent ici. */
   const sortBirds = (data, period, spot) => {
@@ -349,7 +354,7 @@ export function start(section) {
     input.addEventListener('change', () => { label.scrollIntoView({ block: 'nearest', inline: 'center' }); change(key); }); // sur un téléphone, le dernier onglet dépasse
     return label;
   }));
-  section.replaceChildren(here, tabs, birds, extras, time, status, node('div', { class: 'map-box' }, canvas, spinner, player, node('div', { class: 'zoom' }, wider, zoomIn, zoomOut, home)), node('div', { class: 'controls' }, slider), legend);
+  section.replaceChildren(here, tabs, birds, signs, extras, time, status, node('div', { class: 'map-box' }, canvas, spinner, player, node('div', { class: 'zoom' }, wider, zoomIn, zoomOut, home)), node('div', { class: 'controls' }, slider), legend);
 
   const clockOf = (t) => new Date(t * 1000).toLocaleTimeString(locale, { timeZone, hour: 'numeric', minute: '2-digit', ...(lang === 'en' ? { hour12: true } : { hourCycle: 'h23' }) }).replace(/([ap])\.m\./, '$1m').replaceAll(' ', '\u00a0');
   const dateOf = (t) => new Date(t * 1000).toLocaleDateString('fr-CA', { timeZone });
@@ -492,6 +497,31 @@ export function start(section) {
       return tr('Carte des observations d’oiseaux autour de {name}', { name });
     },
   };
+  /** Signes du printemps : de mars à juin, avec les gestes des oiseaux. */
+  const springLine = {
+    at: null, times: [], failure: tr('Les signes du printemps ne se chargent pas.'),
+    async open() {
+      const today = periodOf(now);
+      if (!sign) { const { now: here, soon, rest } = signsAt(await readSpring(), today, lon, lat); sign = [...here, ...soon, ...rest][0] ?? SIGNS[0][0]; signs.value = sign; }
+      this.times = WEEKS;
+      this.at ??= Math.max(0, WEEKS.indexOf(today));
+    },
+    read: () => readSpring(),
+    label: birdLine.label,
+    show(period, data) {
+      const known = data[sign];
+      const grid = known.grids[WEEKS.indexOf(period)];
+      basemap.setAir(`${sign} ${period}`, () => airPicture((width, height) => birdColors(grid, width, height)), BIRD_BOX);
+      particles.show(null);
+      const share = signAt(known, period, ...point);
+      const n = share !== null && signIn(share);
+      const said = { sign: tr(SIGNS.find(([key]) => key === sign)[1]), name, text: share === null ? tr('trop peu de gens observent ici pour le dire') : n ? tr('environ 1 observation de la nature sur {n}', { n: plain(n) }) : tr('presque aucune observation') };
+      const best = bestDays(known, ...point);
+      status.textContent = [chosen() ? tr('{sign} au point choisi : {text}.', said) : tr('{sign} près de {name} : {text}.', said), best && tr('Meilleur moment ici : {when}.', { when: shown(new Intl.DateTimeFormat(locale, { timeZone: 'UTC', day: 'numeric', month: 'long' }).formatRange(...best)) })].filter(Boolean).join(' ');
+      setPin(n ? tr('1 sur {n}', { n: plain(n) }) : '–');
+      return tr('Carte des signes du printemps autour de {name}', { name });
+    },
+  };
   // Essence et bornes : une seule lecture pour les deux couches.
   const cents = (v) => tr('{v} ¢', { v: plain(v, 1) });
   const ENERGY_WORDS = {
@@ -622,10 +652,12 @@ export function start(section) {
     aurores: auroraLine,
     neige: snowLine,
     oiseaux: birdLine,
+    printemps: springLine,
     ...Object.fromEntries(Object.keys(SKY).map((kind) => [kind, skyLine(kind)])),
     ...Object.fromEntries(Object.keys(KINDS).map((kind) => [kind, seaLine(kind)])),
   };
   const readSatellite = lasting(() => get('/api/satellite'));
+  const readSpring = once(async () => parseSpring(await get('/printemps.json?v=1')));
   const readBirds = once(async () => parseBirds(await get('/oiseaux.json?v=4')));
   const readGas = lasting(async () => { const data = await get('/api/essence'); const known = readEnergy(data); return { date: data.date, ...known, marks: energyMarks(known, ENERGY_WORDS) }; });
   const readSki = lasting(() => get(`${base}/api/ski`));
@@ -690,6 +722,7 @@ export function start(section) {
     const line = lines[mode];
     player.hidden = slider.hidden = !line || line.alone;
     birds.hidden = mode !== 'oiseaux';
+    signs.hidden = mode !== 'printemps';
     extras.hidden = mode !== 'roads';
     slider.disabled = !line?.times.length;
     if (mode !== 'radar' && mode !== 'satellite') basemap.setRadar(null);
@@ -708,7 +741,7 @@ export function start(section) {
         const t = line.times[line.at];
         slider.max = line.times.length - 1;
         slider.value = line.at;
-        slider.setAttribute('aria-label', mode === 'oiseaux' ? tr('Période de l’année') : mode === 'radar' || mode === 'satellite' ? tr('Heure de l’image') : tr('Heure de la prévision'));
+        slider.setAttribute('aria-label', mode === 'oiseaux' || mode === 'printemps' ? tr('Période de l’année') : mode === 'radar' || mode === 'satellite' ? tr('Heure de l’image') : tr('Heure de la prévision'));
         const data = await wait(line.read(t));
         if (mine !== turn || ended) return false;
         setTime(line.label?.(t) ?? capital(`${dayOf(t)}${clockOf(t)}`));
@@ -814,7 +847,7 @@ export function start(section) {
 
   /** Seulement sur demande : changer d'onglet garde la place et le zoom. Le radar se lit de loin, une route de près. */
   function fit() {
-    const reach = { roads: CLOSE, water: WATER, ski: WATER, pannes: WATER, seismes: WATER, smoke: SMOKY, oiseaux: SMOKY, aurores: SMOKY }[mode] ?? first;
+    const reach = { roads: CLOSE, water: WATER, ski: WATER, pannes: WATER, seismes: WATER, smoke: SMOKY, oiseaux: SMOKY, printemps: SMOKY, aurores: SMOKY }[mode] ?? first;
     basemap?.map.fitBounds(around(reach), { duration: still.matches ? 0 : 600 });
   }
   /** Barre de couleurs et ses repères. */
@@ -831,9 +864,9 @@ export function start(section) {
       legend.replaceChildren(...scaleOf(SEA_LEGENDS[mode], KINDS[mode]), node('p', { class: 'soft small' }, `${tr(SEA_LEGENDS[mode].note)} ${tr('Touche l’eau pour lire un autre endroit. Sans couleur : aucune donnée. Prévision d’Environnement Canada, ne sert pas à la navigation.')}`));
       return;
     }
-    if (mode === 'oiseaux') {
+    if (mode === 'oiseaux' || mode === 'printemps') {
       const [bar] = scaleOf({ from: 0, to: 1, step: 1, unit: '' }, AIR[mode]);
-      legend.replaceChildren(bar, node('div', { class: 'ends' }, node('span', {}, tr('peu')), node('span', {}, tr('beaucoup'))), node('p', { class: 'soft small' }, `${tr('Moyenne de 2021 à 2025, et non les oiseaux d’aujourd’hui. La couleur montre la part de cette espèce parmi toutes les observations d’oiseaux. Sans couleur : presque aucune, ou trop peu de gens pour le dire. Touche la carte pour lire un autre endroit.')} ${tr('Source : eBird, publié par GBIF, données simplifiées, licence CC-BY 4.0.')}`));
+      legend.replaceChildren(bar, node('div', { class: 'ends' }, node('span', {}, tr('peu')), node('span', {}, tr('beaucoup'))), node('p', { class: 'soft small' }, mode === 'printemps' ? tr('Moyenne de 2021 à 2026, et non les observations d’aujourd’hui. La couleur montre la part de cette espèce parmi toutes les observations de la nature. Sans couleur : presque aucune, ou trop peu de gens pour le dire. Touche la carte pour lire un autre endroit. Source : iNaturalist, publié par GBIF, données simplifiées, licence CC BY-NC 4.0.') : `${tr('Moyenne de 2021 à 2025, et non les oiseaux d’aujourd’hui. La couleur montre la part de cette espèce parmi toutes les observations d’oiseaux. Sans couleur : presque aucune, ou trop peu de gens pour le dire. Touche la carte pour lire un autre endroit.')} ${tr('Source : eBird, publié par GBIF, données simplifiées, licence CC-BY 4.0.')}`));
       return;
     }
     if (AIR[mode]) { legend.replaceChildren(...scaleOf(AIR_LEGENDS[mode], AIR[mode]), node('p', { class: 'soft small' }, tr(AIR_LEGENDS[mode].note))); return; }

@@ -72,8 +72,8 @@ export function shareAt({ grids, peak }, period, lon, lat) {
   return known < 0.5 ? null : value ** 2 * peak;
 }
 /** « 1 observation sur n », arrondi ; null : presque aucune. */
-export function oneIn(share) {
-  if (share < 1 / 2000) return null;
+export function oneIn(share, least = 1 / 2000) {
+  if (share < least) return null;
   const n = 1 / share;
   const step = n < 20 ? 1 : n < 100 ? 5 : n < 500 ? 25 : 100;
   return Math.max(1, Math.round(n / step) * step);

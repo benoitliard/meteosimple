@@ -1,14 +1,18 @@
 // Écrit public/oiseaux.json : la part des observations d'oiseaux qui notent chaque espèce, par case et par demi-mois.
 // Source : EOD – eBird Observation Dataset, publié par GBIF (CC-BY 4.0), https://doi.org/10.15468/aomfnb
-// À relancer une fois par an : npm run birds. Environ cinq minutes. Un dossier en argument garde les réponses de GBIF.
+// « printemps » en argument : écrit public/printemps.json, les signes du printemps, de la même façon. Source : iNaturalist Research-grade Observations, publié par GBIF (CC BY-NC 4.0), https://doi.org/10.15468/ab3s5x
+// À relancer une fois par an : npm run birds, npm run spring. Environ cinq minutes. Un dossier en dernier argument garde les réponses de GBIF.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BIRDS, CELLS, PERIODS, daysOf, written } from '../public/birds.js';
+import { SIGNS, WEEKS } from '../public/spring.js';
 
-const YEARS = [2021, 2025];
-const DATASET = '4fa7b334-ce0d-4e88-aaae-2e0c138d049e';
-const ENOUGH = 300; // observations dans une case et ses voisines, en cinq ans : en dessous, la part ne veut rien dire
-const cache = process.argv[2];
+// `enough` : observations dans une case et ses voisines, sur toutes les années. En dessous, la part ne veut rien dire.
+const spring = process.argv[2] === 'printemps';
+const { file, years: YEARS, dataset: DATASET, list: LIST, enough: ENOUGH, few: FEW, kept: KEPT, group } = spring
+  ? { file: 'printemps', years: [2021, 2026], dataset: '50c9509d-22c7-4a22-a47d-8c48425ef4a7', list: SIGNS, enough: 60, few: 10, kept: WEEKS, group: '' }
+  : { file: 'oiseaux', years: [2021, 2025], dataset: '4fa7b334-ce0d-4e88-aaae-2e0c138d049e', list: BIRDS, enough: 300, few: 0, kept: PERIODS, group: 'class=Aves&' };
+const cache = process.argv[spring ? 3 : 2];
 if (cache) mkdirSync(cache, { recursive: true });
 
 async function get(url, read) {
@@ -66,7 +70,7 @@ const dayOfYear = (date) => Math.round((date - Date.UTC(2025, 0, 0, 12)) / 86_40
 async function read(name, taxon, period) {
   const grid = new Float64Array(CELLS.cols * CELLS.rows);
   for (const tile of [4, 5]) {
-    const path = cache && join(cache, `${name}-${period}-${tile}.mvt`);
+    const path = cache && join(cache, `${file}-${name}-${period}-${tile}.mvt`);
     let bytes = path && existsSync(path) ? readFileSync(path) : null;
     if (!bytes) {
       const [from, to] = daysOf(period).map(dayOfYear);
@@ -83,12 +87,12 @@ async function read(name, taxon, period) {
 }
 async function year(name, taxon) {
   const grids = [];
-  const left = [...PERIODS];
+  const left = PERIODS.filter((period) => [-1, 0, 1].some((step) => KEPT.includes((period + step + 24) % 24))); // les voisines servent à lisser
   await Promise.all(Array.from({ length: 4 }, async () => { while (left.length) { const period = left.shift(); grids[period] = await read(name, taxon, period); } }));
   return grids;
 }
 /** Somme pondérée des cases voisines et des périodes voisines : le hasard d'une seule sortie s'efface. */
-const smooth = (grids) => PERIODS.map((period) => {
+const smooth = (grids) => KEPT.map((period) => {
   const out = new Float64Array(CELLS.cols * CELLS.rows);
   for (const [step, share] of [[-1, 0.5], [0, 1], [1, 0.5]]) {
     const grid = grids[(period + step + 24) % 24];
@@ -104,15 +108,17 @@ const smooth = (grids) => PERIODS.map((period) => {
 
 const all = smooth(await year('tous', null));
 const birds = {};
-for (const [key, name, species] of BIRDS) {
-  const { usageKey, matchType } = await get(`https://api.gbif.org/v1/species/match?class=Aves&name=${encodeURIComponent(species)}`, 'json');
+for (const [key, name, species] of LIST) {
+  const { usageKey, matchType } = await get(`https://api.gbif.org/v1/species/match?${group}name=${encodeURIComponent(species)}`, 'json');
   if (matchType !== 'EXACT') throw new Error(`${species} : espèce inconnue de GBIF`);
   const seen = smooth(await year(key, usageKey));
-  const shares = seen.map((grid, period) => Array.from(grid, (count, i) => (all[period][i] < ENOUGH ? null : count / all[period][i])));
+  // Moins de `few` observations de l'espèce en tout, autour d'une case : une note isolée ne fait pas une saison.
+  const total = seen[0].map((_, i) => seen.reduce((sum, grid) => sum + grid[i], 0));
+  const shares = seen.map((grid, period) => Array.from(grid, (count, i) => (all[period][i] < ENOUGH ? null : total[i] < FEW ? 0 : count / all[period][i])));
   // Le haut de l'échelle : dépassé par une case sur 200, pour qu'un seul endroit n'éteigne pas les autres.
   const sorted = shares.flat().filter(Boolean).sort((a, b) => a - b);
   const peak = Number(sorted[Math.floor(sorted.length * 0.995)].toPrecision(3));
   birds[key] = { peak, grids: shares.map((grid) => grid.map((share) => written(share, peak)).join('')) };
   console.log(name, `: au plus ${(peak * 100).toFixed(2)} % des observations`);
 }
-writeFileSync(join(import.meta.dirname, '../public/oiseaux.json'), JSON.stringify({ years: YEARS, birds }));
+writeFileSync(join(import.meta.dirname, '../public', `${file}.json`), JSON.stringify({ years: YEARS, birds }));

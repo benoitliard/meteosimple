@@ -1,7 +1,7 @@
 // Recherche, position, favoris. La page est déjà lisible sans ce fichier.
 import { openCamera } from './camera.js';
 import { buoysUrl } from './buoys.js';
-import { LANGS, base, lang, tr } from './lang.js';
+import { LANGS, base, lang, locale, shown, tr } from './lang.js';
 import { find } from './search.js';
 
 /* Langue : le choix reste sur l'appareil. Seul l'accueil français suit un choix déjà fait dans le menu. */
@@ -111,7 +111,7 @@ if (locate && navigator.geolocation) {
 const ROUNDS = [2_500, 6_000, 30_000]; // ms d'attente au serveur
 const patient = (round) => ({ headers: { 'x-attendre': String(ROUNDS[round]) }, cache: 'reload', signal: AbortSignal.timeout(ROUNDS[round] + 10_000) });
 // Ces éléments ne dépendent d'aucune source, ou se remplissent seuls : ils restent en place.
-const STAY = '.search, .title, .intro, .whole, h1, h2, #quatorze, #derniers, #soir, #curieux, #cartes, #ski, #pannes, #maree, #bouees, #autour, :has(> #carte)';
+const STAY = '.search, .title, .intro, .whole, h1, h2, #quatorze, #derniers, #soir, #printemps, #curieux, #cartes, #ski, #pannes, #maree, #bouees, #autour, :has(> #carte)';
 /** Remplace les enfants de `live` par ceux de `next`, sauf STAY, sans changer l'ordre. Un élément pareil reste en place, ouvert s'il l'était. */
 function merge(live, next) {
   const stay = [...live.children].filter((child) => child.matches(STAY));
@@ -378,6 +378,39 @@ async function fill(box, path, failure, source = null) {
     if (turns.get(box) === mine) box.textContent = failure;
   }
 }
+/** Signes du printemps : une moyenne par demi-mois, lue ici. Rien n'est demandé au serveur. */
+async function showSigns(box) {
+  try {
+    const [{ SIGNS, bestDays, parseSpring, signsAt }, { periodOf }, response] = await Promise.all([import('./spring.js'), import('./birds.js'), fetch('/printemps.json?v=1', { signal: AbortSignal.timeout(20_000) })]);
+    if (!response.ok) throw new Error(`réponse ${response.status}`);
+    const signs = parseSpring(await response.json());
+    const place = [Number(box.dataset.lon), Number(box.dataset.lat)];
+    const { now, soon, none } = signsAt(signs, periodOf(new Date()), ...place);
+    const days = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', day: 'numeric', month: 'long' });
+    const list = (title, keys) => {
+      if (!keys.length) return [];
+      const [head, rows] = [document.createElement('h3'), document.createElement('ul')];
+      head.textContent = title;
+      rows.className = 'facts';
+      rows.append(...keys.map((key) => {
+        const [row, name, when] = ['li', 'span', 'span'].map((tag) => document.createElement(tag));
+        name.textContent = tr(SIGNS.find(([one]) => one === key)[1]);
+        when.className = 'soft';
+        when.textContent = shown(tr('surtout {when}', { when: days.formatRange(...bestDays(signs[key], ...place)) }));
+        row.append(name, when);
+        return row;
+      }));
+      return [head, rows];
+    };
+    const note = document.createElement('p');
+    note.className = 'soft small';
+    note.textContent = `${none.length === SIGNS.length ? `${tr('Trop peu de gens observent la nature ici pour le dire.')} ` : !now.length && !soon.length ? `${tr('Aucun signe attendu ici dans le prochain mois.')} ` : ''}${tr('Moyenne de 2021 à 2026, et non les observations d’aujourd’hui. Regarde sans cueillir : le trille blanc et la sanguinaire sont des espèces vulnérables à la récolte. Source : iNaturalist, publié par GBIF.')}`;
+    box.replaceChildren(...list(tr('En ce moment'), now), ...list(tr('Bientôt'), soon), note);
+  } catch (error) {
+    console.warn('Printemps :', error);
+    box.textContent = tr('Cette section est indisponible pour le moment.');
+  }
+}
 /** Sections lues après la page. À l'accueil, le lieu peut changer : elles repartent avec lui. */
 function watchSections() {
   const later = (id, path, failure) => { const box = $(id); if (box) nearScreen(box, () => fill(box, `${path}/${box.dataset.slug}`, failure)); };
@@ -387,6 +420,8 @@ function watchSections() {
   later('night', 'soir', tr('Le ciel de cette nuit est indisponible pour le moment.'));
   later('outages', 'pannes', tr('Impossible de vérifier les pannes pour le moment.'));
   later('slopes', 'ski', tr('La météo des montagnes est indisponible pour le moment.'));
+  const signs = $('signs');
+  if (signs) nearScreen(signs, () => showSigns(signs));
   const curious = $('curious');
   if (curious) nearScreen(curious, () => {
     // Les autres sections sont là : la dernière va au bas de la colonne la plus courte. Au téléphone, il n'y a pas de colonne.
