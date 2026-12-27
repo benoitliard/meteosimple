@@ -1,5 +1,6 @@
 // Recherche, position, favoris. La page est déjà lisible sans ce fichier.
 import { openCamera } from './camera.js';
+import { buoysUrl } from './buoys.js';
 import { LANGS, base, lang, tr } from './lang.js';
 import { find } from './search.js';
 
@@ -283,11 +284,14 @@ watchMap();
 
 /** Remplit un bloc avec un fragment déjà échappé par notre serveur. Une réponse dépassée est ignorée. */
 const turns = new WeakMap();
-async function fill(box, path, failure) {
+/** `source` : liste lue ici à la source, puis envoyée au serveur pour sa mise en forme. */
+async function fill(box, path, failure, source = null) {
   const mine = (turns.get(box) ?? 0) + 1;
   turns.set(box, mine);
   try {
-    const response = await fetch(`${base}/api/${path}`);
+    const read = source && await fetch(source, { signal: AbortSignal.timeout(20_000) });
+    if (read && !read.ok) throw new Error(`source : réponse ${read.status}`);
+    const response = await fetch(`${base}/api/${path}`, read ? { method: 'POST', body: await read.text() } : {});
     if (!response.ok) throw new Error(`réponse ${response.status}`);
     const text = await response.json();
     if (turns.get(box) === mine) box.innerHTML = text;
@@ -343,7 +347,7 @@ if (copy && navigator.clipboard) {
   copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(copy.dataset.copy); copy.textContent = tr('Copié'); } catch { getSelection().selectAllChildren(copy.previousElementSibling); } });
 }
 const buoys = $('buoys');
-if (buoys) nearScreen(buoys, () => fill(buoys, 'bouees', tr('Bouées indisponibles pour le moment.')));
+if (buoys) nearScreen(buoys, () => fill(buoys, 'bouees', tr('Bouées indisponibles pour le moment.'), buoysUrl(Date.now() / 1000)));
 
 // Une page laissée ouverte se relit au retour.
 const opened = Date.now();

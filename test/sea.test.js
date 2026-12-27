@@ -39,12 +39,14 @@ test('grilles : une mer sans glace vaut 0, une grille vide est refusée', () => 
 const body = (time, wind = 10) => JSON.stringify({ table: { columnNames: ['station_id', 'time', 'longitude', 'latitude', 'WSPD_01', 'GSPD_01', 'WDIR_01', 'DRYT_01', 'TE90_01', 'VTDH_01', 'VMXL_01'],
   rows: [['IML-7', time, -66.2, 49.2417, wind, null, 270, 4, 4.44, 1.1, 2]] } });
 test('bouées : hors saison, une vieille mesure ne passe pas pour actuelle', () => {
-  const block = (time, wind) => buoysBlock(SAY.fr, { data: parseBuoys(body(time, wind)), at: NOW, failing: false }, NOW).text;
+  const block = (time, wind) => buoysBlock(SAY.fr, parseBuoys(body(time, wind)), NOW).text;
   assert.match(block('2026-10-25T20:00:00Z'), /retirées de l’eau pour l’hiver[\s\S]*25 octobre 2026[\s\S]*<details>/);
   const live = block('2026-12-26T12:30:00Z');
   assert.match(live, /vent 36 km\/h O/);
   assert.doesNotMatch(live, /<details>|hiver/);
   assert.doesNotMatch(block('2026-12-26T12:30:00Z', 9999), /vent/);
+  // La liste passe par le navigateur : un code inventé reste du texte.
+  assert.doesNotMatch(buoysBlock(SAY.fr, parseBuoys(body('2026-12-26T12:30:00Z').replace('IML-7', '<img src=x>')), NOW).text, /<img/);
   assert.throws(() => parseBuoys('{"table":{"columnNames":["autre"],"rows":[]}}'));
 });
 

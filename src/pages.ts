@@ -84,7 +84,7 @@ ${SUPPORT && supportBlock(say, SUPPORT)}
     vigilance: link('https://www.donneesquebec.ca/recherche/dataset/station-et-bassin-debit-niveau-grand-public', 'Vigilance'),
   })} ${say('Interdictions liées aux feux de forêt : ministère de la Sécurité publique du Québec, tracés simplifiés, licence CC-BY 4.0.')} ${say('Prix de l’essence : Régie de l’énergie, et bornes de recharge : Circuit électrique, données simplifiées, licence CC-BY 4.0. Indice Kp des aurores : NOAA, domaine public.')} ${say('Qualité de l’air hors de Montréal, Québec et Gatineau : ministère de l’Environnement du Québec, données simplifiées, licence CC-BY 4.0.')} ${say('Pannes d’électricité : Hydro-Québec, données simplifiées, licence CC BY-NC 4.0.')} ${say('Séismes : Séismes Canada, Ressources naturelles Canada, données simplifiées, licence du gouvernement ouvert – Canada.')} ${say('Observations d’oiseaux : eBird, publié par GBIF, données simplifiées, licence CC-BY 4.0.')}</p>
 ${say.lang !== 'fr' && html`<p>${say('Environnement Canada publie en français et en anglais. Québec 511 et Vigilance publient certains textes en français seulement. Ces textes officiels ne sont pas traduits ici.')}</p>`}
-<p>${say('Aucun compte, aucun témoin. L’accueil estime ta ville selon ta connexion Internet. Ta position exacte ne quitte pas ton appareil. Tes lieux, ta langue et ta dernière ville y sont gardés : le serveur reçoit seulement le nom des lieux, pour lire leur météo. La vidéo d’une caméra vient directement de Québec 511, et la liste des séismes de Séismes Canada, seulement si tu les ouvres : ils voient alors ton adresse IP.')}</p>
+<p>${say('Aucun compte, aucun témoin. L’accueil estime ta ville selon ta connexion Internet. Ta position exacte ne quitte pas ton appareil. Tes lieux, ta langue et ta dernière ville y sont gardés : le serveur reçoit seulement le nom des lieux, pour lire leur météo. La vidéo d’une caméra vient directement de Québec 511, et la liste des séismes de Séismes Canada, seulement si tu les ouvres : ils voient alors ton adresse IP.')} ${say('Sur la page du fleuve, la liste des bouées vient directement de l’Observatoire global du Saint-Laurent, quand tu descends jusqu’à elle : il voit alors ton adresse IP.')}</p>
 </footer>
 </body>
 </html>`.text;
@@ -545,7 +545,7 @@ function nearestTo(at: Buoy['at']): { name: string; km: number } {
   return all.reduce((best, one) => (one.km < best.km ? one : best));
 }
 /** Fragment lu par public/app.js après la page : l'Observatoire répond parfois en plusieurs secondes. */
-export function buoysBlock(say: Say, { data, at, failing }: Copy<Buoy[]>, now: number): Html {
+export function buoysBlock(say: Say, data: Buoy[], now: number): Html {
   const time = clock(say, 'America/Toronto', now);
   const date = new Intl.DateTimeFormat(say.locale, { timeZone: 'America/Toronto', dateStyle: 'long' });
   const live = data.filter(({ t }) => now - t < BUOY_FRESH);
@@ -561,8 +561,7 @@ export function buoysBlock(say: Say, { data, at, failing }: Copy<Buoy[]>, now: n
   };
   const month = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', month: 'numeric' }).format(now * 1000));
   const winter = month >= 11 || month <= 4;
-  return html`${failing && html`<p class="warn">${say('L’Observatoire ne répond pas. Dernière lecture {when}.', { when: time.when(at) })}</p>`}
-${live.length > 0 ? html`<ul>${live.map(row)}</ul>` : html`<p class="ahead">${say(winter ? 'Les bouées sont retirées de l’eau pour l’hiver.' : 'Aucune bouée n’envoie de mesure récente.')}</p>
+  return html`${live.length > 0 ? html`<ul>${live.map(row)}</ul>` : html`<p class="ahead">${say(winter ? 'Les bouées sont retirées de l’eau pour l’hiver.' : 'Aucune bouée n’envoie de mesure récente.')}</p>
 ${data.length > 0 && html`<p>${say('Dernière mesure : {date}.', { date: date.format(last * 1000) })}</p>
 <details><summary>${say('Voir les dernières mesures')}</summary><ul>${data.map(row)}</ul></details>`}`}
 <p class="soft">${say.rich('Bouées de {fisheries}, diffusées par l’{observatory}, {licence}. Mesures provisoires, sans contrôle de qualité.', {

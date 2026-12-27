@@ -23,7 +23,8 @@ import type { Place, Point } from './places.ts';
 import { FLASHES_URL, GRID, NEXT_URL, SATELLITE_URL, TIMES_URL, coverUrl, isOffered, isSeen, lastTime, nextTimes, satelliteTimes, satelliteUrl, parseCover, parseRun, parseTimes, tileUrl } from './radar.ts';
 import { find } from '../public/search.js';
 import { parseCameras, parseEvents, parseSegments, parseWorks, roadsAt, roadsUrl } from './roads.ts';
-import { buoysUrl, isSea, packSea, parseBuoys, seaTimesUrl, seaUrls } from './sea.ts';
+import { buoysUrl } from '../public/buoys.js';
+import { isSea, packSea, parseBuoys, seaTimesUrl, seaUrls } from './sea.ts';
 import type { SeaKind } from '../public/sea.js';
 import { SEA } from '../public/sea.js';
 import { isSky, packSky, skyTimesUrl, skyUrl } from './sky.ts';
@@ -162,9 +163,9 @@ async function readSurge(ctx: ExecutionContext, port: string) {
 /** Une source en panne ne bloque pas les autres. */
 const orNull = <T>(reading: Promise<T>): Promise<T | null> => reading.catch(() => null);
 
-// La vidéo d'une caméra va de Québec 511 au navigateur, seulement au toucher. Les séismes vont de Séismes Canada au navigateur, seulement à l'ouverture de leur onglet.
+// La vidéo d'une caméra va de Québec 511 au navigateur, seulement au toucher. Les séismes vont de Séismes Canada au navigateur, seulement à l'ouverture de leur onglet. Les bouées vont de l'Observatoire global du Saint-Laurent au navigateur, sur la page du fleuve.
 const HEADERS = {
-  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; worker-src 'self'; media-src https://www.quebec511.info; connect-src 'self' https://www.earthquakescanada.nrcan.gc.ca; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; worker-src 'self'; media-src https://www.quebec511.info; connect-src 'self' https://www.earthquakescanada.nrcan.gc.ca https://erddap.ogsl.ca; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
 };
@@ -393,6 +394,11 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   const { pathname: asked, searchParams, origin } = new URL(request.url);
   const { say, path: pathname } = languageOf(asked);
   if (asked === '/mcp') return assistant(request, env, ctx, origin);
+  // Le navigateur envoie la liste des bouées lue à la source. Elle sert à cette réponse seulement : rien n'est gardé, car elle pourrait être inventée.
+  if (pathname === '/api/bouees' && request.method === 'POST') {
+    const size = Number(request.headers.get('content-length') ?? Infinity);
+    return size <= 20_000 ? json(buoysBlock(say, parseBuoys(await request.text()), seconds()).text, 200, 0) : json({ error: 'Liste trop longue.' }, 413);
+  }
   if (request.method !== 'GET' && request.method !== 'HEAD') return json({ error: 'Méthode refusée.' }, 405);
   // Une seule adresse par page : sans barre à la fin ni majuscules.
   const tidy = asked.toLowerCase().replace(/(?<=.)\/+$/, '');
@@ -476,7 +482,6 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     const place = placeOf(pathname.slice('/api/pannes/'.length));
     return place ? json(outagesBlock(say, place, (await orNull(readOutages(ctx)))?.data ?? null, seconds()).text, 200, 120) : json({ error: 'Lieu inconnu.' }, 404);
   }
-  if (pathname === '/api/bouees') return json(buoysBlock(say, await readBuoys(ctx), seconds()).text, 200, 300);
   if (pathname === HELPERS_PATH) return page(helpersPage(say, origin));
   if (pathname === '/fleuve') return page(riverPage(say, origin, await orNull(readMarine(ctx, say)), searchParams.get('port'), seconds()));
   if (pathname === '/api/routes') return kept(ctx, `carte/routes/${say.lang}`, async () => json(roadsMap(say, await readRoads(ctx, say, true), seconds()), 200, 120));

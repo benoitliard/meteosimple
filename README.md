@@ -21,7 +21,7 @@ En ligne : **[meteosimple.org](https://meteosimple.org)**
 - **Routes :** état des routes, fermetures, travaux et caméras de Québec 511.
 - **Mesures :** humidité, pression, visibilité, plafond des nuages et extrêmes de la veille, si une station les mesure à moins de 25 km.
 - **Eau :** niveau et débit des cours d'eau, météo maritime et marées estimées, là où elles ont du sens.
-- **Fleuve :** page `/fleuve`. Carte des vagues, des courants, des glaces, de la température de l'eau et du vent, bulletins maritimes d'amont en aval, marées par port et bouées de l'Observatoire global du Saint-Laurent.
+- **Fleuve :** page `/fleuve`. Carte des vagues, des courants, des glaces, de la température de l'eau et du vent, bulletins maritimes d'amont en aval, marées par port et bouées de l'Observatoire global du Saint-Laurent. Le navigateur lit la liste des bouées directement à la source, car elle refuse notre serveur.
 - **Lune :** phase, lever, coucher et prochaine pleine lune.
 - **Favoris :** la liste des lieux gardés passe en haut de l'accueil.
 - **Quatre langues :** français, anglais (`/en`), espagnol (`/es`) et arabe (`/ar`, de droite à gauche).

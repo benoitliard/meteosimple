@@ -1,4 +1,5 @@
 // Fleuve et golfe : vagues, courants, glaces et température de l'eau prévus (Environnement Canada), et bouées de l'Observatoire global du Saint-Laurent.
+import { COLUMNS } from '../public/buoys.js';
 import { CURRENT_UNIT, KINDS, NONE, SEA } from '../public/sea.js';
 import type { SeaKind } from '../public/sea.js';
 import type { Point } from './places.ts';
@@ -66,10 +67,7 @@ export function packSea(kind: SeaKind, grids: Float32Array[]): Uint8Array<ArrayB
 }
 
 /* Bouées Viking du ministère des Pêches et des Océans, diffusées par l'Observatoire. Mesures provisoires, sans contrôle de qualité. */
-const COLUMNS = ['station_id', 'time', 'longitude', 'latitude', 'WSPD_01', 'GSPD_01', 'WDIR_01', 'DRYT_01', 'TE90_01', 'VTDH_01', 'VMXL_01'];
 export const BUOYS_PAGE = 'https://catalogue.ogsl.ca/fr/dataset/ca-cioos_06f7045a-51a5-474b-9c27-7670b737e4f1';
-/** Dernière mesure de chaque bouée depuis un an : elles sont retirées chaque hiver. */
-export const buoysUrl = (now: number) => `https://erddap.ogsl.ca/erddap/tabledap/mpoPmzaVikingBuoysTimeseries.json?${COLUMNS.join()}&time%3E=${iso(Math.floor(now / 86400 - 365) * 86400)}&orderByMax(%22station_id,time%22)`;
 export const BUOY_FRESH = 6 * 3600; // s : au-delà, la mesure ne dit plus l'état de la mer
 /** Vent en km/h, `from` en degrés, températures en °C, vagues en m. */
 export interface Buoy { id: string; t: number; at: Point; wind: number | null; gust: number | null; from: number | null; air: number | null; water: number | null; waves: number | null; highest: number | null }

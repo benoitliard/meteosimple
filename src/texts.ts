@@ -29,6 +29,10 @@ export const TEXTS: Table = {
     'No account, no cookies. The home page estimates your town from your Internet connection. Your exact position never leaves your device. Your places, your language and your last town are kept there: the server only receives the names of places, to read their weather. Camera video comes directly from Québec 511, and the earthquake list from Earthquakes Canada, only if you open them: they then see your IP address.',
     'Sin cuenta ni cookies. La página de inicio estima tu ciudad según tu conexión a Internet. Tu posición exacta no sale de tu dispositivo. Tus lugares, tu idioma y tu última ciudad se guardan en él: el servidor solo recibe los nombres de los lugares, para leer su tiempo. El video de una cámara viene directamente de Québec 511, y la lista de terremotos de Earthquakes Canada, solo si los abres: entonces ven tu dirección IP.',
     'بلا حساب ولا ملفات تعريف ارتباط. تقدّر الصفحة الرئيسية مدينتك من اتصالك بالإنترنت. موقعك الدقيق لا يغادر جهازك. تُحفظ أماكنك ولغتك وآخر مدينة على جهازك: لا يتلقى الخادم سوى أسماء الأماكن لقراءة طقسها. يأتي فيديو الكاميرا مباشرة من Québec 511، وقائمة الزلازل من Earthquakes Canada، فقط إن فتحتهما: عندها يريان عنوان IP الخاص بك.'],
+  'Sur la page du fleuve, la liste des bouées vient directement de l’Observatoire global du Saint-Laurent, quand tu descends jusqu’à elle : il voit alors ton adresse IP.': [
+    'On the river page, the buoy list comes directly from the St. Lawrence Global Observatory, when you scroll down to it: it then sees your IP address.',
+    'En la página del río, la lista de boyas viene directamente del St. Lawrence Global Observatory, cuando bajas hasta ella: entonces ve tu dirección IP.',
+    'في صفحة النهر، تأتي قائمة العوامات مباشرة من المرصد العالمي لسان لوران عندما تنزل إليها: عندها يرى عنوان IP الخاص بك.'],
   'Ville ou village': ['Town or village', 'Ciudad o pueblo', 'مدينة أو قرية'],
   'Ma position': ['My location', 'Mi ubicación', 'موقعي'],
   'Lieux trouvés': ['Places found', 'Lugares encontrados', 'الأماكن التي وُجدت'],
@@ -239,7 +243,6 @@ export const TEXTS: Table = {
   Port: ['Port', 'Puerto', 'الميناء'],
   'Bouées de l’Observatoire': ['Observatory buoys', 'Boyas del Observatorio', 'عوامات المرصد'],
   'Lecture des bouées…': ['Reading the buoys…', 'Leyendo las boyas…', 'جارٍ قراءة العوامات…'],
-  'L’Observatoire ne répond pas. Dernière lecture {when}.': ['The Observatory is not responding. Last read {when}.', 'El Observatorio no responde. Última lectura {when}.', 'المرصد لا يستجيب. آخر قراءة {when}.'],
   'Les bouées sont retirées de l’eau pour l’hiver.': ['The buoys are out of the water for the winter.', 'Las boyas se retiran del agua en invierno.', 'تُسحب العوامات من الماء خلال الشتاء.'],
   'Aucune bouée n’envoie de mesure récente.': ['No buoy is sending recent readings.', 'Ninguna boya envía mediciones recientes.', 'لا ترسل أي عوامة قياسات حديثة.'],
   'Dernière mesure : {date}.': ['Last reading: {date}.', 'Última medición: {date}.', 'آخر قياس: {date}.'],
