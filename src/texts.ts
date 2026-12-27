@@ -330,6 +330,8 @@ export const TEXTS: Table = {
   'La comparaison des modèles ne se charge pas.': ['The model comparison will not load.', 'La comparación de modelos no se carga.', 'تعذّر تحميل مقارنة النماذج.'],
   'Température prévue vers {hour}, en °C.': ['Temperature forecast around {hour}, in °C.', 'Temperatura prevista hacia las {hour}, en °C.', 'الحرارة المتوقعة نحو {hour}، بالدرجة المئوية.'],
   'Comparaison des modèles': ['Model comparison', 'Comparación de modelos', 'مقارنة النماذج'],
+  'Comparaison des précipitations': ['Precipitation comparison', 'Comparación de precipitaciones', 'مقارنة الهطول'],
+  'Pluie et neige fondue, en mm, de {hour} à la même heure le lendemain. Pour la neige, 1 mm donne environ 1 cm. GEML n’en donne pas.': ['Rain and melted snow, in mm, from {hour} to the same time the next day. For snow, 1 mm gives about 1 cm. GEML does not provide it.', 'Lluvia y nieve derretida, en mm, de {hour} a la misma hora del día siguiente. Para la nieve, 1 mm da cerca de 1 cm. GEML no la ofrece.', 'المطر والثلج الذائب بالملم، من {hour} إلى الساعة نفسها في اليوم التالي. بالنسبة للثلج، يعطي 1 ملم نحو 1 سم. لا يوفّرها GEML.'],
   'Modèle': ['Model', 'Modelo', 'النموذج'],
   'fin, 2 jours': ['fine, 2 days', 'fino, 2 días', 'دقيق، يومان'],
   'régional, 3 jours': ['regional, 3 days', 'regional, 3 días', 'إقليمي، 3 أيام'],

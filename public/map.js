@@ -23,7 +23,7 @@ const STEP = 500; // ms par image
 const FADE = 250;
 const PAUSE = 1500;
 const HOUR = 3600;
-const LAYERS = [['radar', 'Radar'], ['satellite', 'Satellite et foudre'], ['neige', 'Neige'], ['ski', 'Ski'], ['temperature', 'Température'], ['nuages', 'Nuages'], ['wind', 'Vent'], ['roads', 'Circulation'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée'], ['oiseaux', 'Oiseaux']];
+const LAYERS = [['radar', 'Radar'], ['satellite', 'Satellite et foudre'], ['neige', 'Neige'], ['temperature', 'Température'], ['nuages', 'Nuages'], ['wind', 'Vent'], ['ski', 'Ski'], ['roads', 'Circulation'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée'], ['oiseaux', 'Oiseaux']];
 const RIVER_LAYERS = [['vagues', 'Vagues'], ['courants', 'Courants'], ['glaces', 'Glaces'], ['eau', 'Eau'], ['wind', 'Vent']];
 const RIVER_LIMITS = [-74.6, 45, SEA.box[2], 51.5];
 /** Du moins au plus : [à partir de (%), mots]. */
@@ -274,6 +274,30 @@ export function start(section) {
   const zoomIn = button('M5 12h14M12 5v14', tr('Agrandir la carte'), () => basemap?.map.zoomIn());
   const zoomOut = button('M5 12h14', tr('Voir plus large'), () => basemap?.map.zoomOut());
   const home = button('M2 12h3M19 12h3M12 2v3M12 19v3M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0', tr('Revenir à {name}', { name }), () => { point = [lon, lat]; fit(); update(); });
+  let large = false; // la carte remplit la fenêtre
+  const [EXPAND, SHRINK] = ['M9 3H3v6M15 3h6v6M21 15v6h-6M3 15v6h6', 'M3 9h6V3M21 9h-6V3M15 21v-6h6M9 21v-6H3'];
+  const wider = button(EXPAND, tr('Carte en grand'), () => enlarge(!large));
+  let aside = []; // le reste de la page, hors d'atteinte pendant ce temps
+  function enlarge(next) {
+    if (next === large) return;
+    large = next;
+    section.classList.toggle('large', large);
+    document.documentElement.classList.toggle('still', large);
+    if (large) for (let one = section; one !== document.body; one = one.parentElement) aside.push(...[...one.parentElement.children].filter((other) => other !== one && !other.inert));
+    for (const other of aside) other.inert = large;
+    if (!large) aside = [];
+    const label = large ? tr('Réduire la carte') : tr('Carte en grand');
+    wider.replaceChildren(drawing(large ? SHRINK : EXPAND));
+    wider.setAttribute('aria-label', label);
+    wider.title = label;
+    // En grand, un doigt ou la molette suffisent : il n'y a plus de page à faire défiler.
+    basemap?.map.cooperativeGestures[large ? 'disable' : 'enable']();
+    if (ended) return;
+    if (!large) section.scrollIntoView({ block: 'nearest' });
+    wider.focus({ preventScroll: true });
+  }
+  const escape = (event) => { if (event.key === 'Escape' && large && !document.querySelector('dialog[open]')) enlarge(false); };
+  document.addEventListener('keydown', escape);
   const slider = node('input', { type: 'range', min: 0, max: 1, value: 0, step: 1 });
   slider.disabled = true; // jusqu'à ce que les heures soient connues
   const legend = node('div', { class: 'map-legend' });
@@ -308,7 +332,7 @@ export function start(section) {
     input.addEventListener('change', () => { label.scrollIntoView({ block: 'nearest', inline: 'center' }); change(key); }); // sur un téléphone, le dernier onglet dépasse
     return label;
   }));
-  section.replaceChildren(here, tabs, birds, extras, time, status, node('div', { class: 'map-box' }, canvas, spinner, player, node('div', { class: 'zoom' }, zoomIn, zoomOut, home)), node('div', { class: 'controls' }, slider), legend);
+  section.replaceChildren(here, tabs, birds, extras, time, status, node('div', { class: 'map-box' }, canvas, spinner, player, node('div', { class: 'zoom' }, wider, zoomIn, zoomOut, home)), node('div', { class: 'controls' }, slider), legend);
 
   const clockOf = (t) => new Date(t * 1000).toLocaleTimeString(locale, { timeZone, hour: 'numeric', minute: '2-digit', ...(lang === 'en' ? { hour12: true } : { hourCycle: 'h23' }) }).replace(/([ap])\.m\./, '$1m').replaceAll(' ', '\u00a0');
   const dateOf = (t) => new Date(t * 1000).toLocaleDateString('fr-CA', { timeZone });
@@ -803,6 +827,7 @@ export function start(section) {
         places: inside.map(([other, label, , px, py]) => ({ name: label, at: [px, py], rank: other === slug ? 0 : BIG.includes(other) ? BIG.indexOf(other) + 1 : 100 })),
       }));
       if (ended) { made.remove(); return; }
+      if (large) made.map.cooperativeGestures.disable();
       basemap = made;
       particles = createParticles(made.map);
       pin = new made.Marker({ element: node('div', { class: 'wind-pin' }), anchor: 'bottom' });
@@ -837,6 +862,8 @@ export function start(section) {
 
   return () => {
     ended = true;
+    enlarge(false);
+    document.removeEventListener('keydown', escape);
     clearInterval(clock);
     pause();
     document.removeEventListener('visibilitychange', hide);

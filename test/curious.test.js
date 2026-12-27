@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cheapest, energyMarks, nearestFast, readEnergy, routeTo } from '../public/energy.js';
-import { afternoons, chanceAt, curiousBlock, kpNeeded, magneticLatitude, nightsOf, parseGround, parseKp, parseRecords, sample, sunAltitude, titled } from '../src/curious.ts';
+import { afternoons, chanceAt, curiousBlock, kpNeeded, magneticLatitude, nightsOf, parseGround, parseKp, parseRecords, sample, sunAltitude, titled, RIVALS, mornings, perDay } from '../src/curious.ts';
 import { parseChargers, parseGas } from '../src/energy.ts';
 import { SAY } from '../src/lang.ts';
 import { placeOf } from '../src/places.ts';
@@ -45,6 +45,20 @@ test('modèles : cinq après-midis à venir, une valeur impossible refuse la gri
   assert.deepEqual(sample(new Float32Array(60000).fill(-12.34), [BSP]), [-12.3]);
   assert.ok(Number.isNaN(sample(new Float32Array(60000), [[-75, 60]])[0]));
   assert.throws(() => sample(new Float32Array(60000).fill(9999), [BSP]));
+});
+
+test('précipitations : des jours de 7 h à 7 h, et un total inconnu ne devient pas zéro', () => {
+  const days = afternoons(NOW);
+  const bounds = mornings(days);
+  assert.ok(bounds.length === 6 && bounds.every((t) => t % 86400 === 12 * 3600) && days.every((t, i) => bounds[i] < t && bounds[i + 1] > t));
+  assert.deepEqual(perDay([0, 1.2, 18.24, null, null, null]), [1.2, 17, null, null, null]);
+  assert.deepEqual(perDay([null, 5, 4.99]), [null, 0]);
+  assert.ok(RIVALS.geml.rain === null && RIVALS.gdps.rain);
+  const one = (rival, rains) => ({ rival, run: NOW, temps: [1, 2, 3, 4, 5], rains });
+  const block = (models) => curiousBlock(SAY.fr, placeOf('quebec'), { records: null, snowRecords: null, high: null, ground: null, days, models }, NOW).text;
+  const text = block([one('gdps', [0, 17.2, 3, null, null]), one('rdps', [1, 10.5, null, null, null]), one('geml', null)]);
+  assert.ok(text.includes('de 7 h à la même heure') && text.includes('<td>17</td>') && text.split('GEML<').length === 2);
+  assert.ok(!block([one('gdps', null), one('rdps', null)]).includes('neige fondue'));
 });
 
 test('curieux : chaque source muette se dit', () => {

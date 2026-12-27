@@ -69,7 +69,7 @@ test('dictionnaires : aucun texte du code n’y manque', () => {
 const CURIOUS = (now) => ({
   records: [{ at: [-71.22, 46.82], name: 'Québec', since: 1875, high: { value: 8, year: 1964 }, low: { value: -33, year: 1980 } }], snowRecords: [{ at: [-71.22, 46.82], most: { value: 40, year: 1969 } }], high: 9,
   ground: [{ at: [-71.22, 46.82], cm: 30, change: 12 }],
-  days: [0, 1, 2, 3, 4].map((i) => now + i * 86400), models: [{ rival: 'gdps', run: now, temps: [1, 2, 3, 4, 5] }, { rival: 'geml', run: now, temps: [2, 2, 2, 2, null] }],
+  days: [0, 1, 2, 3, 4].map((i) => now + i * 86400), models: [{ rival: 'gdps', run: now, temps: [1, 2, 3, 4, 5], rains: [0, 3, 12, null, null] }, { rival: 'geml', run: now, temps: [2, 2, 2, 2, null], rains: null }, { rival: 'rdps', run: now, temps: [2, 2, null, null, null], rains: [1, 5, null, null, null] }],
 });
 const NIGHT = (now) => ({ kp: Array.from({ length: 24 }, (_, i) => ({ t: Math.floor(now / 10800) * 10800 + i * 10800, kp: 5 })), clouds: [20, 90], auroraClouds: [20, 90, null] });
 const each = (value) => MOUNTAINS.map(() => value);

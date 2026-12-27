@@ -5,7 +5,7 @@ import { SAY, languageOf } from './lang.ts';
 import type { Say } from './lang.ts';
 import { HELPERS_PATH, helpersPage, alertName, briefRow, buoysBlock, cityPage, hereBlock, homePage, isChecked, messagePage, riverPage, searchPage, skiPage, tideBlock } from './pages.ts';
 import type { Brief, Water } from './pages.ts';
-import { KP_URL, RIVALS, afternoons, curiousBlock, groundTime, groundUrl, nightsOf, parseGround, parseKp, parseRecords, parseSnowRecords, recordsUrl, rivalTimesUrl, rivalUrl, sample } from './curious.ts';
+import { KP_URL, RIVALS, afternoons, curiousBlock, groundTime, groundUrl, nightsOf, parseGround, parseKp, parseRecords, parseSnowRecords, recordsUrl, rivalTimesUrl, rivalUrl, sample, mornings, perDay, rainUrl } from './curious.ts';
 import type { Compared, Curious, Rival } from './curious.ts';
 import { cloudHours, nightAt, nightBlock } from './night.ts';
 import type { NightSky } from './night.ts';
@@ -37,7 +37,7 @@ import { DELAYS, MARINE_URL, PORTS, STATIONS_URL, parseMarine, parseSea, parseSt
 import type { Tide } from './water.ts';
 import { ALERTS_URL, IQA_URL, airAt, airStation, airUrl, alertsAt, cityUrl, currentAt, iqaAt, parseAir, parseAlerts, parseCity, parseIqa } from './weather.ts';
 import type { Quality } from './weather.ts';
-import { WINDS_URL, isBlowing, packWind, parseTiff, parseWinds, windUrl } from './wind.ts';
+import { WINDS_URL, isBlowing, packWind, parseTiff, parseWinds, timesUrl, windUrl } from './wind.ts';
 
 const MAIN = ['montreal', 'quebec', 'gatineau', 'sherbrooke', 'trois-rivieres', 'saguenay', 'rimouski', 'gaspe', 'rouyn-noranda', 'sept-iles'];
 const MOST = 13; // lieux par demande : « Ici » et 12 favoris
@@ -262,7 +262,21 @@ async function readRival(ctx: ExecutionContext, rival: Rival, days: number[], sl
     return json(values, 200, 21600);
   });
   const at = slugs().indexOf(slug);
-  return { rival, run, temps: (await copy.json() as ((number | null)[] | null)[]).map((values) => values?.[at] ?? null) };
+  const temps = (await copy.json() as ((number | null)[] | null)[]).map((values) => values?.[at] ?? null);
+  return { rival, run, temps, rains: await orNull(readRain(ctx, rival, days, at)) };
+}
+/** Précipitations du même modèle. En panne, les températures restent. */
+async function readRain(ctx: ExecutionContext, rival: Rival, days: number[], at: number): Promise<(number | null)[] | null> {
+  const { rain, reach } = RIVALS[rival];
+  if (!rain) return null;
+  const run = (await shared(ctx, `pluie/${rival}`, timesUrl(rain), 'xml', parseSnowRun, 10 * MINUTE)).data;
+  if (seconds() - run > 36 * HOUR) throw new Error('calcul trop ancien');
+  const copy = await kept(ctx, `pluie/${rival}/${run}/${days[0]}`, async () => {
+    const points = slugs().map((one) => (placeOf(one) as Place).at);
+    // Au début du calcul, le total vaut zéro. Le premier jour ne commence jamais avant le dernier calcul.
+    return json(await Promise.all(mornings(days).map(async (t) => (t > run + reach || t < run ? null : t === run ? points.map(() => 0) : sample(parseTiff(await (await download(rainUrl(rain, run, t), 'image/tiff')).arrayBuffer()), points, [-1, 3000])))), 200, 21600);
+  });
+  return perDay((await copy.json() as ((number | null)[] | null)[]).map((values) => values?.[at] ?? null));
 }
 const readGround = (ctx: ExecutionContext) => reuse(ctx, 'sol', async () => {
   const t = groundTime(seconds());

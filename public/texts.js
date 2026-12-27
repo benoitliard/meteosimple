@@ -67,6 +67,8 @@ export const TEXTS = {
   'La carte ne va pas encore jusqu’ici.': ['The map does not reach here yet.', 'El mapa aún no llega hasta aquí.', 'لا تصل الخريطة إلى هنا بعد.'],
   Animer: ['Play', 'Animar', 'تشغيل'],
   Pause: ['Pause', 'Pausa', 'إيقاف مؤقت'],
+  'Carte en grand': ['Larger map', 'Mapa grande', 'خريطة كبيرة'],
+  'Réduire la carte': ['Smaller map', 'Reducir el mapa', 'تصغير الخريطة'],
   'Agrandir la carte': ['Zoom in', 'Acercar', 'تكبير'],
   'Voir plus large': ['Zoom out', 'Alejar', 'تصغير'],
   'Revenir à {name}': ['Back to {name}', 'Volver a {name}', 'العودة إلى {name}'],

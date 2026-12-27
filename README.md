@@ -12,8 +12,8 @@ En ligne : **[meteosimple.org](https://meteosimple.org)**
 - **Accueil :** les mêmes sections que la page de la ville estimée.
 - **Ciel ce soir :** planètes visibles à l'œil nu, nuages prévus et chances d'aurores boréales.
 - **Ski :** page `/ski` et section des lieux à moins de 120 km d'une montagne, de la mi-novembre à la fin d'avril. Neige à venir, neige au sol mesurée à proximité, température et vent. Pistes ouvertes de 26 des 66 montagnes, lues sur leur site une fois l'heure, de 5 h à 22 h. Ailleurs, le nom mène au site de la montagne.
-- **Pour les curieux :** records du jour, neige au sol et accord entre quatre modèles.
-- **Carte à onglets :** radar avec la prochaine heure, satellite et foudre, neige à venir jusqu'à 10 jours, montagnes de ski en saison, température, nuages et vent prévus, circulation (avec le prix de l'essence et les bornes de recharge, à cocher), cours d'eau avec les courants du Saint-Laurent, feux et fumée, et oiseaux. L'onglet « Feux et fumée » réunit la fumée prévue près du sol, les foyers vus par satellite et les interdictions du Québec.
+- **Pour les curieux :** records du jour, neige au sol et accord entre quatre modèles, pour la température et les précipitations.
+- **Carte à onglets :** radar avec la prochaine heure, satellite et foudre, neige à venir jusqu'à 10 jours, montagnes de ski en saison, température, nuages et vent prévus, circulation (avec le prix de l'essence et les bornes de recharge, à cocher), cours d'eau avec les courants du Saint-Laurent, feux et fumée, et oiseaux. Un bouton l'agrandit à toute la fenêtre. L'onglet « Feux et fumée » réunit la fumée prévue près du sol, les foyers vus par satellite et les interdictions du Québec.
 - **Oiseaux :** où et quand quatorze espèces passent au Québec, par demi-mois. Celles du moment sont en premier dans la liste. C'est une moyenne de 2021 à 2025, pas un suivi en direct.
 - **Routes :** état des routes, fermetures, travaux et caméras de Québec 511.
 - **Mesures :** humidité, pression, visibilité, plafond des nuages et extrêmes de la veille, si une station les mesure à moins de 25 km.

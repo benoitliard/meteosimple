@@ -247,6 +247,16 @@ i[class^=water-] { display: inline-block; width: 14px; height: 14px; margin-inli
 .bar { height: 14px; margin-top: 12px; border-radius: 3px; }
 .ends { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 14px; color: var(--soft); }
 
+/* Carte en grand : elle remplit la fenêtre, avec ses onglets et sa légende. */
+.still { overflow: hidden; }
+#carte.large.large { position: fixed; z-index: 5; inset: 0; display: flex; flex-direction: column; min-height: 0; padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: var(--page); }
+#carte.large > * { flex: none; }
+#carte.large > .map-time { padding-top: 6px; font-size: 18px; }
+#carte.large > .map-box { flex: 1 1 0; min-height: 0; margin: 6px 0; }
+#carte.large .map { height: 100%; aspect-ratio: auto; }
+#carte.large .map .maplibregl-canvas-container { touch-action: none; }
+#carte.large > .map-legend { max-height: 20vh; overflow-y: auto; }
+
 /* Fenêtre de ce qui est touché sur la carte */
 .sheet { position: fixed; inset: auto 0 0; width: 100%; max-width: 560px; max-height: calc(100dvh - 32px); margin: 0 auto; padding: 12px 20px max(16px, env(safe-area-inset-bottom)); overflow: auto; overscroll-behavior: contain; color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: var(--round) var(--round) 0 0; }
 .sheet::backdrop { background: rgb(10 16 22 / .5); }

@@ -119,10 +119,11 @@ export function nightsOf(list: Kp[], at: Point, now: number): Night[] {
 
 /* Modèles d'Environnement Canada : la même heure, quatre calculs. */
 export const RIVALS = {
-  hrdps: { layer: 'HRDPS.CONTINENTAL_TT', reach: 48 * HOUR, name: 'HRDPS', about: 'fin, 2 jours', page: 'nwp_hrdps/readme_hrdps' },
-  rdps: { layer: 'RDPS_10km_AirTemp_2m', reach: 84 * HOUR, name: 'RDPS', about: 'régional, 3 jours', page: 'nwp_rdps/readme_rdps' },
-  gdps: { layer: 'GDPS_15km_AirTemp_2m', reach: 240 * HOUR, name: 'GDPS', about: 'mondial, 10 jours', page: 'nwp_gdps/readme_gdps' },
-  geml: { layer: 'GDPS-GEML_25km_AirTemp_2m', reach: 240 * HOUR, name: 'GEML', about: 'intelligence artificielle, 10 jours', page: 'nwp_gdps/readme_gdps-geml-datamart' },
+  hrdps: { layer: 'HRDPS.CONTINENTAL_TT', rain: 'HRDPS.CONTINENTAL_PR', reach: 48 * HOUR, name: 'HRDPS', about: 'fin, 2 jours', page: 'nwp_hrdps/readme_hrdps' },
+  rdps: { layer: 'RDPS_10km_AirTemp_2m', rain: 'RDPS_10km_Precip-Accum', reach: 84 * HOUR, name: 'RDPS', about: 'régional, 3 jours', page: 'nwp_rdps/readme_rdps' },
+  gdps: { layer: 'GDPS_15km_AirTemp_2m', rain: 'GDPS_15km_Precip-Accum', reach: 240 * HOUR, name: 'GDPS', about: 'mondial, 10 jours', page: 'nwp_gdps/readme_gdps' },
+  geml: { layer: 'GDPS-GEML_25km_AirTemp_2m', rain: null, // GEML ne publie pas de précipitations
+    reach: 240 * HOUR, name: 'GEML', about: 'intelligence artificielle, 10 jours', page: 'nwp_gdps/readme_gdps-geml-datamart' },
 } as const;
 export type Rival = keyof typeof RIVALS;
 export const rivalTimesUrl = (rival: Rival) => timesUrl(RIVALS[rival].layer);
@@ -132,17 +133,23 @@ export function afternoons(now: number): number[] {
   const first = Math.ceil((now - 18 * HOUR) / DAY) * DAY + 18 * HOUR;
   return Array.from({ length: 5 }, (_, i) => first + i * DAY);
 }
+/** Total de pluie et de neige fondue depuis le début du calcul, en millimètres. */
+export const rainUrl = (layer: string, run: number, t: number) => gridUrl(layer, run, t);
+/** Bornes des jours de précipitations : 12 h, temps universel (7 h l'hiver). Le premier jour commence avant chaque calcul ou avec lui : les modèles couvrent la même période. */
+export const mornings = (days: number[]) => [...days, (days.at(-1) ?? 0) + DAY].map((t) => t - 6 * HOUR);
+/** Totaux aux bornes -> total de chaque jour. */
+export const perDay = (totals: (number | null)[]) => totals.slice(1).map((end, i) => { const start = totals[i] ?? null; return end === null || start === null ? null : Math.max(0, Math.round((end - start) * 10) / 10); });
 /** Une valeur par lieu : une seule lecture sert à tout le Québec. */
-export function sample(values: Float32Array, points: Point[]): number[] {
+export function sample(values: Float32Array, points: Point[], [least, most]: [number, number] = [-80, 60]): number[] {
   return points.map(([lon, lat]) => {
     // Le Nord dépasse la grille.
     if (lat > 52.9 || lon < -80.9 || lon > -56.1) return Number.NaN;
     const value = mixAt(values, lon, lat, (degrees: number) => degrees);
-    if (!(value > -80 && value < 60)) throw new Error('température impossible');
+    if (!(value > least && value < most)) throw new Error('valeur impossible');
     return Math.round(value * 10) / 10;
   });
 }
-export interface Compared { rival: Rival; run: number; temps: (number | null)[] }
+export interface Compared { rival: Rival; run: number; temps: (number | null)[]; rains: (number | null)[] | null }
 
 export interface Curious {
   records: DayRecord[] | null; snowRecords: SnowRecord[] | null; high: number | null;
@@ -189,15 +196,20 @@ ${today !== null && today >= -1 && html`<p class="ahead">${say(today >= 0 ? 'Pr�
 <p class="soft">${say('Mesure automatique. Le vent et le tassement la changent aussi : ce n’est pas la neige tombée.')}</p>`}
 ${top.length > 0 && html`<p><strong>${say('Où elle a le plus monté au Québec depuis hier')}</strong></p><ul class="facts">${top.map(({ name, change }) => factRow(name, say('+{v} cm', { v: say.number(change) })))}</ul>`}</section>`;
 
-  const columns = known.days.map((_, i) => known.models.map(({ temps }) => temps[i] ?? null).filter((v) => v !== null));
   const shown = known.models.filter(({ temps }) => temps.some((v) => v !== null));
   const short = new Intl.DateTimeFormat(say.locale, { timeZone: zone, weekday: 'short' });
-  const gap = (list: number[]) => (list.length < 2 ? '–' : say.number(Math.max(...list) - Math.min(...list), 1));
+  const wet = known.models.flatMap((one) => (one.rains?.some((v) => v !== null) ? [{ ...one, rains: one.rains }] : []));
+  const rows = (label: string, list: { rival: Rival; values: (number | null)[] }[], digits: number, full: boolean) => {
+    const gap = (i: number) => { const column = list.map(({ values }) => values[i] ?? null).filter((v) => v !== null); return column.length < 2 ? '–' : say.number(Math.max(...column) - Math.min(...column), digits); };
+    return html`<div class="scroll" tabindex="0" role="region" aria-label="${label}"><table><thead><tr><th scope="col"><span class="sr">${say('Modèle')}</span></th>${known.days.map((t) => html`<th scope="col">${short.format(t * 1000)}</th>`)}</tr></thead>
+<tbody>${list.map(({ rival, values }) => html`<tr><th scope="row">${full ? html`<a class="out" href="https://eccc-msc.github.io/open-data/${say.official}/msc-data/${RIVALS[rival].page}/" rel="noopener">${RIVALS[rival].name}${icon('out')}</a> <span class="soft">${say(RIVALS[rival].about)}</span>` : RIVALS[rival].name}</th>${known.days.map((_, i) => html`<td>${values[i] == null ? '–' : say.number(values[i])}</td>`)}</tr>`)}
+<tr class="gap"><th scope="row">${say('Écart')}</th>${known.days.map((_, i) => html`<td>${gap(i)}</td>`)}</tr></tbody></table></div>`;
+  };
   const models = html`<section class="wide"><h3>${say('Les modèles sont-ils d’accord ?')}</h3>${shown.length < 2 ? missing(say(place.at[1] > 52.9 ? 'Cette comparaison ne va pas encore jusqu’ici.' : 'La comparaison des modèles ne se charge pas.'))
     : html`<p class="soft">${say('Température prévue vers {hour}, en °C.', { hour: time.hour(known.days[0] as number) })}</p>
-<div class="scroll" tabindex="0" role="region" aria-label="${say('Comparaison des modèles')}"><table><thead><tr><th scope="col"><span class="sr">${say('Modèle')}</span></th>${known.days.map((t) => html`<th scope="col">${short.format(t * 1000)}</th>`)}</tr></thead>
-<tbody>${shown.map(({ rival, temps }) => html`<tr><th scope="row"><a class="out" href="https://eccc-msc.github.io/open-data/${say.official}/msc-data/${RIVALS[rival].page}/" rel="noopener">${RIVALS[rival].name}${icon('out')}</a> <span class="soft">${say(RIVALS[rival].about)}</span></th>${known.days.map((_, i) => html`<td>${temps[i] == null ? '–' : say.number(temps[i])}</td>`)}</tr>`)}
-<tr class="gap"><th scope="row">${say('Écart')}</th>${columns.map((list) => html`<td>${gap(list)}</td>`)}</tr></tbody></table></div>
+${rows(say('Comparaison des modèles'), shown.map(({ rival, temps }) => ({ rival, values: temps })), 1, true)}
+${wet.length > 1 && html`<p class="soft">${say('Pluie et neige fondue, en mm, de {hour} à la même heure le lendemain. Pour la neige, 1 mm donne environ 1 cm. GEML n’en donne pas.', { hour: time.hour((known.days[0] as number) - 6 * HOUR) })}</p>
+${rows(say('Comparaison des précipitations'), wet.map(({ rival, rains }) => ({ rival, values: rains })), 0, false)}`}
 <p class="soft">${say('Quatre calculs d’Environnement Canada pour la même heure. Un petit écart : la prévision est solide. Un grand écart : elle peut encore changer.')}</p>`}</section>`;
   return html`${records}${ground}${models}`;
 }
