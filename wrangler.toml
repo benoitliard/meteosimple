@@ -12,6 +12,11 @@ routes = [
 [assets]
 directory = "./public"
 
+# Temps de calcul permis par demande, en ms. Demande le forfait Workers Paid : le plan gratuit coupe à 10 ms, et une page de ville en prend plus.
+# Le plafond évite qu'une boucle imprévue fasse monter la facture.
+[limits]
+cpu_ms = 2000
+
 [observability]
 enabled = true
 
