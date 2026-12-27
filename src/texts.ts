@@ -477,7 +477,6 @@ export const TEXTS: Table = {
   'Dans Claude, ChatGPT ou Gemini': ['In Claude, ChatGPT or Gemini', 'En Claude, ChatGPT o Gemini', 'في Claude أو ChatGPT أو Gemini'],
   'Prix de l’essence : Régie de l’énergie, et bornes de recharge : Circuit électrique, données simplifiées, licence CC-BY 4.0. Indice Kp des aurores : NOAA, domaine public.': ['Gas prices: Régie de l’énergie, and charging stations: Circuit électrique, simplified data, CC BY 4.0 licence. Kp index for the northern lights: NOAA, public domain.', 'Precios de la gasolina: Régie de l’énergie, y cargadores: Circuit électrique, datos simplificados, licencia CC BY 4.0. Índice Kp de las auroras: NOAA, dominio público.', 'أسعار الوقود: Régie de l’énergie، ومحطات الشحن: Circuit électrique، بيانات مبسّطة، رخصة CC BY 4.0. مؤشر Kp للشفق: NOAA، ملكية عامة.'],
   'Langues autochtones': ['Indigenous languages', 'Lenguas indígenas', 'لغات الشعوب الأصلية'],
-  'Autres langues': ['Other languages', 'Otras lenguas', 'لغات أخرى'],
   '{name}, essai': ['{name}, trial', '{name}, prueba', '{name}، تجربة'],
   'Aider pour le cri, l’innu ou une autre langue': ['Help with Cree, Innu or another language', 'Ayudar con el cri, el innu u otra lengua', 'ساعد في لغة الكري أو الإينو أو لغة أخرى'],
   'Proposer une idée ou un correctif': ['Suggest an idea or a fix', 'Proponer una idea o una corrección', 'اقترح فكرة أو تصحيحًا'],
