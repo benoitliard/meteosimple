@@ -317,15 +317,23 @@ export function start(section) {
     return node('label', {}, input, tr(text));
   }));
   extras.hidden = true;
-  let picked = false; // oiseau choisi par la personne
-  birds.addEventListener('change', () => { bird = birds.value; picked = true; update(); });
-  /** Les oiseaux du moment d'abord, selon les observations autour du lieu de la page. */
-  const sortBirds = (data) => {
-    const { now: here, later } = seasonOf(data.birds, periodOf(now), lon, lat);
-    if (!here.length) return;
-    if (!picked) [bird] = here;
-    birds.replaceChildren(...[[tr('En ce moment'), here], [tr('Surtout à un autre moment'), later]].filter(([, keys]) => keys.length)
-      .map(([label, keys]) => node('optgroup', { label }, ...keys.map((key) => node('option', { value: key }, tr(BIRDS.find(([one]) => one === key)[1]))))));
+  birds.addEventListener('change', () => { bird = birds.value; update(); });
+  for (const touch of ['pointerdown', 'keydown']) birds.addEventListener(touch, () => pause()); // l'animation refait la liste : elle ne doit pas se fermer sous le doigt
+  let order = '';
+  /** Les oiseaux notés autour du point à la période montrée, sans les improbables. L'oiseau affiché reste dans la liste. Tous, si trop peu de gens observent ici. */
+  const sortBirds = (data, period, spot) => {
+    const { now: here, later, none } = seasonOf(data.birds, period, ...spot);
+    const options = (keys) => keys.map((key) => node('option', { value: key }, tr(BIRDS.find(([one]) => one === key)[1])));
+    const groups = [
+      [period === periodOf(now) ? tr('En ce moment') : tr('À cette période'), here],
+      [tr('Surtout à un autre moment'), later],
+      [capital(tr('presque aucune observation')), none.filter((key) => key === bird)],
+    ].filter(([, keys]) => keys.length);
+    const known = here.length + later.length > 0;
+    const next = known ? groups.flat(2).join(' ') : 'tous';
+    if (next === order) return; // refaire la liste la fermerait sous le doigt
+    order = next;
+    birds.replaceChildren(...(known ? groups.map(([label, keys]) => node('optgroup', { label }, ...options(keys))) : options(BIRDS.map(([key]) => key))));
     birds.value = bird;
   };
   const group = `couche-${slug}`;
@@ -436,10 +444,15 @@ export function start(section) {
   const monthOf = (month) => new Date(Date.UTC(2025, month, 15)).toLocaleDateString(locale, { timeZone: 'UTC', month: 'long' });
   const birdLine = {
     at: null, times: [], failure: tr('Les données sur les oiseaux ne se chargent pas.'),
-    async open() { if (!this.times.length) sortBirds(await readBirds()); this.times = PERIODS; this.at ??= periodOf(now); },
+    async open() {
+      if (!this.times.length) bird = seasonOf((await readBirds()).birds, periodOf(now), lon, lat).now[0] ?? bird; // d'abord, l'oiseau du moment
+      this.times = PERIODS;
+      this.at ??= periodOf(now);
+    },
     read: () => readBirds(),
     label: (period) => { const [from, to] = daysOf(period); return shown(new Intl.DateTimeFormat(locale, { timeZone: 'UTC', day: 'numeric', month: 'long' }).formatRange(from, to)); },
     show(period, data) {
+      sortBirds(data, period, point);
       const known = data.birds[bird];
       const grid = known.grids[period];
       basemap.setAir(`${bird} ${period}`, () => airPicture((width, height) => birdColors(grid, width, height)), BIRD_BOX);

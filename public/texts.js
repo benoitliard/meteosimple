@@ -138,6 +138,7 @@ export const TEXTS = {
   'Hirondelle bicolore': ['Tree Swallow', 'Golondrina bicolor', 'سنونو الأشجار'],
   'Colibri à gorge rubis': ['Ruby-throated Hummingbird', 'Colibrí de garganta rubí', 'الطنّان ياقوتي الحنجرة'],
   'En ce moment': ['Right now', 'En este momento', 'في هذا الوقت'],
+  'À cette période': ['At this time of year', 'En esta época', 'في هذه الفترة'],
   'Surtout à un autre moment': ['Mostly at another time', 'Sobre todo en otro momento', 'غالبًا في وقت آخر'],
   'Paruline à croupion jaune': ['Yellow-rumped Warbler', 'Reinita coronada', 'الهازجة صفراء العجز'],
   'Grue du Canada': ['Sandhill Crane', 'Grulla canadiense', 'الكركي الرملي'],

@@ -37,10 +37,14 @@ test('oiseaux : les saisons connues ressortent des données', () => {
 test('oiseaux : ceux du moment passent en premier', () => {
   const on = (month, day) => seasonOf(birds, periodOf(new Date(2026, month, day)), ...HERE);
   const [winter, spring, summer] = [on(0, 10), on(4, 20), on(6, 10)];
-  assert.ok(['harfang', 'jaseur'].every((key) => winter.now.includes(key)) && ['colibri', 'rayee', 'grue'].every((key) => winter.later.includes(key)));
-  assert.ok(['rayee', 'croupion', 'merlebleu'].every((key) => spring.now.includes(key)) && spring.later.includes('harfang'));
-  assert.ok(summer.now.includes('colibri') && summer.later.includes('plectrophane'));
-  for (const { now, later } of [winter, spring, summer]) assert.deepEqual([...now, ...later].sort(), BIRDS.map(([key]) => key).sort());
+  assert.ok(['harfang', 'jaseur'].every((key) => winter.now.includes(key)) && ['colibri', 'rayee', 'grue'].every((key) => winter.none.includes(key)));
+  assert.ok(['rayee', 'croupion', 'merlebleu'].every((key) => spring.now.includes(key)) && spring.none.includes('harfang'));
+  assert.ok(summer.now.includes('colibri') && summer.none.includes('plectrophane'));
+  for (const { now, later, none } of [winter, spring, summer]) assert.deepEqual([...now, ...later, ...none].sort(), BIRDS.map(([key]) => key).sort());
+  const july = summer;
+  for (const key of ['harfang', 'durbec', 'buse']) assert.ok(july.none.includes(key), key); // improbables en juillet : retirés de la liste
+  assert.ok(!july.none.includes('bernache')); // rare ou en baisse, mais encore notée : elle reste
+  assert.equal(seasonOf(birds, 6, 2.35, 48.85).none.length, BIRDS.length);
   assert.deepEqual(seasonOf(birds, 6, 2.35, 48.85).now, []); // hors de la carte : aucun ordre
 });
 

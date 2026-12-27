@@ -95,14 +95,14 @@ export function bestMonths(bird, lon, lat) {
   return { all: false, spans };
 }
 
-/** Clés des oiseaux notés ici à cette période, les plus près de leur meilleur moment d'abord, puis les autres. `now` est vide si trop peu de gens observent ici. */
+/** Clés des oiseaux notés ici à cette période, les plus près de leur meilleur moment d'abord : `now`, puis `later`, en baisse mais encore notés. `none` : presque jamais notés à cette période, ou trop peu de gens observent ici. */
 export function seasonOf(birds, period, lon, lat) {
   const near = new Map(BIRDS.map(([key]) => {
     const shares = PERIODS.map((one) => shareAt(birds[key], one, lon, lat) ?? 0);
     return [key, oneIn(shares[period]) === null ? 0 : shares[period] / Math.max(...shares)];
   }));
   const keys = [...near.keys()].sort((a, b) => near.get(b) - near.get(a));
-  return { now: keys.filter((key) => near.get(key) >= 0.25), later: keys.filter((key) => near.get(key) < 0.25) };
+  return { now: keys.filter((key) => near.get(key) >= 0.25), later: keys.filter((key) => near.get(key) > 0 && near.get(key) < 0.25), none: keys.filter((key) => near.get(key) === 0) };
 }
 
 /** Force -> couleur et opacité. Sans couleur : presque aucune observation, ou trop peu de gens pour le dire. */
