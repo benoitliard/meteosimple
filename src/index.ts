@@ -9,7 +9,7 @@ import { KP_URL, RIVALS, afternoons, curiousBlock, groundTime, groundUrl, nights
 import type { Compared, Curious, Rival } from './curious.ts';
 import { cloudHours, nightAt, nightBlock } from './night.ts';
 import type { NightSky } from './night.ts';
-import { MOUNTAINS, SKI_PATH, skiBlock, skiHour, skiSteps } from './ski.ts';
+import { MOUNTAINS, SKI_PATH, skiBlock, skiHour, skiMarks, skiSteps } from './ski.ts';
 import type { Ski } from './ski.ts';
 import { windAt } from '../public/wind.js';
 import { CHARGERS_URL, gasUrl, parseChargers, parseGas } from './energy.ts';
@@ -372,6 +372,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (!place) return json({ error: 'Lieu inconnu.' }, 404);
     return kept(ctx, `soir/${say.lang}/${place.slug}`, async () => json(nightBlock(say, place, await readNight(ctx, place), seconds()).text, 200, 600));
   }
+  if (pathname === '/api/ski') return json(skiMarks(say, (await readSki(ctx)).data, seconds()), 200, 300);
   if (pathname.startsWith('/api/ski/')) {
     const place = placeOf(pathname.slice('/api/ski/'.length));
     return place ? json(skiBlock(say, place.at, (await readSki(ctx)).data, seconds()).text, 200, 300) : json({ error: 'Lieu inconnu.' }, 404);

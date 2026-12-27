@@ -23,7 +23,7 @@ const STEP = 500; // ms par image
 const FADE = 250;
 const PAUSE = 1500;
 const HOUR = 3600;
-const LAYERS = [['radar', 'Radar'], ['satellite', 'Satellite et foudre'], ['neige', 'Neige'], ['temperature', 'Température'], ['nuages', 'Nuages'], ['wind', 'Vent'], ['roads', 'Circulation'], ['essence', 'Essence'], ['bornes', 'Bornes'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée'], ['oiseaux', 'Oiseaux']];
+const LAYERS = [['radar', 'Radar'], ['satellite', 'Satellite et foudre'], ['neige', 'Neige'], ['ski', 'Ski'], ['temperature', 'Température'], ['nuages', 'Nuages'], ['wind', 'Vent'], ['roads', 'Circulation'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée'], ['oiseaux', 'Oiseaux']];
 const RIVER_LAYERS = [['vagues', 'Vagues'], ['courants', 'Courants'], ['glaces', 'Glaces'], ['eau', 'Eau'], ['wind', 'Vent']];
 const RIVER_LIMITS = [-74.6, 45, SEA.box[2], 51.5];
 /** Du moins au plus : [à partir de (%), mots]. */
@@ -47,8 +47,8 @@ const LEGENDS = {
   roads: [['dégagée', 'road-clear'], ['en partie couverte ou glacée', 'road-partly'], ['couverte ou glacée', 'road-covered'], ['visibilité réduite', 'road-dim'], ['fermée', 'road-closed'], ['état inconnu', 'road-unknown']],
   smoke: [['foyer vu par satellite', 'fire'], ['feux à ciel ouvert interdits', 'ban-open'], ['accès à la forêt interdit', 'ban-access']],
   satellite: [['éclairs des 10 dernières minutes', 'flash']],
-  essence: [],
-  bornes: [['borne rapide', 'plug-fast'], ['borne de niveau 2', 'plug-slow']],
+  ski: [],
+  charger: [['borne rapide', 'plug-fast'], ['borne de niveau 2', 'plug-slow']],
   water: [['normal', 'water-normal'], ['en surveillance', 'water-watch'], ['inondation mineure', 'water-minor'], ['moyenne', 'water-medium'], ['majeure', 'water-major'], ['état inconnu', 'water-unknown']],
 };
 const BIG = ['montreal', 'quebec', 'gatineau', 'sherbrooke', 'trois-rivieres', 'saguenay', 'rimouski', 'gaspe', 'sept-iles', 'les-iles-de-la-madeleine', 'rouyn-noranda', 'val-d-or', 'baie-comeau', 'riviere-du-loup', 'la-tuque', 'mont-laurier', 'chibougamau', 'matane', 'drummondville', 'saint-georges', 'roberval', 'la-malbaie', 'mont-tremblant', 'victoriaville', 'granby', 'montmagny', 'amos', 'havre-saint-pierre', 'laval', 'longueuil', 'levis', 'saint-jerome', 'joliette', 'saint-hyacinthe', 'sorel-tracy', 'thetford-mines', 'magog', 'alma', 'shawinigan', 'baie-saint-paul', 'saint-jean-sur-richelieu', 'salaberry-de-valleyfield'];
@@ -212,8 +212,8 @@ function openSheet(marks) {
       } else row.append(...play());
     }
     if (more) row.append(node('p', { class: 'soft' }, more));
-    if (kind === 'gas' || kind === 'charger') row.append(node('p', {}, node('a', { class: 'go', href: routeTo([east, north]), target: '_blank', rel: 'noopener', 'aria-label': `${tr('Itinéraire')} – ${head}` }, tr('Itinéraire'))));
-    const link = kind === 'camera' ? [cameraPage(id), tr('Voir chez Québec 511')] : url ? [url, tr('Voir sur Vigilance')] : null;
+    if (kind === 'gas' || kind === 'charger' || kind === 'hill') row.append(node('p', {}, node('a', { class: 'go', href: routeTo([east, north]), target: '_blank', rel: 'noopener', 'aria-label': `${tr('Itinéraire')} – ${head}` }, tr('Itinéraire'))));
+    const link = kind === 'camera' ? [cameraPage(id), tr('Voir chez Québec 511')] : url ? [url, kind === 'hill' ? tr('Pistes ouvertes : site de la montagne') : tr('Voir sur Vigilance')] : null;
     if (link && !(crowd && kind === 'camera')) row.append(node('p', {}, node('a', { href: link[0], rel: 'noopener' }, link[1])));
     return row;
   });
@@ -236,7 +236,7 @@ export function start(section) {
   const [x, y] = [xOf(lon), yOf(lat)];
   const radar = createRadar(x, y, slug);
   const river = section.dataset.view === 'river'; // page du fleuve : d'autres couches, et une vue plus large
-  const layers = river ? RIVER_LAYERS : LAYERS;
+  const layers = river ? RIVER_LAYERS : LAYERS.filter(([key]) => key !== 'ski' || 'ski' in section.dataset); // le ski a sa saison
   const first = river ? RIVER : WIDE;
   const limits = river ? RIVER_LIMITS : [LAND.west, LAND.south, LAND.east, LAND.north];
   /** Vue de `size` m autour du lieu, glissée au besoin pour rester dans les limites. */
@@ -281,6 +281,13 @@ export function start(section) {
   const birds = node('select', { class: 'bird', 'aria-label': tr('Oiseau') }, ...BIRDS.map(([key, text]) => node('option', { value: key }, tr(text))));
   birds.value = bird;
   birds.hidden = true;
+  const over = { gas: false, charger: false }; // couches cochées par-dessus les routes
+  const extras = node('div', { class: 'extras', role: 'group', 'aria-label': tr('Ajouter à la carte') }, ...[['gas', 'Prix de l’essence'], ['charger', 'Bornes de recharge']].map(([key, text]) => {
+    const input = node('input', { type: 'checkbox' });
+    input.addEventListener('change', () => { over[key] = input.checked; setLegend(); update(); });
+    return node('label', {}, input, tr(text));
+  }));
+  extras.hidden = true;
   let picked = false; // oiseau choisi par la personne
   birds.addEventListener('change', () => { bird = birds.value; picked = true; update(); });
   /** Les oiseaux du moment d'abord, selon les observations autour du lieu de la page. */
@@ -300,7 +307,7 @@ export function start(section) {
     input.addEventListener('change', () => { label.scrollIntoView({ block: 'nearest', inline: 'center' }); change(key); }); // sur un téléphone, le dernier onglet dépasse
     return label;
   }));
-  section.replaceChildren(here, tabs, birds, time, status, node('div', { class: 'map-box' }, canvas, spinner, player, node('div', { class: 'zoom' }, zoomIn, zoomOut, home)), node('div', { class: 'controls' }, slider), legend);
+  section.replaceChildren(here, tabs, birds, extras, time, status, node('div', { class: 'map-box' }, canvas, spinner, player, node('div', { class: 'zoom' }, zoomIn, zoomOut, home)), node('div', { class: 'controls' }, slider), legend);
 
   const clockOf = (t) => new Date(t * 1000).toLocaleTimeString(locale, { timeZone, hour: 'numeric', minute: '2-digit', ...(lang === 'en' ? { hour12: true } : { hourCycle: 'h23' }) }).replace(/([ap])\.m\./, '$1m').replaceAll(' ', '\u00a0');
   const dateOf = (t) => new Date(t * 1000).toLocaleDateString('fr-CA', { timeZone });
@@ -419,7 +426,7 @@ export function start(section) {
       return tr('Carte des observations d’oiseaux autour de {name}', { name });
     },
   };
-  // Essence et bornes : une seule lecture pour les deux onglets.
+  // Essence et bornes : une seule lecture pour les deux couches.
   const cents = (v) => tr('{v} ¢', { v: plain(v, 1) });
   const ENERGY_WORDS = {
     price: (v) => (v === null ? '–' : plain(v, 1)),
@@ -428,20 +435,26 @@ export function start(section) {
     site: ({ name: site, address, fast, slow, power }) => ({ head: site, more: address,
       text: [fast && tr(fast > 1 ? '{n} bornes rapides' : '{n} borne rapide', { n: fast }), slow && tr(slow > 1 ? '{n} bornes de niveau 2' : '{n} borne de niveau 2', { n: slow }), power && tr('jusqu’à {v} kW', { v: plain(power) })].filter(Boolean).join(tr(', ')) }),
   };
-  function showEnergy({ date, gas, sites, marks }) {
-    const wanted = mode === 'essence' ? 'gas' : 'charger';
-    if (!(mode === 'essence' ? gas : sites)) throw new Error('source muette');
-    basemap.setMarks({ ...marks, features: marks.features.filter(({ properties }) => properties.kind === wanted) });
-    if (mode === 'essence') {
-      const best = cheapest(gas, point);
-      time.textContent = tr('Prix du {date}, à 7 h', { date: new Date(`${date}T12:00:00Z`).toLocaleDateString(locale, { timeZone: 'UTC', day: 'numeric', month: 'long' }) });
-      status.textContent = best ? tr('Le moins cher à moins de {km} km : {v}, {brand}, {address}.', { km: AROUND, v: cents(best.regular), brand: best.brand || tr('Station-service'), address: best.address }) : tr('Aucune station à moins de {km} km.', { km: AROUND });
-      return tr('Carte du prix de l’essence autour de {name}', { name });
+  /** Les couches cochées, par-dessus l'état des routes. Une source muette se dit et ne cache pas les routes. */
+  function energyOver({ date, gas, sites, marks }) {
+    const said = [];
+    if (over.gas) {
+      const best = gas && cheapest(gas, point);
+      said.push(!gas ? tr('Les prix ne se chargent pas.') : [tr('Prix du {date}, à 7 h', { date: new Date(`${date}T12:00:00Z`).toLocaleDateString(locale, { timeZone: 'UTC', day: 'numeric', month: 'long' }) }), '. ', best
+        ? tr('Le moins cher à moins de {km} km : {v}, {brand}, {address}.', { km: AROUND, v: cents(best.regular), brand: best.brand || tr('Station-service'), address: best.address }) : tr('Aucune station à moins de {km} km.', { km: AROUND })].join(''));
     }
-    const plug = nearestFast(sites, point);
-    time.textContent = tr('Bornes de recharge');
-    status.textContent = plug ? tr('Borne rapide la plus proche : {name}, à {n} km.', { name: plug.name, n: plain(Math.max(1, plug.away)) }) : tr('Aucune borne rapide à moins de {km} km.', { km: 300 });
-    return tr('Carte des bornes de recharge autour de {name}', { name });
+    if (over.charger) {
+      const plug = sites && nearestFast(sites, point);
+      said.push(!sites ? tr('Les bornes ne se chargent pas.') : plug ? tr('Borne rapide la plus proche : {name}, à {n} km.', { name: plug.name, n: plain(Math.max(1, plug.away)) }) : tr('Aucune borne rapide à moins de {km} km.', { km: 300 }));
+    }
+    return { said, features: marks.features.filter(({ properties }) => over[properties.kind]) };
+  }
+  const SILENT = { date: null, gas: null, sites: null, marks: { features: [] } };
+  let mixed = {}; // la dernière réunion : la carte ne redessine que si une donnée ou un choix change
+  function roadMarks(roads, features, energy) {
+    const key = `${over.gas}/${over.charger}`;
+    if (mixed.roads !== roads || mixed.energy !== energy || mixed.key !== key) mixed = { roads, energy, key, data: { ...roads, features: [...roads.features, ...features] } };
+    return mixed.data;
   }
   // Couches animées : les mêmes gestes pour le radar et pour le vent. `at` : rang de l'heure affichée.
   const lines = {
@@ -548,6 +561,7 @@ export function start(section) {
   const readSatellite = lasting(() => get('/api/satellite'));
   const readBirds = once(async () => parseBirds(await get('/oiseaux.json?v=3')));
   const readGas = lasting(async () => { const data = await get('/api/essence'); const known = readEnergy(data); return { date: data.date, ...known, marks: energyMarks(known, ENERGY_WORDS) }; });
+  const readSki = lasting(() => get(`${base}/api/ski`));
   const readRoads = lasting(() => get(`${base}/api/routes`));
   const readWater = lasting(() => get(`${base}/api/eau`));
   const readWinds = lasting(() => get('/api/vent'));
@@ -596,6 +610,7 @@ export function start(section) {
     const line = lines[mode];
     player.hidden = slider.hidden = !line;
     birds.hidden = mode !== 'oiseaux';
+    extras.hidden = mode !== 'roads';
     slider.disabled = !line?.times.length;
     if (mode !== 'radar' && mode !== 'satellite') basemap.setRadar(null);
     basemap.setPhoto(mode === 'satellite');
@@ -620,18 +635,23 @@ export function start(section) {
         basemap.map.getCanvas().setAttribute('aria-label', `${line.show(t, data)}${tr(', ')}${time.textContent}`);
         return true;
       }
-      if (mode === 'essence' || mode === 'bornes') {
-        const known = await wait(readGas());
+      if (mode === 'ski') {
+        const { days, when, marks } = await wait(readSki());
         if (mine !== turn || ended) return false;
-        basemap.map.getCanvas().setAttribute('aria-label', showEnergy(known));
+        basemap.setMarks(marks);
+        time.textContent = days === 7 ? tr('Neige à venir d’ici 7 jours') : days === 2 ? tr('Neige à venir d’ici 2 jours') : tr('Neige à venir inconnue');
+        status.textContent = `${tr('Touche une montagne pour les détails.')} ${when}`;
+        basemap.map.getCanvas().setAttribute('aria-label', tr('Carte des montagnes de ski autour de {name}', { name }));
         return true;
       }
-      const [data, flow] = await wait(Promise.all([mode === 'roads' ? readRoads() : readWater(), flowing ? readFlow().catch((error) => { console.warn('Courants :', error); return null; }) : null]));
+      const [data, flow, energy] = await wait(Promise.all([mode === 'roads' ? readRoads() : readWater(), flowing ? readFlow().catch((error) => { console.warn('Courants :', error); return null; }) : null,
+        mode === 'roads' && (over.gas || over.charger) ? readGas().catch((error) => { console.warn('Essence et bornes :', error); return SILENT; }) : null]));
       if (mine !== turn || ended) return false;
       if (mode === 'roads') {
-        basemap.setMarks(data.data);
+        const { said, features } = energy ? energyOver(energy) : { said: [], features: [] };
+        basemap.setMarks(roadMarks(data.data, features, energy));
         time.textContent = data.at ? capital(tr('{day}lu à {time}', { day: dayOf(data.at), time: clockOf(data.at) })) : tr('État des routes inconnu');
-        status.textContent = [data.at && !data.season && tr('Québec 511 publie l’état des routes en hiver seulement.'), !data.sure && tr('Certaines fermetures sont peut-être absentes.'), tr('Touche une route, une caméra ou un avertissement.')].filter(Boolean).join(' ');
+        status.textContent = [data.at && !data.season && tr('Québec 511 publie l’état des routes en hiver seulement.'), !data.sure && tr('Certaines fermetures sont peut-être absentes.'), ...said, tr('Touche une route, une caméra ou un avertissement.')].filter(Boolean).join(' ');
       } else {
         const { features } = data.data;
         basemap.setMarks(data.data);
@@ -643,7 +663,7 @@ export function start(section) {
       basemap.map.getCanvas().setAttribute('aria-label', tr(mode === 'roads' ? 'Carte des routes autour de {name}' : 'Carte des cours d’eau autour de {name}', { name }));
       return true;
     } catch (error) {
-      if (mine === turn && !ended) failed(error, line?.failure ?? (mode === 'essence' ? tr('Les prix ne se chargent pas.') : mode === 'bornes' ? tr('Les bornes ne se chargent pas.') : mode === 'roads' ? tr('L’état des routes ne se charge pas.') : tr('Les cours d’eau ne se chargent pas.')));
+      if (mine === turn && !ended) failed(error, line?.failure ?? (mode === 'ski' ? tr('La météo des montagnes est indisponible pour le moment.') : mode === 'roads' ? tr('L’état des routes ne se charge pas.') : tr('Les cours d’eau ne se chargent pas.')));
       return false;
     }
   }
@@ -684,7 +704,7 @@ export function start(section) {
 
   /** Seulement sur demande : changer d'onglet garde la place et le zoom. Le radar se lit de loin, une route de près. */
   function fit() {
-    const reach = { roads: CLOSE, essence: CLOSE, bornes: CLOSE, water: WATER, smoke: SMOKY, oiseaux: SMOKY }[mode] ?? first;
+    const reach = { roads: CLOSE, water: WATER, ski: WATER, smoke: SMOKY, oiseaux: SMOKY }[mode] ?? first;
     basemap?.map.fitBounds(around(reach), { duration: still.matches ? 0 : 600 });
   }
   /** Barre de couleurs et ses repères. */
@@ -717,10 +737,10 @@ export function start(section) {
     const notes = {
       smoke: [`${tr('Fumée des feux de forêt près du sol, prévue par Environnement Canada. Touche la carte pour lire un autre endroit. Les foyers datent de deux jours au plus, et les nuages en cachent.')} ${tr('Ta municipalité peut avoir ses propres règles. Avant de faire un feu, vérifie :')} `, node('a', { href: 'https://sopfeu.qc.ca/', rel: 'noopener' }, 'SOPFEU'), '.'],
       satellite: [tr('Nuages vus par le satellite GOES-Est. Bleu, puis jaune : des sommets très froids, donc très hauts. La nuit, l’image vient de la chaleur des nuages. Foudre : réseau canadien de détection.')],
-      essence: [`${tr('Ordinaire, en cents le litre, dans chaque station à 7 h ce matin-là : le prix a pu changer. Touche un prix pour les détails.')} ${tr('Source : Régie de l’énergie, données simplifiées, licence CC-BY 4.0.')}`],
-      bornes: [`${tr('Bornes du Circuit électrique seulement. La carte ne dit pas si elles sont libres. Touche une borne pour les détails.')} ${tr('Source : Circuit électrique, données simplifiées, licence CC-BY 4.0.')}`],
+      ski: [`${tr('Chaque étiquette donne la neige prévue par Environnement Canada, en centimètres. Approche la carte pour voir les montagnes voisines.')} `, node('a', { href: `${base}/ski` }, tr('Toutes les montagnes de ski')), '.'],
       radar: [tr('Sans couleur, le radar ne détecte rien, ou la zone est hors de sa portée.')],
-      roads: [`${tr('Données de Québec 511. Un nombre réunit des caméras voisines : touche-le. Avant de partir, vérifie sur le site officiel :')} `, node('a', { href: `https://www.quebec511.info/${lang === 'fr' ? 'fr' : 'en'}/`, rel: 'noopener' }, 'Québec 511'), '.'],
+      roads: [`${tr('Données de Québec 511. Un nombre réunit des caméras voisines : touche-le. Avant de partir, vérifie sur le site officiel :')} `, node('a', { href: `https://www.quebec511.info/${lang === 'fr' ? 'fr' : 'en'}/`, rel: 'noopener' }, 'Québec 511'), '.',
+        ...(over.gas ? [' ', `${tr('Ordinaire, en cents le litre, dans chaque station à 7 h ce matin-là : le prix a pu changer. Touche un prix pour les détails.')} ${tr('Source : Régie de l’énergie, données simplifiées, licence CC-BY 4.0.')}`] : []), ...(over.charger ? [' ', `${tr('Bornes du Circuit électrique seulement. La carte ne dit pas si elles sont libres. Touche une borne pour les détails.')} ${tr('Source : Circuit électrique, données simplifiées, licence CC-BY 4.0.')}`] : [])],
       water: [tr('Un état inconnu ne veut pas dire normal. Source : Vigilance, sécurité publique du Québec.')],
     };
     const scale = [];
@@ -729,7 +749,7 @@ export function start(section) {
       bar.style.background = `linear-gradient(to right, ${SMOKE_SCALE.map(([value, [r, g, b, a]]) => `rgb(${r} ${g} ${b} / ${a / 255}) ${Math.min(100, value / 1.2)}%`).slice(0, -1).join(', ')})`;
       scale.push(bar, node('div', { class: 'ends' }, ...['0', '30', '60', '90', '120 µg/m³'].map((text) => node('span', {}, shown(text)))));
     }
-    legend.replaceChildren(...scale, node('ul', { class: 'legend' }, ...LEGENDS[mode].map(([text, kind]) => node('li', {}, node('i', { class: kind }), tr(text)))), node('p', { class: 'soft small' }, ...notes[mode], ...(lon < DRAWN_WEST + 2 ? [` ${tr('Les lacs de l’Ontario ne sont pas dessinés.')}`] : [])));
+    legend.replaceChildren(...scale, node('ul', { class: 'legend' }, ...[...LEGENDS[mode], ...(mode === 'roads' && over.charger ? LEGENDS.charger : [])].map(([text, kind]) => node('li', {}, node('i', { class: kind }), tr(text)))), node('p', { class: 'soft small' }, ...notes[mode], ...(lon < DRAWN_WEST + 2 ? [` ${tr('Les lacs de l’Ontario ne sont pas dessinés.')}`] : [])));
     if (flows && mode === 'water') legend.append(...scaleOf(SEA_LEGENDS.courants, KINDS.courants), node('p', { class: 'soft small' }, tr('Couleurs et traits sur le fleuve : courant en surface, de Québec au golfe. Il change avec la marée. Touche l’eau pour le lire. Prévision d’Environnement Canada, ne sert pas à la navigation.')));
   }
   function change(next) {
@@ -793,7 +813,7 @@ export function start(section) {
         const marks = await made.marksAt(spot).catch((error) => { console.warn('Carte :', error); return []; }); // les groupes ont pu changer entre-temps
         if (ended || mode !== asked) return;
         if (marks.length) openSheet(marks);
-        else if (mode === 'smoke' || mode === 'essence' || mode === 'bornes' || (flows && mode === 'water')) read();
+        else if (mode === 'smoke' || (mode === 'roads' && (over.gas || over.charger)) || (flows && mode === 'water')) read();
       });
       made.map.on('zoomend', () => { zoomIn.disabled = made.map.getZoom() >= made.map.getMaxZoom() - 0.01; });
       made.map.on('moveend', () => {

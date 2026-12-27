@@ -1,6 +1,6 @@
 // Météo des montagnes de ski : neige à venir, neige au sol à proximité, température et vent. Les pistes ouvertes n'ont pas de source
 // libre au Québec : chaque nom mène au site de la montagne.
-// Positions : Wikidata (CC0), Ressources naturelles Canada et OpenStreetMap. Adresses vérifiées le 26 décembre 2026.
+// Positions : Wikidata (CC0), Ressources naturelles Canada et OpenStreetMap. Adresses vérifiées le 26 décembre 2026, par le titre de la page : valdirene.com et mont-avalanche.com ne mènent plus aux montagnes.
 import { closest } from './curious.ts';
 import type { Ground } from './curious.ts';
 import { html, icon, missing } from './html.ts';
@@ -19,7 +19,7 @@ const REGIONS: Record<string, Row[]> = {
   Laurentides: [
     ['Tremblant', -74.585, 46.214, 'https://www.tremblant.ca/'], ['Mont Blanc', -74.484, 46.102, 'https://skimontblanc.com/'], ['Belle Neige', -74.215, 45.999, 'https://belleneige.com/'],
     ['Ski Chantecler', -74.173, 45.961, null], ['Mont Gabriel', -74.157, 45.919, 'https://www.sommets.com/fr/'], ['Mont Olympia', -74.111, 45.916, 'https://www.sommets.com/fr/'],
-    ['Mont Saint-Sauveur', -74.145, 45.877, 'https://www.sommets.com/fr/'], ['Mont Habitant', -74.169, 45.875, null], ['Morin Heights', -74.269, 45.9, 'https://www.sommets.com/fr/'], ['Mont Avalanche', -74.35, 45.967, 'https://mont-avalanche.com/'],
+    ['Mont Saint-Sauveur', -74.145, 45.877, 'https://www.sommets.com/fr/'], ['Mont Habitant', -74.169, 45.875, null], ['Morin Heights', -74.269, 45.9, 'https://www.sommets.com/fr/'], ['Mont Avalanche', -74.35, 45.967, null],
   ],
   Lanaudière: [['Val Saint-Côme', -73.875, 46.276, 'https://www.valsaintcome.com/'], ['Ski Montcalm', -73.831, 46.041, 'https://skimontcalm.com/'], ['Ski Garceau', -74.213, 46.34, 'https://skigarceau.com/'], ['La Réserve', -74.188, 46.283, 'https://skilareserve.com/']],
   Outaouais: [['Camp Fortune', -75.851, 45.509, 'https://campfortune.com/fr/'], ['Edelweiss', -75.851, 45.646, 'https://www.sommets.com/fr/'], ['Vorlage', -75.934, 45.646, 'https://centrevorlage.ca/'], ['Mont Sainte-Marie', -75.861, 45.928, 'https://montstemarie.com/']],
@@ -32,7 +32,7 @@ const REGIONS: Record<string, Row[]> = {
   ],
   'Chaudière-Appalaches': [['Massif du Sud', -70.485, 46.614, 'https://massifdusud.com/'], ['Mont Orignal', -70.587, 46.412, 'https://www.montorignal.com/'], ['Ski Saint-Georges', -70.666, 46.14, 'https://ski.saint-georges.ca/'], ['Mont Adstock', -71.205, 46.03, null]],
   'Saguenay–Lac-Saint-Jean': [['Le Valinouët', -70.893, 48.653, 'https://valinouet.qc.ca/'], ['Mont Édouard', -70.283, 48.152, 'https://www.montedouard.com/'], ['Mont Lac-Vert', -71.608, 48.351, 'https://www.montlacvert.com/fr/']],
-  'Bas-Saint-Laurent et Gaspésie': [['Mont-Comi', -68.211, 48.466, 'https://mont-comi.ca/'], ['Val-d’Irène', -67.583, 48.478, 'https://valdirene.com/'], ['Pin Rouge', -65.682, 48.305, 'https://www.pinrouge.com/'], ['Mont Béchervaise', -64.551, 48.853, null]],
+  'Bas-Saint-Laurent et Gaspésie': [['Mont-Comi', -68.211, 48.466, 'https://mont-comi.ca/'], ['Val-d’Irène', -67.583, 48.478, null], ['Pin Rouge', -65.682, 48.305, 'https://www.pinrouge.com/'], ['Mont Béchervaise', -64.551, 48.853, null]],
   'Côte-Nord': [['Mont Ti-Basse', -68.171, 49.289, 'https://www.monttibasse.com/'], ['Gallix', -66.69, 50.19, 'http://www.skigallix.com/']],
   'Abitibi-Témiscamingue': [['Mont Vidéo', -77.779, 48.414, null], ['Mont Kanasuta', -79.399, 48.186, null]],
 };
@@ -61,15 +61,36 @@ export interface Ski { t: number; temps: number[] | null; winds: number[] | null
 
 const GROUND_NEAR = 30; // km
 const cm = (say: Say, v: number) => (v < 0.5 ? say('0 cm') : v < 1 ? say('moins de 1 cm') : say('{v} cm', { v: say.number(v) }));
-function mountainRow(say: Say, known: Ski, i: number, away: number | null): Html {
-  const { name, at, url } = MOUNTAINS[i] as Mountain;
+/** Les textes d'une montagne, les mêmes en liste et sur la carte. */
+function textsOf(say: Say, known: Ski, i: number) {
   const [temp, wind, soon, later] = [known.temps?.[i] ?? null, known.winds?.[i] ?? null, known.snowSoon?.[i] ?? null, known.snowLater?.[i] ?? null];
-  const ground = closest(known.ground ?? [], at, GROUND_NEAR);
+  const ground = closest(known.ground ?? [], (MOUNTAINS[i] as Mountain).at, GROUND_NEAR);
   const weather = [temp !== null && say.degrees(temp), wind !== null && (wind < 5 ? say('vent faible') : say('vent {v} km/h', { v: say.number(wind) }))].filter(Boolean).join(say(', '));
   const snow = [soon !== null && say('{v} d’ici 2 jours', { v: cm(say, soon) }), later !== null && say('{v} d’ici 7 jours', { v: cm(say, later) })].filter(Boolean).join(say(', '));
-  return html`<li><div class="hill"><strong>${url ? html`<a class="out" href="${url}" rel="noopener"><bdi lang="fr">${name}</bdi>${icon('out')}</a>` : html`<bdi lang="fr">${name}</bdi>`}</strong>${away !== null && html` <span class="soft">${say('à {km} km', { km: say.number(away) })}</span>`}<b>${weather || say('Météo inconnue')}</b></div>
-<p>${snow ? say('Neige à venir : {snow}', { snow }) : say('Neige à venir inconnue')}</p>
-${ground && html`<p class="soft">${say('Neige au sol : {v}, mesurée à {km} km', { v: say('{v} cm', { v: say.number(ground.cm) }), km: say.number(ground.away) })}</p>`}</li>`;
+  return {
+    weather: weather || say('Météo inconnue'),
+    snow: snow ? say('Neige à venir : {snow}', { snow }) : say('Neige à venir inconnue'),
+    ground: ground && say('Neige au sol : {v}, mesurée à {km} km', { v: say('{v} cm', { v: say.number(ground.cm) }), km: say.number(ground.away) }),
+  };
+}
+function mountainRow(say: Say, known: Ski, i: number, away: number | null): Html {
+  const { name, url } = MOUNTAINS[i] as Mountain;
+  const { weather, snow, ground } = textsOf(say, known, i);
+  return html`<li><div class="hill"><strong>${url ? html`<a class="out" href="${url}" rel="noopener"><bdi lang="fr">${name}</bdi>${icon('out')}</a>` : html`<bdi lang="fr">${name}</bdi>`}</strong>${away !== null && html` <span class="soft">${say('à {km} km', { km: say.number(away) })}</span>`}<b>${weather}</b></div>
+<p>${snow}</p>
+${ground && html`<p class="soft">${ground}</p>`}</li>`;
+}
+/** Repères de la carte, lus par public/map.js. L'étiquette donne la neige d'ici 7 jours, sinon d'ici 2 jours ; la plus enneigée passe devant. */
+export function skiMarks(say: Say, known: Ski, now: number) {
+  const snows = known.snowLater ?? known.snowSoon;
+  return {
+    days: known.snowLater ? 7 : known.snowSoon ? 2 : null, when: hourText(say, known, now),
+    marks: { type: 'FeatureCollection', features: MOUNTAINS.map(({ name, at, url }, i) => {
+      const { weather, snow, ground } = textsOf(say, known, i);
+      const fall = snows?.[i] ?? null;
+      return { type: 'Feature', geometry: { type: 'Point', coordinates: at }, properties: { kind: 'hill', key: `s${i}`, lon: at[0], lat: at[1], order: -(fall ?? -1), price: fall === null ? '–' : say('{v} cm', { v: say.number(fall) }), head: name, headOf: 'fr', label: weather, text: snow, ...(ground && { more: ground }), ...(url && { url }) } };
+    }) },
+  };
 }
 const hourText = (say: Say, known: Ski, now: number) => { const time = clock(say, 'America/Toronto', now); return `${say('Température et vent prévus {when}.', { when: time.soon(known.t) })} ${say('Le sommet est souvent plus froid et plus venteux.')}`; };
 const OPEN = 'Le nom mène au site de la montagne, pour les pistes et les remontées ouvertes.';

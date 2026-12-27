@@ -140,7 +140,7 @@ ${water && waterBlock(say, water, time)}
 
 /** La carte se remplit dans le navigateur, quand elle approche de l'écran : public/map.js. */
 const mapBlock = (say: Say, place: Place) => html`<section id="cartes" class="panel"><h2>${say('Carte')}</h2>
-<div id="carte" data-slug="${place.slug}" data-name="${place.name}" data-lon="${place.at[0]}" data-lat="${place.at[1]}" data-zone="${zoneOf(place.at)}"><noscript>${say('La carte a besoin de JavaScript.')}</noscript></div></section>`;
+<div id="carte" data-slug="${place.slug}" data-name="${place.name}" data-lon="${place.at[0]}" data-lat="${place.at[1]}" data-zone="${zoneOf(place.at)}"${isSkiSeason(Date.now() / 1000) && html` data-ski`}><noscript>${say('La carte a besoin de JavaScript.')}</noscript></div></section>`;
 
 const unchecked = (say: Say, hidden: boolean) => html`<p class="warn unchecked"${hidden && ' hidden'}>${say('Impossible de vérifier les avis officiels pour ces lieux.')}</p>`;
 export const homePage = (say: Say, origin: string, cities: Brief[], sure: boolean, here: { slug: string; block: Html } | null) => layout(say, {

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { SAY } from '../src/lang.ts';
 import { cloudHours, easeOf, nightAt, nightBlock, planetsOf } from '../src/night.ts';
 import { placeOf } from '../src/places.ts';
-import { MOUNTAINS, isSkiSeason, mountainsNear, skiBlock, skiHour, skiList, skiSteps } from '../src/ski.ts';
+import { MOUNTAINS, isSkiSeason, mountainsNear, skiBlock, skiHour, skiList, skiMarks, skiSteps } from '../src/ski.ts';
 
 const at = (text) => Date.parse(text) / 1000;
 const QUEBEC = placeOf('quebec');
@@ -61,4 +61,17 @@ test('ski : chaque montagne est au Québec, dans la grille ; une source muette s
   const { text } = skiBlock(SAY.fr, QUEBEC.at, silent, 1.8e9);
   assert.ok(text.includes('Météo inconnue') && text.includes('Neige à venir inconnue') && !text.includes('0 cm'));
   assert.ok(skiList(SAY.fr, null, 1.8e9).text.includes('ne se charge pas'));
+});
+
+test('ski : un repère par montagne, et une neige inconnue ne devient pas zéro', () => {
+  const all = (value) => MOUNTAINS.map(() => value);
+  const known = { t: 1.8e9, temps: all(-8), winds: all(22), soon: 1.8e9, later: 1.8e9, snowSoon: all(3), snowLater: all(14), ground: null };
+  const { days, marks } = skiMarks(SAY.fr, known, 1.8e9);
+  assert.equal(days, 7);
+  assert.equal(marks.features.length, MOUNTAINS.length);
+  assert.equal(marks.features[0].properties.price, '14 cm');
+  assert.equal(skiMarks(SAY.fr, { ...known, snowLater: null }, 1.8e9).days, 2);
+  const silent = skiMarks(SAY.fr, { ...known, snowLater: null, snowSoon: null }, 1.8e9);
+  assert.equal(silent.days, null);
+  assert.equal(silent.marks.features[0].properties.price, '–');
 });

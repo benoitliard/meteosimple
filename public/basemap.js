@@ -80,6 +80,7 @@ function style(places, box) {
     }, paint: { 'text-color': '#ffffff' } },
     // Deux repères ne se recouvrent jamais : le prix le plus bas passe d'abord.
     { id: 'gas', type: 'symbol', source: 'marks', filter: only('gas'), layout: { 'icon-image': 'price', 'icon-size': 0.9, 'icon-padding': 1, 'symbol-sort-key': ['get', 'order'], 'text-field': ['get', 'price'], 'text-font': ['Barlow Bold', 'Barlow'], 'text-size': 14 }, paint: { 'text-color': '#ffffff' } },
+    { id: 'hills', type: 'symbol', source: 'marks', filter: only('hill'), layout: { 'icon-image': 'hill', 'icon-size': 0.9, 'icon-padding': 1, 'symbol-sort-key': ['get', 'order'], 'text-field': ['get', 'price'], 'text-font': ['Barlow Bold', 'Barlow'], 'text-size': 14 }, paint: { 'text-color': '#ffffff' } },
     { id: 'fires', type: 'symbol', source: 'marks', filter: only('fire'), layout: { 'icon-image': 'fire', 'icon-size': 0.72, 'icon-allow-overlap': true } },
     { id: 'pins', type: 'symbol', source: 'marks', filter: only('note'), layout: { 'icon-image': 'note', 'icon-size': 0.72, 'icon-padding': 0 } },
   ];
@@ -128,12 +129,13 @@ export async function createMap(container, { places, box, limits, bounds, label 
   map.addImage('note', pin(ALERT, '#ffd23c', '#14202b'), { pixelRatio: 2 });
   map.addImage('fire', pin(FLAME, '#c2281d', '#ffffff'), { pixelRatio: 2 });
   map.addImage('price', pin('', '#14202b', '#ffffff', 104), { pixelRatio: 2 });
+  map.addImage('hill', pin('', '#1f5fa8', '#ffffff', 124), { pixelRatio: 2 });
   map.addImage('fast', pin(BOLT, '#0f7a4d', '#ffffff'), { pixelRatio: 2 });
   map.addImage('slow', pin(BOLT, '#ffffff', '#0f7a4d'), { pixelRatio: 2 });
   const dark = matchMedia('(prefers-color-scheme: dark)');
   const repaint = () => { for (const [id, property, name] of COLORS) if (!(drawn.photo && ['shore', 'border'].includes(id))) map.setPaintProperty(id, property, css(name)); };
   dark.addEventListener('change', repaint);
-  const TOUCH = ['road', 'road-closed', 'pins', 'stations', 'cameras', 'groups', 'fires', 'gas', 'chargers'];
+  const TOUCH = ['road', 'road-closed', 'pins', 'stations', 'cameras', 'groups', 'fires', 'gas', 'chargers', 'hills'];
   for (const id of TOUCH) {
     map.on('mousemove', id, () => { map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', id, () => { map.getCanvas().style.cursor = ''; });
@@ -189,7 +191,7 @@ export async function createMap(container, { places, box, limits, bounds, label 
     async marksAt({ x, y }) {
       const under = (reach, layers) => [...new globalThis.Map(map.queryRenderedFeatures([[x - reach, y - reach], [x + reach, y + reach]], { layers }).map(({ properties }) => [properties.key, properties])).values()];
       const [group] = map.queryRenderedFeatures([[x - 4, y - 4], [x + 4, y + 4]], { layers: ['groups'] });
-      const pins = under(8, ['pins', 'stations', 'cameras', 'fires', 'gas', 'chargers']);
+      const pins = under(8, ['pins', 'stations', 'cameras', 'fires', 'gas', 'chargers', 'hills']);
       if (group && !pins.some(({ kind }) => kind === 'note')) { // un avertissement passe avant le groupe qu'il recouvre
         const source = map.getSource('cameras');
         const { cluster_id: id, point_count: count } = group.properties;
