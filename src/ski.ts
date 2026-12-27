@@ -1,6 +1,6 @@
 // Météo des montagnes de ski : neige à venir, neige au sol à proximité, température et vent. Les pistes ouvertes
 // viennent du site des stations qui le permettent (runs.ts) ; ailleurs, le nom mène au site de la montagne.
-// Positions : Wikidata (CC0), Ressources naturelles Canada et OpenStreetMap. Adresses vérifiées le 26 décembre 2026, par le titre de la page : valdirene.com et mont-avalanche.com ne mènent plus aux montagnes.
+// Positions : Wikidata (CC0), Ressources naturelles Canada et OpenStreetMap. Adresses vérifiées le 26 décembre 2026, par le titre de la page : valdirene.com, mont-avalanche.com et montchilly.ca ne mènent plus aux montagnes. Val-Neigette est fermée pour de bon.
 import { closest } from './curious.ts';
 import type { Ground } from './curious.ts';
 import { html, icon, missing } from './html.ts';
@@ -18,23 +18,24 @@ type Row = [name: string, lon: number, lat: number, url: string | null];
 const REGIONS: Record<string, Row[]> = {
   Laurentides: [
     ['Tremblant', -74.585, 46.214, 'https://www.tremblant.ca/'], ['Mont Blanc', -74.484, 46.102, 'https://skimontblanc.com/'], ['Belle Neige', -74.215, 45.999, 'https://belleneige.com/'],
-    ['Ski Chantecler', -74.173, 45.961, null], ['Mont Gabriel', -74.157, 45.919, 'https://www.sommets.com/fr/'], ['Mont Olympia', -74.111, 45.916, 'https://www.sommets.com/fr/'],
-    ['Mont Saint-Sauveur', -74.145, 45.877, 'https://www.sommets.com/fr/'], ['Mont Habitant', -74.169, 45.875, null], ['Morin Heights', -74.269, 45.9, 'https://www.sommets.com/fr/'], ['Mont Avalanche', -74.35, 45.967, null],
+    ['Ski Chantecler', -74.173, 45.961, 'https://www.skichantecler.com/'], ['Mont Gabriel', -74.157, 45.919, 'https://www.sommets.com/fr/'], ['Mont Olympia', -74.111, 45.916, 'https://www.sommets.com/fr/'],
+    ['Mont Saint-Sauveur', -74.145, 45.877, 'https://www.sommets.com/fr/'], ['Mont Habitant', -74.169, 45.875, 'https://www.monthabitant.com/'], ['Morin Heights', -74.269, 45.9, 'https://www.sommets.com/fr/'], ['Mont Avalanche', -74.35, 45.967, null], ['Vallée Bleue', -74.218, 46.026, 'https://www.valleebleue.com/'],
   ],
   Lanaudière: [['Val Saint-Côme', -73.875, 46.276, 'https://www.valsaintcome.com/'], ['Ski Montcalm', -73.831, 46.041, 'https://skimontcalm.com/'], ['Ski Garceau', -74.213, 46.34, 'https://skigarceau.com/'], ['La Réserve', -74.188, 46.283, 'https://skilareserve.com/']],
-  Outaouais: [['Camp Fortune', -75.851, 45.509, 'https://campfortune.com/fr/'], ['Edelweiss', -75.851, 45.646, 'https://www.sommets.com/fr/'], ['Vorlage', -75.934, 45.646, 'https://centrevorlage.ca/'], ['Mont Sainte-Marie', -75.861, 45.928, 'https://montstemarie.com/']],
+  Outaouais: [['Camp Fortune', -75.851, 45.509, 'https://campfortune.com/fr/'], ['Edelweiss', -75.851, 45.646, 'https://www.sommets.com/fr/'], ['Vorlage', -75.934, 45.646, 'https://centrevorlage.ca/'], ['Mont Sainte-Marie', -75.861, 45.928, 'https://montstemarie.com/'], ['Mont Cascades', -75.845, 45.589, 'https://montcascades.ca/ski/'], ['Mont Chilly', -76.746, 45.915, null]],
   'Montérégie': [['Ski Saint-Bruno', -73.31, 45.555, 'https://skisaintbruno.ca/'], ['Mont Rigaud', -74.335, 45.463, 'https://montrigaud.com/']],
-  'Cantons-de-l’Est': [['Bromont', -72.637, 45.301, 'https://www.bromontmontagne.com/'], ['Mont Sutton', -72.558, 45.104, 'https://montsutton.com/'], ['Mont Orford', -72.242, 45.312, 'https://montorford.com/fr-ca/accueil'], ['Owl’s Head', -72.298, 45.062, 'https://owlshead.com/']],
-  'Mauricie et Centre-du-Québec': [['Vallée du Parc', -72.797, 46.615, 'https://www.valleeduparc.com/'], ['Mont Gleason', -71.951, 45.927, 'https://www.montgleason.ca/']],
+  'Cantons-de-l’Est': [['Bromont', -72.637, 45.301, 'https://www.bromontmontagne.com/'], ['Mont Sutton', -72.558, 45.104, 'https://montsutton.com/'], ['Mont Orford', -72.242, 45.312, 'https://montorford.com/fr-ca/accueil'], ['Owl’s Head', -72.298, 45.062, 'https://owlshead.com/'], ['Mont Bellevue', -71.912, 45.383, 'https://www.parcmontbellevue.com/']],
+  'Mauricie et Centre-du-Québec': [['Vallée du Parc', -72.797, 46.615, 'https://www.valleeduparc.com/'], ['Mont Gleason', -71.951, 45.927, 'https://www.montgleason.ca/'], ['Ski La Tuque', -72.77, 47.433, null], ['Mont Apic', -71.668, 46.227, 'https://www.montapic.com/hiver']],
   'Québec et Charlevoix': [
     ['Stoneham', -71.388, 47.03, 'https://ski-stoneham.com/'], ['Le Relais', -71.298, 46.937, 'https://www.skirelais.com/'], ['Mont-Sainte-Anne', -70.908, 47.074, 'https://mont-sainte-anne.com/'],
-    ['Le Massif de Charlevoix', -70.61, 47.28, 'https://www.lemassif.com/fr'], ['Mont Grand-Fonds', -70.103, 47.771, 'https://montgrandfonds.com/fr/'],
+    ['Le Massif de Charlevoix', -70.61, 47.28, 'https://www.lemassif.com/fr'], ['Mont Grand-Fonds', -70.103, 47.771, 'https://montgrandfonds.com/fr/'], ['Ski Saint-Raymond', -71.808, 46.912, 'https://villesaintraymond.com/ski-saint-raymond'],
   ],
-  'Chaudière-Appalaches': [['Massif du Sud', -70.485, 46.614, 'https://massifdusud.com/'], ['Mont Orignal', -70.587, 46.412, 'https://www.montorignal.com/'], ['Ski Saint-Georges', -70.666, 46.14, 'https://ski.saint-georges.ca/'], ['Mont Adstock', -71.205, 46.03, null]],
-  'Saguenay–Lac-Saint-Jean': [['Le Valinouët', -70.893, 48.653, 'https://valinouet.qc.ca/'], ['Mont Édouard', -70.283, 48.152, 'https://www.montedouard.com/'], ['Mont Lac-Vert', -71.608, 48.351, 'https://www.montlacvert.com/fr/']],
-  'Bas-Saint-Laurent et Gaspésie': [['Mont-Comi', -68.211, 48.466, 'https://mont-comi.ca/'], ['Val-d’Irène', -67.583, 48.478, null], ['Pin Rouge', -65.682, 48.305, 'https://www.pinrouge.com/'], ['Mont Béchervaise', -64.551, 48.853, null]],
+  'Chaudière-Appalaches': [['Massif du Sud', -70.485, 46.614, 'https://massifdusud.com/'], ['Mont Orignal', -70.587, 46.412, 'https://www.montorignal.com/'], ['Ski Saint-Georges', -70.666, 46.14, 'https://ski.saint-georges.ca/'], ['Mont Adstock', -71.205, 46.03, null], ['Club Ski Beauce', -70.931, 46.37, 'https://www.clubskibeauce.com/']],
+  'Saguenay–Lac-Saint-Jean': [['Le Valinouët', -70.893, 48.653, 'https://valinouet.qc.ca/'], ['Mont Édouard', -70.283, 48.152, 'https://www.montedouard.com/'], ['Mont Lac-Vert', -71.608, 48.351, 'https://www.montlacvert.com/fr/'], ['Mont-Bélu', -70.834, 48.321, 'https://www.montbelu.com/'], ['Mont-Fortin', -71.224, 48.436, 'https://montfortin.saguenay.ca/'], ['Mont Villa Saguenay', -71.632, 48.547, null], ['Do-Mi-Ski', -72.237, 48.893, 'https://www.domiski.com/'], ['Tobo-Ski', -72.503, 48.591, 'https://www.toboski.ca/']],
+  'Bas-Saint-Laurent et Gaspésie': [['Mont-Comi', -68.211, 48.466, 'https://mont-comi.ca/'], ['Val-d’Irène', -67.583, 48.478, null], ['Pin Rouge', -65.682, 48.305, 'https://www.pinrouge.com/'], ['Mont Béchervaise', -64.551, 48.853, 'https://montbechervaise.ca/'], ['Mont Saint-Mathieu', -69.004, 48.152, 'https://montstmathieu.com/'], ['Mont Biencourt', -68.57, 47.993, 'https://montbiencourt.com/'], ['Mont-Castor', -67.55, 48.767, 'https://www.montcastor.ca/'], ['Mont Miller', -65.485, 48.963, 'https://chic-chac.com/ski-et-snowboard/station-de-ski-mont-miller/'], ['Centre de plein air Haute-Gaspésie', -66.523, 49.095, 'https://sadm-loisirs-culture-sports.ca/activites/centre-de-plein-air-hg/']],
   'Côte-Nord': [['Mont Ti-Basse', -68.171, 49.289, 'https://www.monttibasse.com/'], ['Gallix', -66.69, 50.19, 'http://www.skigallix.com/']],
-  'Abitibi-Témiscamingue': [['Mont Vidéo', -77.779, 48.414, null], ['Mont Kanasuta', -79.399, 48.186, null]],
+  'Abitibi-Témiscamingue': [['Mont Vidéo', -77.779, 48.414, 'https://montvideo.ca/'], ['Mont Kanasuta', -79.399, 48.186, 'https://kanasuta.com/'], ['Pente de ski de Val-d’Or', -77.808, 48.085, 'https://www.tourismevaldor.com/activite/pente/']],
+  'Nord-du-Québec': [['Mont Chalco', -74.303, 49.912, 'https://montchalco.ca/']],
 };
 export const MOUNTAINS: Mountain[] = Object.entries(REGIONS).flatMap(([region, rows]) => rows.map(([name, lon, lat, url]) => ({ name, region, at: [lon, lat] as Point, url })));
 

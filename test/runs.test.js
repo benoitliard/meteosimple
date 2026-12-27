@@ -23,11 +23,22 @@ const PAGES = {
   'Mont Grand-Fonds': ['<h2>Ski Alpin</h2> <h3>Pistes (6 / 27)</h3>', 6, 27],
   'Le Valinouët': ['<div class="infos-meteo"><p class="number">0/36</p><p class="description">Pentes ouvertes</p>', 0, 36],
   'Mont-Comi': ['<span> Pistes ouvertes </span><p>Jour : 0/30 | Soir : 0/0</p>', 0, 30],
+  'Vallée Bleue': ['<div class="maneige-card-header">\n Pistes ouvertes\n </div> <div class="maneige-card-body">\n 9 / 25 </div>', 9, 25],
+  'Mont Cascades': ['<span> Run<br> status </span></h3><p class="elementor-icon-box-description"> 0/21 </p>', 0, 21],
+  'Mont Bellevue': ['<h4>Pistes ouvertes</h4><h4>Jour</h4><h6>0/14</h6><h4>Nuit</h4><h6>0/12</h6>', 0, 14],
+  'Le Relais': ['<span class="label">Pistes de jour</span> <span class="data"> 8<span>/35</span> </span>', 8, 35],
+  'Ski Saint-Georges': ['<strong class="day"><i class="fas fa-sun"></i> 0 / 13</strong> <strong class="night">0 / 9</strong>', 0, 13],
+  'Mont-Bélu': ['<li><strong>Pistes</strong> <!-- -->0<!-- --> / <!-- -->8</li><li><strong>Sous-bois</strong> 0 / 3</li>', 0, 8],
+  'Mont-Fortin': ['<div>Pistes ouvertes</div> <table> <tr> <td>JOUR</td> <td>1 / 11</td> </tr>', 1, 11],
+  'Mont Édouard': ['<strong>Secteur Alpin</strong></span></h3><p data-x="true">6/45 pistes ouvertes</p>', 6, 45],
+  'Mont Saint-Mathieu': ['<h6 class="x">Pistes</h6> </div><div data-id="b522caf"><h5>4/21</h5>', 4, 21],
+  'Mont-Castor': ['<img src="/assets/icons/day.svg"> 9 h <img src="/assets/icons/day.svg" alt="" class="w-4"> <span> 0 / 19 </span>', 0, 19],
   'Pin Rouge': ['<span>Pistes ouvertes</span><p style="font-size:42px;"><span>3 / 28</span></p>', 3, 28],
 };
 
 test('pistes : chaque lecteur trouve le bon compte, et chaque nom est une montagne connue', () => {
   for (const [name, [body, open, total]] of Object.entries(PAGES)) assert.deepEqual(runsIn(body, spotOf(name)), { open, total }, name);
+  for (const { spots } of SITES.slice(1)) assert.ok(PAGES[spots[0].mountain], spots[0].mountain);
   const names = SITES.flatMap(({ spots }) => spots.map(({ mountain }) => mountain));
   assert.equal(new Set(names).size, names.length);
   for (const name of names) assert.ok(MOUNTAINS.some((one) => one.name === name), name);

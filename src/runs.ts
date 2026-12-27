@@ -24,10 +24,20 @@ export const SITES: { url: string; spots: Spot[] }[] = [
   site('https://montgrandfonds.com/fr/live', 'Mont Grand-Fonds', 'Ski Alpin', 1500, /Pistes \((\d{1,3}) ?\/ ?(\d{1,3})\)/),
   site('https://valinouet.qc.ca/', 'Le Valinouët', 'class="infos-meteo"', 400, /(\d{1,3}) ?\/ ?(\d{1,3}) Pentes ouvertes/),
   site('https://mont-comi.ca/', 'Mont-Comi', 'Pistes ouvertes', 1500, /Jour : (\d{1,3}) ?\/ ?(\d{1,3})/),
+  site('https://www.valleebleue.com/', 'Vallée Bleue', /Pistes ouvertes\s*<\/div>/, 300),
+  site('https://montcascades.ca/ski/', 'Mont Cascades', /Run\s*<br[^>]*>\s*status/i, 900),
+  site('https://www.parcmontbellevue.com/', 'Mont Bellevue', '>Pistes ouvertes<', 2500, /Jour (\d{1,3}) ?\/ ?(\d{1,3})/),
+  site('https://www.skirelais.com/', 'Le Relais', 'Pistes de jour</span>', 200),
+  site('https://ski.saint-georges.ca/', 'Ski Saint-Georges', 'class="day"', 200),
+  site('https://www.montbelu.com/conditions', 'Mont-Bélu', '<strong>Pistes</strong>', 120),
+  site('https://montfortin.saguenay.ca/', 'Mont-Fortin', 'Pistes ouvertes</div>', 300, /JOUR (\d{1,3}) ?\/ ?(\d{1,3})/),
+  site('https://www.montedouard.com/fr/conditions-de-montagne', 'Mont Édouard', 'Secteur Alpin</strong>', 600, /(\d{1,3}) ?\/ ?(\d{1,3}) pistes ouvertes/),
+  site('https://montstmathieu.com/conditions/', 'Mont Saint-Mathieu', '>Pistes</h6>', 900),
+  site('https://www.montcastor.ca/', 'Mont-Castor', /icons\/day\.svg"[^>]*>\s*<span>\s*\d/, 300),
   site('https://www.pinrouge.com/conditions', 'Pin Rouge', 'Pistes ouvertes<', 1500),
 ];
 
-const textOf = (part: string) => part.replace(/<(script|style|svg)\b[\s\S]*?(?:<\/\1>|$)/gi, ' ').replace(/^[^<]*>|<[^>]*(?:>|$)/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/\s+/g, ' ');
+const textOf = (part: string) => part.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|svg)\b[\s\S]*?(?:<\/\1>|$)/gi, ' ').replace(/^[^<]*>|<[^>]*(?:>|$)/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/\s+/g, ' ');
 /** Null si la page a changé : un compte douteux ne s'affiche pas. */
 export function runsIn(body: string, { at, reach, count, names }: Spot): { open: number; total: number } | null {
   const place = typeof at === 'string' ? body.indexOf(at) : body.search(at);
