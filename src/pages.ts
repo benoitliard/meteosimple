@@ -92,6 +92,17 @@ ${data && facts(data)}
 </nav>
 <nav id="menu" class="drop" popover aria-label="${say('Menu')}">
 <ul>${path !== '/' && html`<li><a href="${urlIn(say, '/')}">${say('Accueil')}</a></li>`}${path !== RIVER_PATH && html`<li><a href="${say.base}${RIVER_PATH}">${say('Le Saint-Laurent')}</a></li>`}${path !== SKI_PATH && isSkiSeason(Date.now() / 1000) && html`<li><a href="${say.base}${SKI_PATH}">${say('Montagnes de ski')}</a></li>`}${shown.map(({ id, name, here }) => html`<li${!here && ' hidden'}><a href="#${id}">${name}</a></li>`)}${path !== HELPERS_PATH && html`<li><a href="${say.base}${HELPERS_PATH}">${say('Dans Claude, ChatGPT ou Gemini')}</a></li>`}${SUPPORT && html`<li><a href="#soutien">${say('Aider à payer les serveurs')}</a></li>`}<li><a href="${reportUrl(say, path)}" rel="noopener">${say('Proposer une idée ou un correctif')}</a></li><li><a href="#sources">${say('Sources et vie privée')}</a></li></ul>
+<div class="install">
+<h2>${say('Installer l’app')}</h2>
+<details>
+  <summary>${say('Sur iPhone ou iPad')}</summary>
+  <ol><li>${say('Ouvre cette page dans Safari.')}</li><li>${say('Touche Partager. Sur un iPhone récent, ce bouton peut être dans le menu ⋯.')}</li><li>${say('Fais défiler la liste, choisis « Sur l’écran d’accueil », puis « Ajouter ».')}</li></ol>
+</details>
+<details>
+  <summary>${say('Sur Android')}</summary>
+  <ol><li>${say('Ouvre cette page dans Chrome.')}</li><li>${say('Touche le menu ⋮, en haut à droite.')}</li><li>${say('Choisis « Ajouter à l’écran d’accueil », puis « Installer ».')}</li></ol>
+</details>
+</div>
 </nav>
 ${say.draft && draftBlock(say, path)}
 ${body}

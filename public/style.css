@@ -48,6 +48,15 @@ main, .side, #here { display: grid; grid-template-columns: minmax(0, 1fr); align
 .drop h2 { margin: 0; padding: 8px 12px 4px; font-size: 14px; font-weight: 400; color: var(--soft); }
 .drop ul + h2 { margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
 .drop small { display: block; font-size: 14px; font-weight: 400; color: var(--soft); }
+.install { margin-top: 6px; padding-top: 4px; border-top: 1px solid var(--line); }
+.install summary { display: flex; justify-content: space-between; align-items: center; min-height: 46px; padding: 0 12px; border-radius: 10px; cursor: pointer; list-style: none; }
+.install summary:hover { background: var(--ground); }
+.install summary::-webkit-details-marker { display: none; }
+.install summary::after { content: "+"; font-size: 22px; color: var(--soft); }
+.install details[open] > summary::after { content: "–"; }
+.install ol { margin: 0; padding-block: 0 10px; padding-inline: 32px 12px; font-size: 16px; }
+.install li + li { margin-top: 6px; }
+@media (display-mode: standalone) { .install { display: none; } } /* déjà installée */
 .drop a.soft { font-size: 15px; line-height: 1.25; padding-block: 6px; }
 /* Essai dans une langue autochtone */
 .moment { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 12px 0 14px; padding: 0; list-style: none; }

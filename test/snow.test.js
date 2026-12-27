@@ -67,7 +67,7 @@ test('prochains jours : le bulletin passe avant l’estimation, pour le bon jour
   const ends = endsOf(issued - HOUR);
   const falls = { from: issued - HOUR, ends, neige: [9, 0, 30, 25, 0, 0, 0, null], pluie: [0, 0, 6, null, 0, 0, 0, 0] };
   const page = cityPage(SAY.fr, 'https://x', placeOf('quebec'), { data: city, at: issued, failing: false }, null, issued + 60, null, null, null, null, falls);
-  const rows = [...page.matchAll(/<summary>(.*?)<\/summary>/gs)].slice(0, 3).map(([, row]) => row.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' '));
+  const rows = [...page.slice(page.indexOf('class="days"')).matchAll(/<summary>(.*?)<\/summary>/gs)].slice(0, 3).map(([, row]) => row.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' '));
   assert.doesNotMatch(rows[0], /cm|mm/);
   assert.match(rows[1], /2 cm de neige Environ 6 mm de pluie/);
   assert.doesNotMatch(rows[1], /30/);
