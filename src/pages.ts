@@ -122,13 +122,14 @@ ${alertBlock(say, place, alerts, now, time)}</div>
 ${sides(say, place, city, now, time, quality, roads, water, observed)}`;
 }
 
-const PARTS = (say: Say): Anchor[] => [['heures', say('Prochaines heures')], ['jours', say('Prochains jours')], ['soir', say('Ciel ce soir')], ['carte', say('Carte')], ['ski', say('Ski')], ['routes', say('Routes')], ['maree', say('Marée')], ['eau', say('Cours d’eau')], ['curieux', say('Pour les curieux')]];
+const PARTS = (say: Say): Anchor[] => [['heures', say('Prochaines heures')], ['jours', say('Prochains jours')], ['derniers', say('Derniers jours')], ['soir', say('Ciel ce soir')], ['carte', say('Carte')], ['ski', say('Ski')], ['routes', say('Routes')], ['maree', say('Marée')], ['eau', say('Cours d’eau')], ['curieux', say('Pour les curieux')]];
 /** Les sections d'un lieu, les mêmes à l'accueil et sur sa page. Deux colonnes sur grand écran ; au téléphone, public/style.css les met dans l'ordre d'intérêt. */
 function sides(say: Say, place: Place, city: Copy<City> | null, now: number, time: Clock, quality: Quality | null, roads: Roads | null, water: Water | null, observed: Observed | null): Html {
   const current = city && currentAt(city.data, place.at, now);
   return html`<div class="side">${city && current ? nowBlock(say, place, city.data, current, now, time, quality, observed) : noTemperature(say)}
 ${failing(say, city, time)}
 ${forecast(say, place, city, now, time)}
+<section id="derniers" class="panel"><h2>${say('Derniers jours')}</h2><div id="past" class="later" data-slug="${place.slug}"><p class="soft">${say('Lecture des mesures…')}</p></div></section>
 <section id="soir" class="panel"><h2>${say('Ciel ce soir')}</h2><div id="night" class="later" data-slug="${place.slug}"><p class="soft">${say('Calcul du ciel de cette nuit…')}</p></div></section>
 <section id="curieux" class="panel"><h2>${say('Pour les curieux')}</h2><div id="curious" class="later" data-slug="${place.slug}"><p class="soft">${say('Lecture des records et des modèles…')}</p></div></section></div>
 <div class="side">${mapBlock(say, place)}

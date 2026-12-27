@@ -299,6 +299,7 @@ async function fill(box, path, failure) {
 /** Sections lues après la page. À l'accueil, le lieu peut changer : elles repartent avec lui. */
 function watchSections() {
   const later = (id, path, failure) => { const box = $(id); if (box) nearScreen(box, () => fill(box, `${path}/${box.dataset.slug}`, failure)); };
+  later('past', 'derniers', tr('Les derniers jours sont indisponibles pour le moment.'));
   later('night', 'soir', tr('Le ciel de cette nuit est indisponible pour le moment.'));
   later('slopes', 'ski', tr('La météo des montagnes est indisponible pour le moment.'));
   const curious = $('curious');

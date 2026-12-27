@@ -287,6 +287,18 @@ export const TEXTS: Table = {
   'Un point chaud est parfois un brûlage agricole ou une usine.': ['A hotspot is sometimes a farm burn or a factory.', 'Un punto caliente es a veces una quema agrícola o una fábrica.', 'قد تكون النقطة الساخنة أحيانًا حرقًا زراعيًا أو مصنعًا.'],
   'Interdictions liées aux feux de forêt : ministère de la Sécurité publique du Québec, tracés simplifiés, licence CC-BY 4.0.': ['Wildfire bans: ministère de la Sécurité publique du Québec, simplified outlines, CC-BY 4.0 licence.', 'Prohibiciones por incendios forestales: ministère de la Sécurité publique du Québec, trazados simplificados, licencia CC-BY 4.0.', 'حظر متعلق بحرائق الغابات: ministère de la Sécurité publique du Québec، حدود مبسطة، رخصة CC-BY 4.0.'],
   'Aux alentours': ['Nearby', 'Cerca de aquí', 'في الجوار'],
+  // Derniers jours
+  'Derniers jours': ['Past days', 'Últimos días', 'الأيام الماضية'],
+  'Lecture des mesures…': ['Reading the measurements…', 'Leyendo las mediciones…', 'جارٍ قراءة القياسات…'],
+  'Aucune station à moins de {km} km n’a de mesures pour les derniers jours.': ['No station within {km} km has measurements for the past days.', 'Ninguna estación a menos de {km} km tiene mediciones de los últimos días.', 'لا توجد محطة على بعد أقل من {km} km لديها قياسات للأيام الماضية.'],
+  Jour: ['Day', 'Día', 'اليوم'],
+  Hier: ['Yesterday', 'Ayer', 'أمس'],
+  'Max.': ['High', 'Máx.', 'العظمى'],
+  'Min.': ['Low', 'Mín.', 'الصغرى'],
+  Pluie: ['Rain', 'Lluvia', 'المطر'],
+  Rafale: ['Gust', 'Ráfaga', 'هبة'],
+  'Station {name}, à {km} km. Une journée va de {hour} à la même heure le lendemain.': ['{name} station, {km} km away. A day runs from {hour} to the same time the next day.', 'Estación {name}, a {km} km. Un día va desde {hour} hasta la misma hora del día siguiente.', 'محطة {name}، على بعد {km} km. يمتد اليوم من {hour} إلى الساعة نفسها من اليوم التالي.'],
+  'La pluie comprend la neige fondue.': ['Rain includes melted snow.', 'La lluvia incluye la nieve derretida.', 'يشمل المطر الثلج الذائب.'],
   // Pour les curieux
   'Pour les curieux': ['For the curious', 'Para curiosos', 'للفضوليين'],
   'Lecture des records et des modèles…': ['Reading records and models…', 'Leyendo récords y modelos…', 'جارٍ قراءة الأرقام القياسية والنماذج…'],

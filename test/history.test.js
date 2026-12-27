@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { collect, dayOf, missing, parseReadings, pastOf } from '../src/history.ts';
+import { SAY } from '../src/lang.ts';
+import { placeOf } from '../src/places.ts';
+import { collect, dayOf, missing, parseReadings, pastOf, weekBlock, weekOf } from '../src/history.ts';
 
 const HOUR = 3600;
 const NOW = Date.parse('2026-12-26T15:25:00Z') / 1000;
@@ -58,4 +60,21 @@ test('historique : après un an, seuls les bilans restent', async () => {
   for (let i = 0; i < 9; i++) await collect(db, NOW, source);
   await collect(db, NOW + 400 * 24 * HOUR, source);
   assert.deepEqual([db.count('hours'), db.count('days')], [4 * 120, 120]);
+});
+
+test('derniers jours : bilans complets seulement, station la plus proche, trou dit comme tel', async () => {
+  const db = memory();
+  for (let i = 0; i < 9; i++) await collect(db, NOW, source);
+  const list = await weekOf(db, NOW);
+  assert.deepEqual([list.length, list[0].days.map(({ day }) => day)], [120, ['2026-12-25']]);
+  const day = (name, more) => ({ day: name, high: 2.4, low: -7.6, gust: null, rain: 9.5, snow: null, hours: 24, ...more });
+  const place = placeOf('baie-saint-paul');
+  const week = [{ id: 'b', name: 'LOIN', at: [-70.3, 47.5], days: [day('2026-12-25')] }, { id: 'a', name: 'BAIE-ST-PAUL', at: place.at, days: [day('2026-12-25'), day('2026-12-24', { rain: null })] }];
+  const text = weekBlock(SAY.fr, place, week, NOW).text;
+  assert.match(text, /Hier<\/th><td>2<\/td><td>[-−]8<\/td><td>9,5<\/td><\/tr>/);
+  assert.match(text, /24<\/th>.*<td>–<\/td><\/tr>/);
+  assert.ok(!/Rafale|Neige au sol|Loin/.test(text));
+  assert.match(weekBlock(SAY.fr, place, [], NOW).text, /Aucune station/);
+  // Juste après minuit, le dernier bilan n'est pas encore celui d'hier.
+  assert.ok(!weekBlock(SAY.fr, place, week, Date.parse('2026-12-27T05:30:00Z') / 1000).text.includes('Hier'));
 });

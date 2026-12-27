@@ -1,6 +1,11 @@
-// Historique des stations d'Environnement Canada dans D1 : relevé chaque heure, lu par le serveur MCP.
-import { distance } from './places.ts';
-import type { Point } from './places.ts';
+// Historique des stations d'Environnement Canada dans D1 : relevé chaque heure, lu par le serveur MCP et la section « Derniers jours ».
+import { titled } from './curious.ts';
+import { html, missing as unknown } from './html.ts';
+import type { Html } from './html.ts';
+import { clock } from './lang.ts';
+import type { Say } from './lang.ts';
+import { distance, zoneOf } from './places.ts';
+import type { Place, Point } from './places.ts';
 import { message } from './source.ts';
 
 const HOUR = 3600;
@@ -101,4 +106,36 @@ export async function pastOf(db: D1Database, at: Point, from: string, to: string
     if (results.length) return { since, station: { name, away }, days: hourly ? [] : results as unknown as PastDay[], hours: hourly ? results as unknown as PastHour[] : [] };
   }
   return { since, station: null, days: [], hours: [] };
+}
+
+const SHOWN = 7; // jours
+export interface Week { id: string; name: string; at: Point; days: PastDay[] }
+/** Les derniers jours complets de toutes les stations. Une seule lecture sert à tous les lieux : le coût ne suit pas le nombre de visiteurs. */
+export async function weekOf(db: D1Database, now: number): Promise<Week[]> {
+  const today = startOf(dayOf(now)); // fin de la dernière journée complète
+  const { results } = await db.prepare(`SELECT s.id, s.name, s.lon, s.lat, d.day, d.high, d.low, d.gust, d.rain, d.snow, d.hours
+    FROM stations s CROSS JOIN days d ON d.station = s.id AND d.day BETWEEN ? AND ? ORDER BY s.id, d.day DESC`).bind(dayOf(today - (SHOWN - 1) * DAY), dayOf(today)).all<{ id: string; name: string; lon: number; lat: number } & PastDay>();
+  const found = new Map<string, Week>();
+  for (const { id, name, lon, lat, ...day } of results) {
+    const one = found.get(id) ?? { id, name, at: [lon, lat] as Point, days: [] };
+    one.days.push(day);
+    found.set(id, one);
+  }
+  return [...found.values()];
+}
+
+/** Fragment lu par public/app.js. Une seule station par tableau : mêler deux endroits tromperait. */
+export function weekBlock(say: Say, place: Place, list: Week[], now: number): Html {
+  const zone = zoneOf(place.at);
+  const [near] = list.map((one) => ({ ...one, away: distance(place.at, one.at) })).filter(({ away }) => away <= REACH).sort((a, b) => a.away - b.away);
+  if (!near) return unknown(say('Aucune station à moins de {km} km n’a de mesures pour les derniers jours.', { km: say.number(REACH) }));
+  const { days } = near;
+  const yesterday = new Intl.DateTimeFormat('en-CA', { timeZone: zone, dateStyle: 'short' }).format((now - DAY) * 1000);
+  const date = new Intl.DateTimeFormat(say.locale, { timeZone: 'UTC', weekday: 'short', day: 'numeric' });
+  const columns = ([['Max.', '°C', 'high'], ['Min.', '°C', 'low'], ['Pluie', 'mm', 'rain'], ['Rafale', 'km/h', 'gust'], ['Neige au sol', 'cm', 'snow']] as const)
+    .filter(([, , key]) => days.some((day) => day[key] !== null) && (key !== 'snow' || days.some(({ snow }) => (snow ?? 0) >= 1)));
+  const wet = columns.some(([, , key]) => key === 'rain');
+  return html`<div class="scroll past" tabindex="0" role="region" aria-label="${say('Derniers jours')}"><table><thead><tr><th scope="col"><span class="sr">${say('Jour')}</span></th>${columns.map(([name, unit]) => html`<th scope="col">${say(name)} <span class="soft">${unit}</span></th>`)}</tr></thead>
+<tbody>${days.map((day) => html`<tr><th scope="row">${day.day === yesterday ? say('Hier') : date.format(Date.parse(`${day.day}T12:00:00Z`))}</th>${columns.map(([, , key]) => { const value = day[key]; return html`<td>${value === null ? '–' : say.number(value, key === 'rain' && value % 1 ? 1 : 0)}</td>`; })}</tr>`)}</tbody></table></div>
+<p class="soft">${say('Station {name}, à {km} km. Une journée va de {hour} à la même heure le lendemain.', { name: titled(near.name.replace(/\s*\(.*\)$/, '')), km: say.number(near.away), hour: clock(say, zone, now).hour(startOf((days[0] as PastDay).day)) })}${wet && html` ${say('La pluie comprend la neige fondue.')}`}</p>`;
 }
