@@ -1,7 +1,7 @@
 // Recherche, position, favoris. La page est déjà lisible sans ce fichier.
 import { openCamera } from './camera.js';
 import { buoysUrl } from './buoys.js';
-import { LANGS, base, lang, locale, shown, tr } from './lang.js';
+import { CHOICES, base, chosen, lang, locale, shown, tr } from './lang.js';
 import { find } from './search.js';
 
 /* Langue : le choix reste sur l'appareil. Seul l'accueil français suit un choix déjà fait dans le menu. */
@@ -15,7 +15,7 @@ for (const drop of document.querySelectorAll('.drop')) drop.addEventListener('cl
   if (link) drop.hidePopover?.();
 });
 {
-  const there = saved() !== lang && document.querySelector(`[data-lang="${LANGS.find((name) => name === saved())}"]`);
+  const there = saved() !== chosen && document.querySelector(`[data-lang="${CHOICES.find((name) => name === saved())}"]`);
   if (there && location.pathname === '/') location.replace(there.href);
 }
 

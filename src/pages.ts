@@ -4,7 +4,8 @@ import { Html, html, icon, facts, missing } from './html.ts';
 import { moonAt, moonEvents, nextFull, nextNew } from './moon.ts';
 import { LANGS } from '../public/words.js';
 import type { Lang } from '../public/words.js';
-import { SAY, clock } from './lang.ts';
+import { DRAFTS } from '../public/drafts.js';
+import { SAY, TRIES, clock } from './lang.ts';
 import type { Clock, Say } from './lang.ts';
 import { distance, placeOf, slugs, zoneOf, fullName, nearby } from './places.ts';
 import type { Observed } from './observed.ts';
@@ -28,6 +29,8 @@ export const SITE = 'Météo simple';
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const link = (href: string, text: string) => html`<a href="${href}" rel="noopener">${text}</a>`;
 
+/** Nouveau message sur GitHub, déjà commencé. Il dit la page et la langue, rien d'autre. */
+const reportUrl = (say: Say, path: string, title = '') => `https://github.com/benoitliard/meteosimple/issues/new?${new URLSearchParams({ title, body: `Page : ${say.base}${path}\nLangue : ${say.tag}\n\n` })}`;
 const NAMES: Record<Lang, string> = { fr: 'Français', en: 'English', es: 'Español', ar: 'العربية' };
 /** Adresse d'une page dans une langue. L'accueil anglais est « /en », sans barre à la fin. */
 const urlIn = (say: Say, path: string) => (path === '/' ? say.base || '/' : `${say.base}${path}`);
@@ -37,18 +40,26 @@ export const HELPERS_PATH = '/assistants';
 /** Page de dons. Sans adresse, le site ne montre rien. */
 const SUPPORT: string | null = null;
 type Anchor = [id: string, title: string];
+/** En tête d'un essai : ce qu'il vaut, tous ses mots, et où les corriger. */
+function draftBlock(say: Say, path: string): Html {
+  const { french, hello, from, words, more } = DRAFTS[say.draft!];
+  return html`<aside class="try"><div class="panel"><p>${hello && html`<strong lang="${say.draft}">${hello} !</strong> `}<strong>Essai en ${french.toLowerCase()}, à corriger.</strong> Quelques mots seulement sont traduits. Personne qui parle la langue ne les a encore relus. Les avis officiels restent en français.</p>
+<p>${link(reportUrl(say, path, `${french} : mot à corriger`), 'Corriger ou proposer un mot sur GitHub')}</p>
+<details><summary>Les mots de cet essai</summary><dl>${Object.entries({ ...words, ...more }).map(([text, word]) => html`<div><dt>${text.toLowerCase()}</dt><dd lang="${say.draft}">${word}</dd></div>`)}</dl><p class="soft small">Sources : ${from}.${say.draft === 'iu' && ' Les jours suivent l’usage de la baie d’Hudson : ceux de l’Ungava diffèrent. Quelques mots viennent du Nunavut et peuvent différer au Nunavik.'}</p></details></div></aside>`;
+}
+
 interface Page { title: string; description: string; path: string; origin: string; body: Html; data?: object; index?: boolean; query?: string; parts?: Anchor[] }
 function layout(say: Say, { title, description, path, origin, body, data, index = true, query = '', parts = [] }: Page): string {
   // Sans réponse d'une source, sa section manque : le menu ne mène qu'à ce qui est sur la page. À l'accueil, le lieu peut changer : public/app.js refait ce tri.
   const shown = parts.map(([id, name]) => ({ id, name, here: body.text.includes(` id="${id}"`) })).filter(({ here }) => here || path === '/');
   return html`<!DOCTYPE html>
-<html lang="${say.lang === 'ar' ? 'ar' : say.locale}"${say.lang === 'ar' && html` dir="rtl"`}>
+<html lang="${say.lang === 'ar' ? 'ar' : say.locale}"${say.lang === 'ar' && html` dir="rtl"`}${say.draft && html` data-draft="${say.draft}"`}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${title}</title>
 <meta name="description" content="${description}">
-${index ? html`<link rel="canonical" href="${origin}${urlIn(say, path)}">
+${index && !say.draft ? html`<link rel="canonical" href="${origin}${urlIn(say, path)}">
 ${LANGS.map((lang) => html`<link rel="alternate" hreflang="${lang}" href="${origin}${urlIn(SAY[lang], path)}">
 `)}<link rel="alternate" hreflang="x-default" href="${origin}${path}">` : html`<meta name="robots" content="noindex">`}
 <meta property="og:title" content="${title}">
@@ -72,16 +83,22 @@ ${data && facts(data)}
 <script type="module" src="/app.js"></script>
 </head>
 <body>
-<header class="top"><a class="brand" href="${urlIn(say, '/')}">${SITE}</a><button class="tongue" type="button" popovertarget="langues" aria-label="${say('Langue')} : ${NAMES[say.lang]}">${icon('globe')}${NAMES[say.lang]}</button><button class="burger" type="button" popovertarget="menu" aria-label="${say('Menu')}">${icon('menu')}</button></header>
+<header class="top"><a class="brand" href="${urlIn(say, '/')}">${SITE}</a><button class="tongue" type="button" popovertarget="langues" aria-label="${say('Langue')} : ${say.draft ? DRAFTS[say.draft].name : NAMES[say.lang]}">${icon('globe')}${say.draft ? DRAFTS[say.draft].french : NAMES[say.lang]}</button><button class="burger" type="button" popovertarget="menu" aria-label="${say('Menu')}">${icon('menu')}</button></header>
 <nav id="langues" class="drop" popover aria-label="${say('Langue')}">
-<ul class="langs" aria-label="${say('Langue')}">${LANGS.map((lang) => html`<li><a data-lang="${lang}" href="${urlIn(SAY[lang], path)}${query}" lang="${lang}" hreflang="${lang}"${lang === say.lang && html` aria-current="true"`}>${NAMES[lang]}${lang === say.lang && icon('check')}</a></li>`)}</ul>
+<h2 id="premieres">${say('Langues autochtones')}</h2>
+<ul class="langs" aria-labelledby="premieres">${Object.values(TRIES).map((to) => html`<li><a data-lang="${to.tag}" href="${urlIn(to, path)}${query}" hreflang="${to.tag}"${to === say && html` aria-current="true"`}><span><span lang="${to.tag}">${DRAFTS[to.draft!].name}</span><small>${say('{name}, essai', { name: DRAFTS[to.draft!].french })}</small></span>${to === say && icon('check')}</a></li>`)}
+<li><a class="soft" href="${reportUrl(say, path, 'Cri, innu ou autre langue : ')}" rel="noopener">${say('Aider pour le cri, l’innu ou une autre langue')}</a></li></ul>
+<h2 id="autres">${say('Autres langues')}</h2>
+<ul class="langs" aria-labelledby="autres">${LANGS.map((lang) => html`<li><a data-lang="${lang}" href="${urlIn(SAY[lang], path)}${query}" lang="${lang}" hreflang="${lang}"${lang === say.tag && html` aria-current="true"`}>${NAMES[lang]}${lang === say.tag && icon('check')}</a></li>`)}</ul>
 </nav>
 <nav id="menu" class="drop" popover aria-label="${say('Menu')}">
-<ul>${path !== '/' && html`<li><a href="${urlIn(say, '/')}">${say('Accueil')}</a></li>`}${path !== RIVER_PATH && html`<li><a href="${say.base}${RIVER_PATH}">${say('Le Saint-Laurent')}</a></li>`}${path !== SKI_PATH && isSkiSeason(Date.now() / 1000) && html`<li><a href="${say.base}${SKI_PATH}">${say('Montagnes de ski')}</a></li>`}${shown.map(({ id, name, here }) => html`<li${!here && ' hidden'}><a href="#${id}">${name}</a></li>`)}${path !== HELPERS_PATH && html`<li><a href="${say.base}${HELPERS_PATH}">${say('Dans Claude, ChatGPT ou Gemini')}</a></li>`}${SUPPORT && html`<li><a href="#soutien">${say('Aider à payer les serveurs')}</a></li>`}<li><a href="#sources">${say('Sources et vie privée')}</a></li></ul>
+<ul>${path !== '/' && html`<li><a href="${urlIn(say, '/')}">${say('Accueil')}</a></li>`}${path !== RIVER_PATH && html`<li><a href="${say.base}${RIVER_PATH}">${say('Le Saint-Laurent')}</a></li>`}${path !== SKI_PATH && isSkiSeason(Date.now() / 1000) && html`<li><a href="${say.base}${SKI_PATH}">${say('Montagnes de ski')}</a></li>`}${shown.map(({ id, name, here }) => html`<li${!here && ' hidden'}><a href="#${id}">${name}</a></li>`)}${path !== HELPERS_PATH && html`<li><a href="${say.base}${HELPERS_PATH}">${say('Dans Claude, ChatGPT ou Gemini')}</a></li>`}${SUPPORT && html`<li><a href="#soutien">${say('Aider à payer les serveurs')}</a></li>`}<li><a href="${reportUrl(say, path)}" rel="noopener">${say('Proposer une idée ou un correctif')}</a></li><li><a href="#sources">${say('Sources et vie privée')}</a></li></ul>
 </nav>
+${say.draft && draftBlock(say, path)}
 ${body}
 ${SUPPORT && supportBlock(say, SUPPORT)}
 <footer id="sources">
+<p>${say.rich('Une erreur, une idée ? {link}. Il faut un compte GitHub, et le message est public.', { link: link(reportUrl(say, path), say('Écris-la sur GitHub')) })}</p>
 <p>${say.rich('Données : {canada}. Noms de lieux : Ressources naturelles Canada, {open}. Routes : ministère des Transports et de la Mobilité durable du Québec, données simplifiées, {cc}. Cours d’eau : {vigilance}, ministère de la Sécurité publique du Québec, données simplifiées, licence CC-BY 4.0. Fond de carte : Natural Earth.', {
     canada: link(`https://eccc-msc.github.io/open-data/${say.official}/licence/`, say('Environnement et Changement climatique Canada')),
     open: link(say.official === 'fr' ? 'https://ouvert.canada.ca/fr/licence-du-gouvernement-ouvert-canada' : 'https://open.canada.ca/en/open-government-licence-canada', say('licence du gouvernement ouvert')),
@@ -241,7 +258,8 @@ ${sides(say, place, city, now, time, quality, roads, water, observed, falls)}
 }
 
 /** Des avis illisibles sont des avis inconnus : jamais « aucun avis ». */
-const alertBlock = (say: Say, place: Place, alerts: Copy<Alert[]> | null, now: number, time: Clock) => safe(() => alertsBlock(say, place, alerts, now, time), () => alertsBlock(say, place, null, now, time));
+/** Un avis ne dépend jamais d'un mot d'essai, pas même pour un jour : il est alors tout en français. */
+const alertBlock = (own: Say, place: Place, alerts: Copy<Alert[]> | null, now: number, usual: Clock, [say, time] = own.draft ? [SAY.fr, clock(SAY.fr, zoneOf(place.at), now)] : [own, usual]) => safe(() => alertsBlock(say, place, alerts, now, time), () => alertsBlock(say, place, null, now, time));
 function alertsBlock(say: Say, place: Place, alerts: Copy<Alert[]> | null, now: number, time: Clock): Html {
   const active = alerts ? alertsAt(alerts.data, place.at, now) : [];
   const sure = isChecked(alerts, now);

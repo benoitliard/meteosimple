@@ -27,7 +27,7 @@ button:disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 2px solid var(--water); outline-offset: 2px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.top, main, footer, #soutien { max-width: 680px; margin: 0 auto; padding: 0 16px; }
+.top, main, footer, .try, #soutien { max-width: 680px; margin: 0 auto; padding: 0 16px; }
 .top { display: flex; justify-content: space-between; align-items: center; padding-top: env(safe-area-inset-top); }
 .tongue { display: flex; align-items: center; gap: 6px; height: 44px; margin-inline-start: auto; padding: 0 10px; font-size: 16px; white-space: nowrap; }
 .tongue .icon { width: 20px; height: 20px; }
@@ -45,6 +45,18 @@ main, .side, #here { display: grid; grid-template-columns: minmax(0, 1fr); align
 .drop a:hover, .drop [aria-current] { background: var(--ground); }
 .drop [aria-current] { font-weight: 700; }
 .drop .icon { width: 20px; height: 20px; }
+.drop h2 { margin: 0; padding: 8px 12px 4px; font-size: 14px; font-weight: 400; color: var(--soft); }
+.drop ul + h2 { margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
+.drop small { display: block; font-size: 14px; font-weight: 400; color: var(--soft); }
+.drop a.soft { font-size: 15px; line-height: 1.25; padding-block: 6px; }
+/* Essai dans une langue autochtone */
+.try .panel { margin-bottom: 12px; }
+.try p { margin: 0 0 8px; }
+.try summary { min-height: 44px; padding: 10px 0; cursor: pointer; font-weight: 700; }
+.try dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 0 24px; margin: 0 0 10px; }
+.try dl div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.try dt { color: var(--soft); }
+.try dd { margin: 0; font-weight: 700; text-align: end; }
 .lead { padding: 16px 0 6px; font-size: 32px; line-height: 1.15; text-wrap: balance; }
 .soft { color: var(--soft); font-size: 15px; }
 .small { font-size: 14px; }
@@ -390,7 +402,7 @@ select.bird { min-height: 44px; margin: 12px 0 0; font-weight: 700; }
 
 /* Grand écran : le temps d'un côté, la carte et le terrain de l'autre */
 @media (min-width: 1000px) {
-  body:has(.place:not([hidden]), .slopes) :is(.top, main, footer, #soutien) { max-width: 1120px; }
+  body:has(.place:not([hidden]), .slopes) :is(.top, main, footer, .try, #soutien) { max-width: 1120px; }
   body:has(.place:not([hidden]), .slopes) .drop { inset-inline-end: max(12px, 50vw - 548px); }
   .place, #here.place { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
   .slopes { display: block; columns: 2; column-gap: 16px; }

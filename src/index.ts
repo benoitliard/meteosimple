@@ -485,7 +485,7 @@ async function route(request: Request, env: Env, ctx: Asker): Promise<Response> 
   if (pathname.startsWith('/api/curieux/')) {
     const place = placeOf(pathname.slice('/api/curieux/'.length));
     if (!place) return json({ error: 'Lieu inconnu.' }, 404);
-    return kept(ctx, `curieux/${say.lang}/${place.slug}`, async () => json(curiousBlock(say, place, await readCurious(ctx, say, place), seconds()).text, 200, 600));
+    return kept(ctx, `curieux/${say.tag}/${place.slug}`, async () => json(curiousBlock(say, place, await readCurious(ctx, say, place), seconds()).text, 200, 600));
   }
   if (pathname.startsWith('/api/derniers/')) {
     const place = placeOf(pathname.slice('/api/derniers/'.length));
@@ -496,7 +496,7 @@ async function route(request: Request, env: Env, ctx: Asker): Promise<Response> 
   if (pathname.startsWith('/api/soir/')) {
     const place = placeOf(pathname.slice('/api/soir/'.length));
     if (!place) return json({ error: 'Lieu inconnu.' }, 404);
-    return kept(ctx, `soir/${say.lang}/${place.slug}`, async () => json(nightBlock(say, place, await readNight(ctx, place), seconds()).text, 200, 600));
+    return kept(ctx, `soir/${say.tag}/${place.slug}`, async () => json(nightBlock(say, place, await readNight(ctx, place), seconds()).text, 200, 600));
   }
   if (pathname === '/api/ski') return json(skiMarks(say, await readSlopes(env, ctx), seconds()), 200, 300);
   if (pathname.startsWith('/api/ski/')) {
@@ -547,7 +547,7 @@ async function route(request: Request, env: Env, ctx: Asker): Promise<Response> 
   if (pathname === '/api/fumee') return json((await readSmoke(ctx)).data, 200, 300);
   const [, smoked, smokedAt] = /^\/api\/fumee\/(\d{10})\/(\d{10})\.bin$/.exec(pathname) ?? [];
   if (smokedAt) return smokeGrid(ctx, Number(smoked), Number(smokedAt));
-  if (pathname === '/api/feux') return kept(ctx, `carte/feux/${say.lang}`, async () => json(firesMap(say, await readFires(ctx), seconds()), 200, 300));
+  if (pathname === '/api/feux') return kept(ctx, `carte/feux/${say.tag}`, async () => json(firesMap(say, await readFires(ctx), seconds()), 200, 300));
   if (pathname === '/api/pannes') {
     const known = outagesMap(say, (await readOutages(ctx)).data, seconds());
     return known ? json(known, 200, 120) : json({ error: 'Liste des pannes trop vieille.' }, 503);
@@ -561,8 +561,8 @@ async function route(request: Request, env: Env, ctx: Asker): Promise<Response> 
     const marine = await orNull(readMarine(quick, say));
     return pageOf(quick, safe(() => riverPage(say, origin, marine, searchParams.get('port'), seconds()), () => riverPage(say, origin, null, searchParams.get('port'), seconds())));
   }
-  if (pathname === '/api/routes') return kept(ctx, `carte/routes/${say.lang}`, async () => json(roadsMap(say, await readRoads(ctx, say, true), seconds()), 200, 120));
-  if (pathname === '/api/eau') return kept(ctx, `carte/eau/${say.lang}`, async () => json(waterMap(say, await readStations(ctx), seconds()), 200, 300));
+  if (pathname === '/api/routes') return kept(ctx, `carte/routes/${say.tag}`, async () => json(roadsMap(say, await readRoads(ctx, say, true), seconds()), 200, 120));
+  if (pathname === '/api/eau') return kept(ctx, `carte/eau/${say.tag}`, async () => json(waterMap(say, await readStations(ctx), seconds()), 200, 300));
   if (pathname.startsWith('/api/maree/')) {
     const port = pathname.slice('/api/maree/'.length);
     if (!Object.hasOwn(PORTS, port)) return json({ error: 'Lieu inconnu.' }, 404);

@@ -476,6 +476,13 @@ export const TEXTS: Table = {
   // Assistants
   'Dans Claude, ChatGPT ou Gemini': ['In Claude, ChatGPT or Gemini', 'En Claude, ChatGPT o Gemini', 'في Claude أو ChatGPT أو Gemini'],
   'Prix de l’essence : Régie de l’énergie, et bornes de recharge : Circuit électrique, données simplifiées, licence CC-BY 4.0. Indice Kp des aurores : NOAA, domaine public.': ['Gas prices: Régie de l’énergie, and charging stations: Circuit électrique, simplified data, CC BY 4.0 licence. Kp index for the northern lights: NOAA, public domain.', 'Precios de la gasolina: Régie de l’énergie, y cargadores: Circuit électrique, datos simplificados, licencia CC BY 4.0. Índice Kp de las auroras: NOAA, dominio público.', 'أسعار الوقود: Régie de l’énergie، ومحطات الشحن: Circuit électrique، بيانات مبسّطة، رخصة CC BY 4.0. مؤشر Kp للشفق: NOAA، ملكية عامة.'],
+  'Langues autochtones': ['Indigenous languages', 'Lenguas indígenas', 'لغات الشعوب الأصلية'],
+  'Autres langues': ['Other languages', 'Otras lenguas', 'لغات أخرى'],
+  '{name}, essai': ['{name}, trial', '{name}, prueba', '{name}، تجربة'],
+  'Aider pour le cri, l’innu ou une autre langue': ['Help with Cree, Innu or another language', 'Ayudar con el cri, el innu u otra lengua', 'ساعد في لغة الكري أو الإينو أو لغة أخرى'],
+  'Proposer une idée ou un correctif': ['Suggest an idea or a fix', 'Proponer una idea o una corrección', 'اقترح فكرة أو تصحيحًا'],
+  'Une erreur, une idée ? {link}. Il faut un compte GitHub, et le message est public.': ['A mistake, an idea? {link}. You need a GitHub account, and the message is public.', '¿Un error, una idea? {link}. Hace falta una cuenta de GitHub, y el mensaje es público.', 'خطأ أو فكرة؟ {link}. يلزم حساب GitHub، والرسالة علنية.'],
+  'Écris-la sur GitHub': ['Write it on GitHub', 'Escríbela en GitHub', 'اكتبها على GitHub'],
   'Signes du printemps': ['Signs of spring', 'Señales de la primavera', 'علامات الربيع'],
   'Lecture des observations…': ['Reading sightings…', 'Leyendo las observaciones…', 'جارٍ قراءة المشاهدات…'],
   'Signes du printemps : iNaturalist, publié par GBIF, données simplifiées, licence CC BY-NC 4.0.': ['Signs of spring: iNaturalist, published by GBIF, simplified data, CC BY-NC 4.0 licence.', 'Señales de la primavera: iNaturalist, publicado por GBIF, datos simplificados, licencia CC BY-NC 4.0.', 'علامات الربيع: iNaturalist، نشر GBIF، بيانات مبسّطة، رخصة CC BY-NC 4.0.'],
