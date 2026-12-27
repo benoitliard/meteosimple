@@ -37,6 +37,7 @@ export const TEXTS = {
   Fermer: ['Close', 'Cerrar', 'إغلاق'],
   'Voir chez Québec 511': ['See on Québec 511', 'Ver en Québec 511', 'انظر على Québec 511'],
   'Voir sur Vigilance': ['See on Vigilance', 'Ver en Vigilance', 'انظر على Vigilance'],
+  'L’onde de tempête est inconnue pour le moment.': ['Storm surge is unknown for now.', 'La marejada ciclónica es desconocida por ahora.', 'ارتفاع الماء بسبب العواصف غير معروف حاليًا.'],
   'Marée indisponible pour le moment.': ['Tide unavailable right now.', 'Marea no disponible por ahora.', 'المد والجزر غير متاح حاليًا.'],
   // Carte
   'Carte indisponible pour le moment.': ['Map unavailable right now.', 'Mapa no disponible por ahora.', 'الخريطة غير متاحة حاليًا.'],

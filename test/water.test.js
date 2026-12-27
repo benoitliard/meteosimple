@@ -5,10 +5,10 @@ import { SAY } from '../src/lang.ts';
 import { GRID_BYTES, fromOf, windAt } from '../public/wind.js';
 import { roadsMap, waterMap } from '../src/map.ts';
 import { moonAltitude, moonAt, moonEvents, nextFull } from '../src/moon.ts';
-import { cityPage, homePage, isChecked, tideBlock } from '../src/pages.ts';
+import { cityPage, homePage, isChecked, surgeBlock, tideBlock } from '../src/pages.ts';
 import { placeOf } from '../src/places.ts';
 import { parseCover } from '../src/radar.ts';
-import { parseSea, parseStations, portNear, stationsNear, tideAt, turnsOf, zoneNear } from '../src/water.ts';
+import { parseSea, parseStations, portNear, stationsNear, surgeAt, surgeTimes, surgesIn, tideAt, turnsOf, zoneNear } from '../src/water.ts';
 import { packWind } from '../src/wind.ts';
 
 const HOUR = 3600;
@@ -121,4 +121,31 @@ test('carte des routes : une source absente se dit', () => {
   assert.equal(roadsMap(SAY.fr, { ...all, events: { ...copy([]), at: NOW - 600 } }, NOW).at, NOW - 600);
   assert.equal(roadsMap(SAY.fr, { ...all, events: { ...copy([]), at: NOW - 10 * HOUR } }, NOW).at, NOW); // avis trop vieux, donc écartés
   assert.equal(roadsMap(SAY.fr, { ...all, segments: null }, NOW).at, null);
+});
+
+test('onde de tempête : la case d’eau la plus proche, jamais la terre', () => {
+  const cell = (lon, lat) => Math.floor((53 - lat) / 11.5 * 200) * 300 + Math.floor((lon + 81) / 25 * 300);
+  const grid = new Float32Array(60000);
+  assert.throws(() => surgesIn(grid));
+  grid[cell(-68.514, 48.478) - 1] = 0.7; // à côté de Rimouski
+  grid[cell(-68.514, 48.478) + 2] = 0.2;
+  const found = surgesIn(grid);
+  assert.ok(Math.abs(found.rimouski - 0.7) < 1e-6);
+  assert.equal(found.matane, null);
+});
+
+test('onde de tempête : seulement si elle compte, et une panne se dit', () => {
+  const times = surgeTimes(NOW);
+  assert.ok(times.length === 25 && times[0] <= NOW && times.at(-1) >= NOW + 69 * HOUR);
+  const list = (high) => times.map((t, i) => ({ t, heights: { rimouski: i === 9 ? high : 0.1, 'saint-francois': i === 9 ? high : -0.2, matane: null } }));
+  assert.deepEqual(surgeAt('rimouski', list(0.62), NOW).peak, { t: times[9], height: 0.62 });
+  assert.equal(surgeAt('rimouski', list(0.39), NOW).peak, null);
+  assert.equal(surgeAt('matane', list(0.9), NOW), null);
+  assert.equal(surgeAt('rimouski', list(0.62), times[9] + 2 * HOUR).peak, null); // déjà passée
+  const text = (port, surge) => surgeBlock(SAY.fr, port, surge, NOW).text;
+  assert.match(text('rimouski', surgeAt('rimouski', list(0.62), NOW)), /environ 60 cm à la marée normale dimanche vers.*non un risque d’inondation/s);
+  assert.doesNotMatch(text('rimouski', surgeAt('rimouski', list(0.62), NOW)), /Prévision à/);
+  assert.match(text('quebec', surgeAt('quebec', list(0.62), NOW)), /Prévision à Saint-François/);
+  assert.equal(text('rimouski', surgeAt('rimouski', list(0.1), NOW)), '');
+  assert.match(text('matane', null), /inconnue pour le moment/);
 });

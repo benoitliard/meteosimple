@@ -113,6 +113,7 @@ En local, remplace `--remote` par `--local`. Les mesures à l'heure restent un a
 
 ## Limites connues
 
+- L'onde de tempête vient du modèle GDSPS d'Environnement Canada, toutes les 3 heures sur 3 jours. La page du fleuve et les lieux avec marée la montrent à partir de 40 cm. **Ce n'est pas un risque d'inondation.** L'indice officiel de submersion côtière n'est pas utilisé : du 28 novembre au 26 décembre 2026, aucun fichier n'y venait du bureau du Québec.
 - L'espagnol et l'arabe attendent la relecture d'une personne qui parle la langue.
 - Les heures de marée sont estimées à environ 30 minutes près, d'après un modèle d'Environnement Canada. **Elles ne servent pas à la navigation.**
 - À Québec, à Neuville, à Portneuf et au Saguenay, le modèle s'arrête avant la ville. L'heure vient du point le plus proche, plus un retard mesuré sur 30 jours. En amont de Portneuf et aux Îles-de-la-Madeleine, la marée n'est pas montrée.

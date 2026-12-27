@@ -312,10 +312,14 @@ function watchSections() {
   watchTide();
 }
 function watchTide() {
-  const [tide, port] = [$('tide'), $('port')];
+  const [tide, port, surge] = [$('tide'), $('port'), $('surge')];
   if (!tide) return;
   const PORT = 'port';
-  const show = () => fill(tide, `maree/${port?.value ?? tide.dataset.port}`, tr('Marée indisponible pour le moment.'));
+  const show = () => {
+    const name = port?.value ?? tide.dataset.port;
+    fill(tide, `maree/${name}`, tr('Marée indisponible pour le moment.'));
+    if (surge) fill(surge, `surcote/${name}`, tr('L’onde de tempête est inconnue pour le moment.'));
+  };
   // Page du fleuve : le port choisi est gardé sur l'appareil. Une adresse qui nomme un port passe avant.
   if (port) {
     let mine = null;
@@ -324,6 +328,7 @@ function watchTide() {
     port.addEventListener('change', () => {
       try { localStorage.setItem(PORT, port.value); } catch { /* le choix vaut pour cette visite */ }
       tide.textContent = tr('Calcul de la marée…');
+      if (surge) surge.textContent = '';
       show();
     });
   }

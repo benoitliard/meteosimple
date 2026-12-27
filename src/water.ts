@@ -3,6 +3,7 @@
 import { distance } from './places.ts';
 import type { Point } from './places.ts';
 import type { Official } from './weather.ts';
+import { GRID } from './wind.ts';
 
 const HOUR = 3600;
 type Properties = Record<string, unknown>;
@@ -165,4 +166,35 @@ export function turnsOf(points: [t: number, height: number][]): Turn[] {
     const share = (a - c) / (2 * (a - 2 * b + c));
     return [{ t: Math.round(t + share * HOUR), high, height: b - (a - c) * share / 4 }];
   });
+}
+
+/** Onde de tempête : ce que le vent et la pression ajoutent à la marée, en mètres. Une même grille sert à tous les ports. */
+export const SURGE = 'GDSPS_15km_StormSurge';
+export const SURGE_HIGH = 0.4; // m : en dessous, rien ne s'affiche
+const [SURGE_STEP, SURGE_REACH, SURGE_NEAR] = [3 * HOUR, 72 * HOUR, 15]; // le dernier en km
+export const surgeTimes = (now: number) => { const from = Math.floor(now / SURGE_STEP) * SURGE_STEP; return Array.from({ length: SURGE_REACH / SURGE_STEP + 1 }, (_, i) => from + i * SURGE_STEP); };
+/** Case d'eau la plus proche de chaque port. La terre vaut 0 dans la grille. Null : aucune eau du modèle assez près. */
+export function surgesIn(grid: Float32Array): Record<string, number | null> {
+  const [west, south, east, north] = GRID.box;
+  if (!grid.some((v) => v !== 0 && Math.abs(v) < 20)) throw new Error('grille vide');
+  return Object.fromEntries(Object.entries(PORTS).map(([id, [, lon, lat]]) => {
+    const [col, row] = [Math.floor((lon - west) / (east - west) * GRID.cols), Math.floor((north - lat) / (north - south) * GRID.rows)];
+    let [best, km]: [number | null, number] = [null, SURGE_NEAR];
+    for (let y = row - 3; y <= row + 3; y++) for (let x = col - 3; x <= col + 3; x++) {
+      const value = grid[y * GRID.cols + x] as number;
+      if (!value || !(Math.abs(value) < 20)) continue;
+      const away = distance([lon, lat], [west + (x + 0.5) * (east - west) / GRID.cols, north - (y + 0.5) * (north - south) / GRID.rows]);
+      if (away < km) [best, km] = [value, away];
+    }
+    return [id, best];
+  }));
+}
+export interface Surge { name: string; peak: { t: number; height: number } | null }
+/** Plus forte hausse à venir. Un port sans point prend celui dont il suit la marée. Null : le modèle ne dit rien ici. */
+export function surgeAt(port: string, list: { t: number; heights: Record<string, number | null> }[], now: number): Surge | null {
+  const source = DELAYS[port]?.from ?? port;
+  const coming = list.flatMap(({ t, heights }) => { const height = heights[source] ?? null; return t < now - HOUR || height === null ? [] : [{ t, height }]; });
+  if (!coming.length) return null;
+  const peak = coming.reduce((a, b) => (b.height > a.height ? b : a));
+  return { name: (PORTS[source] as [string, number, number])[0], peak: peak.height >= SURGE_HIGH ? peak : null };
 }

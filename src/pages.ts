@@ -19,7 +19,7 @@ import type { Buoy } from './sea.ts';
 import { SKI_PATH, isSkiSeason, mountainsNear, skiList } from './ski.ts';
 import type { Ski } from './ski.ts';
 import { INLAND, NEAR_WATER, PORTS, RIVER, zonesOf } from './water.ts';
-import type { Station, Turn, Zone } from './water.ts';
+import type { Station, Turn, Zone, Surge } from './water.ts';
 
 export const SITE = 'Météo simple';
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -434,7 +434,7 @@ function waterBlock(say: Say, { stations, zone, port, marine, stationsAt, marine
   // Un état inconnu ne devient jamais « normal ».
   const lead = !stations ? say('Niveau des cours d’eau inconnu pour le moment.') : flooding.length ? names(flooding) : watched.length ? names(watched)
     : normal.length ? say('Niveaux normaux là où l’état est connu.') : null;
-  const tide = port && html`<section id="maree" class="water panel"><h2>${say('Marée')}</h2><div id="tide" data-port="${port}"><p class="soft">${say('Calcul de la marée…')}</p></div></section>`;
+  const tide = port && html`<section id="maree" class="water panel"><h2>${say('Marée')}</h2><div id="tide" data-port="${port}"><p class="soft">${say('Calcul de la marée…')}</p></div><div id="surge"></div></section>`;
   return html`${tide}<section id="eau" class="water panel"><h2>${say(zone || port ? 'Fleuve et cours d’eau' : 'Cours d’eau')}</h2>
 ${lead && html`<p class="ahead">${lead}</p>`}
 ${stationsAt !== null && html`<p class="warn">${say('Vigilance ne répond pas. Dernière lecture {when}.', { when: time.when(stationsAt) })}</p>`}
@@ -474,6 +474,16 @@ ${state && html`<p>${say('Au large, prévu maintenant : {state}.', { state })}</
 <p class="soft">${name}. ${say('Heures estimées à environ 30 min près, d’après un modèle d’Environnement Canada. Ne sert pas à la navigation.')}</p>`;
 }
 
+/** Hausse prévue du niveau de l'eau. Calme : rien. Ce n'est pas un risque d'inondation, et le texte le dit. */
+export function surgeBlock(say: Say, port: string, surge: Surge | null, now: number): Html {
+  if (!surge) return html`<p class="soft">${say('L’onde de tempête est inconnue pour le moment.')}</p>`;
+  if (!surge.peak) return html``;
+  const [name, lon, lat] = PORTS[port] as [string, number, number];
+  const time = clock(say, zoneOf([lon, lat]), now);
+  return html`<p><strong>${say('Le vent et la pression ajouteraient environ {v} cm à la marée normale {when}.', { v: say.number(Math.round(surge.peak.height * 10) * 10), when: time.around(surge.peak.t) })}</strong></p>
+<p class="soft">${surge.name !== name && `${say('Prévision à {name}.', { name: surge.name })} `}${say('C’est une hauteur prévue par un modèle, et non un risque d’inondation : les vagues et la hauteur des berges ne comptent pas. Suis les avis officiels d’Environnement Canada.')}</p>`;
+}
+
 /** Avertissements des zones, réunis par nom. Une zone sans liste d'avertissements ne passe jamais pour calme. */
 function warningsBlock(say: Say, zones: Zone[]): Html {
   const counts = new Map<string, number>();
@@ -511,7 +521,7 @@ ${river.length ? warningsBlock(say, river) : html`<p class="warn">${say('Impossi
 <div id="carte" data-view="river" data-slug="${RIVER_PORT}" data-name="${RIVER_NAME}" data-lon="${lon}" data-lat="${lat}" data-zone="America/Toronto"><noscript>${say('La carte a besoin de JavaScript.')}</noscript></div></section>
 <section id="maree" class="water panel"><h2>${say('Marée')}</h2>
 <label class="pick"><span class="sr">${say('Port')}</span><select id="port" autocomplete="off">${Object.entries(PORTS).map(([id, [name]]) => html`<option value="${id}"${id === port && ' selected'}>${name}</option>`)}</select></label>
-<div id="tide" data-port="${port}"><p class="soft">${say('Calcul de la marée…')}</p></div></section>
+<div id="tide" data-port="${port}"><p class="soft">${say('Calcul de la marée…')}</p></div><div id="surge"></div></section>
 <section id="bouees" class="water panel"><h2>${say('Bouées de l’Observatoire')}</h2>
 <div id="buoys"><p class="soft">${say('Lecture des bouées…')}</p></div></section></div>
 <div class="side">${river.length > 0 && html`<section id="bulletins" class="water zones panel"><h2>${say('Météo maritime')}</h2>

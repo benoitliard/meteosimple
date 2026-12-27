@@ -3,6 +3,7 @@ const [WEST, SOUTH, EAST, NORTH] = [-81, 41.5, -56, 53]; // mêmes valeurs dans 
 const COLS = 300;
 const ROWS = 200;
 const CELLS = COLS * ROWS;
+export const GRID = { box: [WEST, SOUTH, EAST, NORTH] as [number, number, number, number], cols: COLS, rows: ROWS };
 const GEOMET = 'https://geo.weather.gc.ca/geomet';
 const LAYER = 'HRDPS-WEonG_2.5km_Wind';
 const HOUR = 3600;

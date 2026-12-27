@@ -3,7 +3,7 @@ import type { BanKind } from './fire.ts';
 import { firesMap, roadsMap, waterMap } from './map.ts';
 import { SAY, languageOf } from './lang.ts';
 import type { Say } from './lang.ts';
-import { HELPERS_PATH, helpersPage, alertName, briefRow, buoysBlock, cityPage, hereBlock, homePage, isChecked, messagePage, riverPage, searchPage, skiPage, tideBlock } from './pages.ts';
+import { HELPERS_PATH, helpersPage, alertName, briefRow, buoysBlock, cityPage, hereBlock, homePage, isChecked, messagePage, riverPage, searchPage, skiPage, surgeBlock, tideBlock } from './pages.ts';
 import type { Brief, Water } from './pages.ts';
 import { KP_URL, RIVALS, afternoons, curiousBlock, groundTime, groundUrl, nightsOf, parseGround, parseKp, parseRecords, parseSnowRecords, recordsUrl, rivalTimesUrl, rivalUrl, sample, mornings, perDay, rainUrl } from './curious.ts';
 import type { Compared, Curious, Rival } from './curious.ts';
@@ -33,11 +33,11 @@ import type { Model, Plan } from './snow.ts';
 import { snowAt } from '../public/snow.js';
 import { download, kept, message, reuse, seconds, shared, visitorOf } from './source.ts';
 import type { Copy } from './source.ts';
-import { DELAYS, MARINE_URL, PORTS, STATIONS_URL, parseMarine, parseSea, parseStations, portNear, seaUrl, stationsNear, tideAt, turnsOf, zoneNear } from './water.ts';
+import { DELAYS, MARINE_URL, PORTS, STATIONS_URL, parseMarine, parseSea, parseStations, portNear, seaUrl, stationsNear, SURGE, surgeAt, surgeTimes, surgesIn, tideAt, turnsOf, zoneNear } from './water.ts';
 import type { Tide } from './water.ts';
 import { ALERTS_URL, IQA_URL, airAt, airStation, airUrl, alertsAt, cityUrl, currentAt, iqaAt, parseAir, parseAlerts, parseCity, parseIqa } from './weather.ts';
 import type { Quality } from './weather.ts';
-import { WINDS_URL, isBlowing, packWind, parseTiff, parseWinds, timesUrl, windUrl } from './wind.ts';
+import { WINDS_URL, isBlowing, packWind, gridUrl, parseTiff, parseWinds, timesUrl, windUrl } from './wind.ts';
 
 const MAIN = ['montreal', 'quebec', 'gatineau', 'sherbrooke', 'trois-rivieres', 'saguenay', 'rimouski', 'gaspe', 'rouyn-noranda', 'sept-iles'];
 const MOST = 13; // lieux par demande : « Ici » et 12 favoris
@@ -132,6 +132,25 @@ async function readPort(ctx: ExecutionContext, port: string) {
   const source = DELAYS[port]?.from ?? port;
   const [tide, state] = await Promise.all([orNull(readTide(ctx, source)), source === port ? orNull(readState(ctx, port)) : null]);
   return { turns: tide && tideAt(port, tide.data, seconds()), sea: state?.data ?? null };
+}
+
+/** Onde de tempête aux ports, toutes les 3 heures, sur 3 jours. Une heure manquante est refusée : la pire pourrait être celle-là. */
+async function readSurge(ctx: ExecutionContext, port: string) {
+  const run = (await shared(ctx, 'surcote', timesUrl(SURGE), 'xml', parseSnowRun, 10 * MINUTE)).data;
+  if (seconds() - run > 36 * HOUR) throw new Error('calcul trop ancien');
+  const times = surgeTimes(seconds());
+  const copy = await kept(ctx, `onde/${run}/${times[0]}`, async () => {
+    const left = [...times.keys()];
+    const list: { t: number; heights: Record<string, number | null> }[] = [];
+    const work = async () => { for (let i = left.shift(); i !== undefined; i = left.shift()) { 
+      const t = times[i] as number;
+      const once = async () => surgesIn(parseTiff(await (await download(gridUrl(SURGE, run, t), 'image/tiff')).arrayBuffer()));
+      list[i] = { t, heights: await once().catch(once) }; // une grille perdue sur 25 suffirait à tout refuser : second essai
+    } };
+    await Promise.all([work(), work(), work(), work(), work()]);
+    return json(list, 200, 21600);
+  });
+  return surgeAt(port, await copy.json(), seconds());
 }
 
 /** Une source en panne ne bloque pas les autres. */
@@ -448,6 +467,12 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (!Object.hasOwn(PORTS, port)) return json({ error: 'Lieu inconnu.' }, 404);
     const { turns, sea } = await readPort(ctx, port);
     return json(tideBlock(say, port, turns, sea, seconds()).text);
+  }
+  if (pathname.startsWith('/api/surcote/')) {
+    const port = pathname.slice('/api/surcote/'.length);
+    if (!Object.hasOwn(PORTS, port)) return json({ error: 'Lieu inconnu.' }, 404);
+    const surge = await readSurge(ctx, port).catch((error: unknown) => { console.error(JSON.stringify({ message: 'onde de tempête illisible', error: String(error) })); return null; });
+    return json(surgeBlock(say, port, surge, seconds()).text, 200, surge ? 300 : 30);
   }
   if (pathname === '/sitemap.xml') {
     const urls = ['', '/en', '/es', '/ar'].flatMap((base) => [base || '/', `${base}/fleuve`, `${base}${SKI_PATH}`, `${base}${HELPERS_PATH}`, ...slugs().map((slug) => `${base}/${slug}`)]).map((path) => `<url><loc>${origin}${path}</loc></url>`).join('');
