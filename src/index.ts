@@ -12,7 +12,7 @@ import type { NightSky } from './night.ts';
 import { collectRuns, runsOf } from './runs.ts';
 import { MOUNTAINS, SKI_PATH, skiBlock, skiHour, skiMarks, skiSteps } from './ski.ts';
 import type { Ski } from './ski.ts';
-import { DAYS, NAMES as TRENDS, RUNS_URL, fortnightBlock, parseMidnight, readTrend, trendUrl } from './fortnight.ts';
+import { NAMES as TRENDS, RUNS_URL, daysOf, fortnightBlock, parseMidnight, readTrend, trendUrl } from './fortnight.ts';
 import type { Layer, Trend } from './fortnight.ts';
 import { windAt } from '../public/wind.js';
 import { CHARGERS_URL, gasUrl, parseChargers, parseGas } from './energy.ts';
@@ -298,9 +298,9 @@ async function snowHere(ctx: Asker, { at }: Place) {
 /** Tendance de tous les lieux à la fois : le calcul change une fois par jour. Une grille perdue laisse un trou ; plus de dix, et la lecture échoue. */
 async function readFortnight(ctx: Asker, { slug }: Place): Promise<Trend> {
   const run = (await shared(ctx, 'tendance', RUNS_URL, 'xml', parseMidnight, 60 * MINUTE)).data;
-  const { data } = await reuse(ctx, `quatorze/${run}`, async () => {
+  const { data } = await reuse(ctx, `quatorze3/${run}`, async () => {
     const points = slugs().map((one) => (placeOf(one) as Place).at);
-    const tasks = TRENDS.flatMap((layer) => Array.from({ length: DAYS + 2 }, (_, i) => ({ layer, day: i + 1 })));
+    const tasks = TRENDS.flatMap((layer) => daysOf(layer).map((day) => ({ layer, day })));
     const values = Object.fromEntries(TRENDS.map((layer) => [layer, []])) as unknown as Record<Layer, (number[] | null)[]>;
     let lost = 0;
     const work = async () => { for (let task = tasks.shift(); task; task = tasks.shift()) {
@@ -477,9 +477,10 @@ async function route(request: Request, env: Env, ctx: Asker): Promise<Response> 
   if (pathname.startsWith('/api/quatorze/')) {
     const place = placeOf(pathname.slice('/api/quatorze/'.length));
     if (!place) return json({ error: 'Lieu inconnu.' }, 404);
-    const [city, trend] = await Promise.all([orNull(readCity(ctx, place.station, say)), readFortnight(ctx, place)]);
-    const block = fortnightBlock(say, place, city?.data ?? null, trend, seconds());
-    return block ? json(block.text, 200, 600) : json({ error: 'Tendance absente.' }, 503);
+    const soon = hurried(ctx, 8000); // sans les quantités, le graphique part quand même
+    const [city, trend, falls] = await Promise.all([orNull(readCity(ctx, place.station, say)), readFortnight(ctx, place), orNull(readFalls(soon, place))]);
+    const block = fortnightBlock(say, place, city?.data ?? null, trend, seconds(), falls);
+    return block ? partial(json(block.text, 200, 600), soon) : json({ error: 'Tendance absente.' }, 503);
   }
   if (pathname.startsWith('/api/curieux/')) {
     const place = placeOf(pathname.slice('/api/curieux/'.length));

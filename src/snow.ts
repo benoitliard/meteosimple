@@ -2,6 +2,7 @@
 // le HRDPS (2,5 km) pour ses 48 heures, puis le GDPS (15 km) jusqu'à 10 jours. Chacun donne le total depuis le début de son calcul.
 import { SNOW_BYTES, packedSnow } from '../public/snow.js';
 import { SMOKE } from '../public/smoke.js';
+import type { Amount, Part } from './weather.ts';
 import { gridUrl, timesUrl } from './wind.ts';
 
 const HOUR = 3600;
@@ -89,4 +90,13 @@ export const roughly = (v: number): number => (v < 1 ? 0 : v < 10 ? Math.round(v
 export function roughSnow(v: number, high: number | null): string {
   const [low, most] = [roughly(high !== null && high >= 0 ? v * 0.6 : v), roughly(v)];
   return low && low !== most ? `${low} à ${most}` : String(most);
+}
+/** Estimation des modèles pour ce que le bulletin ne chiffre pas, le jour qui finit à `end`. */
+export function guessesOf({ day, night }: { day?: Part; night?: Part }, falls: Falls | null, end: number): Amount[] {
+  const said = [day, night].flatMap((part) => part?.amounts ?? []).map(({ kind }) => kind);
+  const at = falls?.ends.indexOf(end) ?? -1;
+  return (['neige', 'pluie'] as const).flatMap((kind): Amount[] => {
+    const v = falls?.[kind][at] ?? 0;
+    return roughly(v) && !said.includes(kind) ? [{ kind, size: kind === 'neige' ? roughSnow(v, day?.temp ?? null) : String(roughly(v)), unit: kind === 'neige' ? 'cm' : 'mm', about: true, spread: false }] : [];
+  });
 }

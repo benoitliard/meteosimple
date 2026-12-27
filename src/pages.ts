@@ -16,7 +16,7 @@ import { airRisk, iqaLevel, alertsAt, currentAt, isRecent, outlook } from './wea
 import type { Quality, Alert, City, Hour, Part } from './weather.ts';
 import { BUOYS_PAGE, BUOY_FRESH } from './sea.ts';
 import type { Buoy } from './sea.ts';
-import { roughSnow, roughly } from './snow.ts';
+import { guessesOf } from './snow.ts';
 import type { Falls } from './snow.ts';
 import { SKI_PATH, isSkiSeason, mountainsNear, skiList } from './ski.ts';
 import type { Ski } from './ski.ts';
@@ -344,12 +344,7 @@ function forecastBlock(say: Say, place: Place, city: City, now: number, time: Cl
   /** Quantités du bulletin, puis l'estimation des modèles pour ce qu'il ne chiffre pas. */
   const amountBlock = (one: { day?: Part; night?: Part }, i: number) => {
     const official = amountsOf(one);
-    const said = [one.day, one.night].flatMap((part) => part?.amounts ?? []).map(({ kind }) => kind);
-    const at = falls?.ends.indexOf(startOf(i + 1)) ?? -1;
-    const guesses = (['neige', 'pluie'] as const).flatMap((kind) => {
-      const v = falls?.[kind][at] ?? 0;
-      return roughly(v) && !said.includes(kind) ? [say.amount({ kind, size: kind === 'neige' ? roughSnow(v, one.day?.temp ?? null) : String(roughly(v)), unit: kind === 'neige' ? 'cm' : 'mm', about: true, spread: false })] : [];
-    });
+    const guesses = guessesOf(one, falls, startOf(i + 1)).map(say.amount);
     return html`${official.length > 0 && html`<span class="amount">${capital(official.join(say(', ')))}</span>`}${guesses.length > 0 && html` <span class="amount guess">${capital(guesses.join(say(', ')))}</span>`}`;
   };
   const row = ({ day, night }: { day?: Part; night?: Part }, i: number) => {

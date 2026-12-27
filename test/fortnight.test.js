@@ -1,7 +1,7 @@
 // Tendance sur 14 jours : le bulletin d'abord, le modèle ensuite, chaque valeur dans le bon jour. Aucun appel réseau.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { NAMES, fortnightBlock, joined, parseMidnight } from '../src/fortnight.ts';
+import { NAMES, daysOf, fortnightBlock, joined, parseMidnight, trendUrl } from '../src/fortnight.ts';
 import { SAY } from '../src/lang.ts';
 import { placeOf } from '../src/places.ts';
 
@@ -10,7 +10,7 @@ const RUN = at('2026-12-27T00:00:00Z');
 const NOW = at('2026-12-27T15:00:00Z');
 const ZONE = 'America/Toronto';
 /** La valeur du jour n est n, décalée par couche. */
-const OFFSET = { high: 0, highLeast: -5, highMost: 5, low: -20, lowLeast: -25, lowMost: -15, wet: 50, snow: 20 };
+const OFFSET = { high: 0, highLeast: -5, highMost: 5, low: -20, lowLeast: -25, lowMost: -15, wet: 50, snow: 20, wetLeast: -1, wetMost: 9 };
 const trend = { run: RUN, values: Object.fromEntries(NAMES.map((layer) => [layer, [null, ...Array.from({ length: 16 }, (_, i) => i + 1 + OFFSET[layer])]])) };
 const part = (temp) => ({ name: 'Lundi', temp, amounts: [], text: '', short: '', sky: null, uv: null });
 const city = { issued: at('2026-12-27T10:00:00Z'), days: [{ day: part(6), night: part(1) }, { day: part(3), night: part(0) }], hours: [], now: null, sunrise: null, sunset: null, normals: null };
@@ -54,4 +54,25 @@ test('dessin : quatre langues, et rien si la tendance manque', () => {
   assert.equal(fortnightBlock(SAY.fr, placeOf('montreal'), city, null, NOW), null);
   const hole = { run: RUN, values: { ...trend.values, high: trend.values.high.map((v, i) => (i === 9 ? null : v)), wet: [] } };
   assert.ok(!/NaN|undefined/.test(fortnightBlock(SAY.fr, placeOf('montreal'), city, hole, NOW).text));
+});
+test('quantités : celles du bulletin et des modèles, puis la fourchette de la tendance', () => {
+  // Le 27 finit le 28 à 12 h UTC, comme dans « Prochains jours ».
+  const falls = { from: RUN + 15 * 3600, ends: [at('2026-12-28T12:00:00Z'), at('2026-12-29T12:00:00Z')], neige: [0, 12], pluie: [4, 3] };
+  const amount = (kind, size, unit) => ({ kind, size, unit, about: false, spread: false });
+  const said = { ...city, days: [city.days[0], { day: { ...part(-3), amounts: [amount('neige', '5 à 10', 'cm')] }, night: { ...part(-5), amounts: [amount('neige', '2', 'cm')] } }] };
+  const days = joined(said, trend, NOW, ZONE, falls);
+  assert.deepEqual(days[0].fallen, [{ low: 4, high: 4, unit: 'mm', snow: false, thin: true }]);
+  assert.deepEqual(days[1].fallen, [{ low: 7, high: 12, unit: 'cm', snow: true, thin: false }, { low: 3, high: 3, unit: 'mm', snow: false, thin: true }]); // le bulletin remplace l'estimation de neige
+  assert.deepEqual(days[2].fallen, [{ low: 2, high: 10, unit: 'mm', snow: false, thin: true }]); // jour 3 : 2 à 12, arrondi
+  assert.deepEqual(joined(said, trend, NOW, ZONE)[0].fallen, []); // modèles muets : aucune quantité inventée
+  const { text } = fortnightBlock(SAY.fr, placeOf('montreal'), said, trend, NOW, falls);
+  assert.ok(text.includes('>7–12 cm<') && text.includes('environ 4 mm de pluie'));
+  const dry = { run: RUN, values: { ...trend.values, wet: trend.values.wet.map(() => 5) } };
+  assert.ok(joined(null, dry, NOW, ZONE).every(({ fallen }) => !fallen.length));
+});
+test('précipitations : d’un matin à l’autre, sans dépasser la fin du calcul', () => {
+  assert.match(trendUrl('wet', RUN, 1), /&time=2026-12-28T12:00:00Z&/);
+  assert.match(trendUrl('high', RUN, 1), /&time=2026-12-28T00:00:00Z&/);
+  assert.match(trendUrl('wetMost', RUN, daysOf('wetMost').at(-1)), /&time=2027-01-11T12:00:00Z&/);
+  assert.equal(daysOf('low').at(-1), 16);
 });

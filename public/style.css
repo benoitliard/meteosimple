@@ -162,14 +162,15 @@ footer p + p { margin-top: 8px; }
 .hourly:has([value=rain]:checked) :is(.chart, .key, .from):not(.of-rain),
 .hourly:has([value=wind]:checked) :is(.chart, .key):not(.of-wind) { display: none; }
 .hourly:not(:has([value=wind]:checked)) .hours li { height: 190px; }
-#quatorze .hours li { height: 312px; gap: 0; }
-#fortnight { min-height: 420px; }
+#quatorze .hours li { height: 350px; gap: 0; }
+#fortnight { min-height: 480px; }
 .chart.trend { top: 66px; }
 .trend .high { stroke: #d9622b; }
 .trend .low { stroke: var(--water); }
 .trend .band { stroke: none; opacity: .16; }
 .trend .band.high { fill: #d9622b; }
 .trend .band.low { fill: var(--water); }
+.trend .fallen { font-size: 13px; }
 .trend .thin { font-weight: 400; }
 .trend .cold { fill: var(--water); }
 .trend .rain, .keys .rain { fill: var(--water); background: var(--water); }
