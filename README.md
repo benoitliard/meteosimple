@@ -160,4 +160,4 @@ En local, remplace `--remote` par `--local`. Les mesures à l'heure restent un a
 
 Ce site n'est affilié à aucun de ces organismes.
 
-Le code de ce dépôt n'a pas encore de licence : tous droits réservés.
+Le code de ce dépôt est sous [licence MIT](LICENSE) : tu peux le reprendre et le modifier, même pour un usage commercial, si tu gardes l'avis de droit d'auteur. Les données, la police et la bibliothèque de carte gardent leurs propres licences, ci-dessus. Celles d'Hydro-Québec et d'iNaturalist interdisent l'usage commercial.
