@@ -4,7 +4,7 @@
 /* Bleu et gris : le ciel et l'eau. Jaune, orange, rouge : avis officiel. Le reste est neutre. */
 :root {
   color-scheme: light dark;
-  --ground: #edf1f4; --page: #fff; --ink: #14202b; --soft: #526070; --line: #dde3e8; --water: #1b6aa8; --round: 18px;
+  --ground: #edf1f4; --page: #fff; --ink: #14202b; --soft: #526070; --line: #dde3e8; --water: #1b6aa8; --round: 18px; --lift: #e6edf3; --rim: #b9c5cf;
   --sea: #dcebf6; --land: #fff; --shore: #8a97a3;
   --road-clear: #18a295; --road-partly: #f3ca49; --road-covered: #f07f2e; --road-closed: #d3222a; --road-unknown: #8a97a2;
   --water-normal: #18a295; --water-watch: #f3ca49; --water-minor: #f07f2e; --water-medium: #d3222a; --water-major: #7a1fa2;
@@ -12,7 +12,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --ground: #0b1116; --page: #161f27; --ink: #e9eef2; --soft: #9caab5; --line: #2b3741; --water: #6db4ea;
+    --ground: #0b1116; --page: #161f27; --ink: #e9eef2; --soft: #9caab5; --line: #2b3741; --water: #6db4ea; --lift: #2d3c49; --rim: #51626f;
     --sea: #17334a; --land: #161f27; --shore: #5d6b77;
   }
 }
@@ -208,6 +208,8 @@ footer p + p { margin-top: 8px; }
 }
 .zoom { position: absolute; top: 10px; right: 10px; display: grid; gap: 8px; }
 :is(.zoom button, .play, .sheet > button) { display: grid; place-items: center; width: 44px; height: 44px; color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: 12px; }
+/* Sur la carte, un fond à eux : celui de la page se confond avec la terre. */
+:is(.zoom button, .play) { background: var(--lift); border-color: var(--rim); box-shadow: 0 2px 8px rgb(0 0 0 / .28); }
 .play { position: absolute; top: 10px; left: 10px; width: 56px; height: 56px; }
 .play .icon { width: 28px; height: 28px; fill: currentColor; stroke: none; }
 .spinner { position: absolute; inset: calc(50% - 24px) auto auto calc(50% - 24px); width: 48px; height: 48px; border: 5px solid var(--line); border-top-color: var(--ink); border-radius: 50%; pointer-events: none; animation: spin 1s linear infinite; }
@@ -372,7 +374,7 @@ select.bird { min-height: 44px; margin: 12px 0 0; font-weight: 700; }
   .place:not(.river) #ski { order: 3; }
   .place:not(.river) #routes { order: 4; }
   .place:not(.river) :is(#maree, #eau) { order: 5; }
-  .place:not(.river) #curieux { order: 6; }
+  .place:not(.river) :is(#derniers, #curieux) { order: 6; }
   .place:not(.river) #autour { order: 7; }
 }
 
@@ -401,6 +403,9 @@ select.bird { min-height: 44px; margin: 12px 0 0; font-weight: 700; }
 .scroll th[scope=row] .soft { display: block; font-size: 14px; font-weight: 400; line-height: 1.2; }
 .scroll td { font-weight: 700; font-size: 18px; }
 .scroll .gap :is(th, td) { border-top: 1px solid var(--line, currentColor); color: var(--soft); }
+.past th[scope=col] { line-height: 1.2; vertical-align: bottom; }
+.past th[scope=col] .soft { display: block; font-size: 14px; }
+.past th[scope=row] { white-space: nowrap; }
 .legend .flash { width: 14px; height: 14px; border-radius: 4px; background: #ffd23c; vertical-align: -1px; }
 .legend :is(.plug-fast, .plug-slow) { width: 14px; height: 14px; border-radius: 4px; background: #0f7a4d; }
 .legend .plug-slow { background: #fff; box-shadow: inset 0 0 0 2px #0f7a4d; }

@@ -12,6 +12,7 @@ En ligne : **[meteosimple.org](https://meteosimple.org)**
 - **Accueil :** les mêmes sections que la page de la ville estimée.
 - **Ciel ce soir :** planètes visibles à l'œil nu, nuages prévus et chances d'aurores boréales.
 - **Ski :** page `/ski` et section des lieux à moins de 120 km d'une montagne, de la mi-novembre à la fin d'avril. Neige à venir, neige au sol mesurée à proximité, température et vent. Pistes ouvertes de 26 des 66 montagnes, avec la neige tombée en 24 h et la couverture quand la station les donne, lues sur leur site une fois l'heure, de 5 h à 22 h. Ailleurs, le nom mène au site de la montagne.
+- **Derniers jours :** maximum, minimum, pluie, rafale et neige au sol des sept derniers jours complets, à la station la plus proche, si elle est à moins de 40 km.
 - **Pour les curieux :** records du jour, neige au sol et accord entre quatre modèles, pour la température et les précipitations.
 - **Carte à onglets :** radar avec la prochaine heure, satellite et foudre, neige à venir jusqu'à 10 jours, montagnes de ski en saison, température, nuages et vent prévus, circulation (avec le prix de l'essence et les bornes de recharge, à cocher), cours d'eau avec les courants du Saint-Laurent, feux et fumée, et oiseaux. Un bouton l'agrandit à toute la fenêtre. L'onglet « Feux et fumée » réunit la fumée prévue près du sol, les foyers vus par satellite et les interdictions du Québec.
 - **Oiseaux :** où et quand quatorze espèces passent au Québec, par demi-mois. Celles du moment sont en premier dans la liste. C'est une moyenne de 2021 à 2025, pas un suivi en direct.
@@ -97,7 +98,7 @@ Le texte français sert de clé : `say('Vent')` côté serveur, `tr('Vent')` cô
 
 Le site est à l'adresse [meteosimple.org](https://meteosimple.org). `npm run deploy` publie la version locale. Pour un autre domaine, change `routes` dans `wrangler.toml` et `HOME` dans `src/index.ts`. Le domaine doit être géré par Cloudflare : le cache des Workers ne garde rien sur `workers.dev`, et chaque visite relirait alors les sources.
 
-L'historique du MCP vit dans une base Cloudflare D1. Un relevé part chaque heure, à la minute 25, et reprend les heures manquées des 28 derniers jours. La première fois :
+L'historique, lu par le MCP et la section « Derniers jours », vit dans une base Cloudflare D1. Un relevé part chaque heure, à la minute 25, et reprend les heures manquées des 28 derniers jours. La première fois :
 
 ```bash
 npx wrangler d1 create meteosimple

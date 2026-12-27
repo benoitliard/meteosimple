@@ -14,7 +14,7 @@ import { MOUNTAINS, SKI_PATH, skiBlock, skiHour, skiMarks, skiSteps } from './sk
 import type { Ski } from './ski.ts';
 import { windAt } from '../public/wind.js';
 import { CHARGERS_URL, gasUrl, parseChargers, parseGas } from './energy.ts';
-import { collect, pastOf } from './history.ts';
+import { collect, dayOf, pastOf, weekBlock, weekOf } from './history.ts';
 import { dailyUrl, hourlyUrl, observedAt, parseDaily, parseHourly } from './observed.ts';
 import type { Observed } from './observed.ts';
 import { guess, placeOf, slugs, zoneOf } from './places.ts';
@@ -405,6 +405,11 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     const place = placeOf(pathname.slice('/api/curieux/'.length));
     if (!place) return json({ error: 'Lieu inconnu.' }, 404);
     return kept(ctx, `curieux/${say.lang}/${place.slug}`, async () => json(curiousBlock(say, place, await readCurious(ctx, say, place), seconds()).text, 200, 600));
+  }
+  if (pathname.startsWith('/api/derniers/')) {
+    const place = placeOf(pathname.slice('/api/derniers/'.length));
+    if (!place) return json({ error: 'Lieu inconnu.' }, 404);
+    return json(weekBlock(say, place, (await reuse(ctx, `derniers/${dayOf(seconds())}`, () => weekOf(env.HISTORY, seconds()), 60 * MINUTE)).data, seconds()).text, 200, 600);
   }
   if (pathname.startsWith('/api/soir/')) {
     const place = placeOf(pathname.slice('/api/soir/'.length));

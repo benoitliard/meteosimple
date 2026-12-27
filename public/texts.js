@@ -147,6 +147,7 @@ export const TEXTS = {
   'Goéland arctique': ['Iceland Gull', 'Gaviota groenlandesa', 'النورس الأيسلندي'],
   'Lagopède des saules': ['Willow Ptarmigan', 'Lagópodo común', 'ترمجان الصفصاف'],
   'Le ciel de cette nuit est indisponible pour le moment.': ['Tonight’s sky is unavailable right now.', 'El cielo de esta noche no está disponible por ahora.', 'سماء الليلة غير متاحة حاليًا.'],
+  'Les derniers jours sont indisponibles pour le moment.': ['The past days are unavailable right now.', 'Los últimos días no están disponibles por ahora.', 'الأيام الماضية غير متاحة حاليًا.'],
   'La météo des montagnes est indisponible pour le moment.': ['Ski hill weather is unavailable right now.', 'El tiempo de las montañas no está disponible por ahora.', 'طقس الجبال غير متاح حاليًا.'],
   'Jaseur boréal': ['Bohemian Waxwing', 'Ampelis europeo', 'شمعي الجناح البوهيمي'],
   'Plectrophane des neiges': ['Snow Bunting', 'Escribano nival', 'درسة الثلج'],
