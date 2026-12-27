@@ -16,7 +16,7 @@ import { NAMES as TRENDS, RUNS_URL, daysOf, fortnightBlock, parseMidnight, readT
 import type { Layer, Trend } from './fortnight.ts';
 import { windAt } from '../public/wind.js';
 import { CHARGERS_URL, gasUrl, parseChargers, parseGas } from './energy.ts';
-import { collect, dayOf, pastOf, weekBlock, weekOf } from './history.ts';
+import { collect, dayOf, pastOf, pressureBlock, pressuresOf, weekBlock, weekOf } from './history.ts';
 import { dailyUrl, hourlyUrl, observedAt, parseDaily, parseHourly } from './observed.ts';
 import type { Observed } from './observed.ts';
 import { OUTAGE_VERSION_URL, outagesBlock, outagesMap, outagesUrl, parseOutages, parseVersion } from './outages.ts';
@@ -37,7 +37,7 @@ import type { Fall, Falls, Model, Plan } from './snow.ts';
 import { snowAt } from '../public/snow.js';
 import { download, hurried, unhurried, kept, message, reuse, seconds, shared, visitorOf } from './source.ts';
 import type { Asker, Copy } from './source.ts';
-import { DELAYS, MARINE_URL, PORTS, STATIONS_URL, parseMarine, parseSea, parseStations, portNear, seaUrl, stationsNear, SURGE, surgeAt, surgeTimes, surgesIn, tideAt, turnsOf, zoneNear } from './water.ts';
+import { DELAYS, MARINE_URL, NO_TIDE, PORTS, STATIONS_URL, parseMarine, parseSea, parseStations, portNear, seaUrl, stationsNear, SURGE, surgeAt, surgeTimes, surgesIn, tideAt, turnsOf, zoneNear } from './water.ts';
 import type { Tide } from './water.ts';
 import { ALERTS_URL, IQA_URL, airAt, airStation, airUrl, alertsAt, cityUrl, currentAt, iqaAt, parseAir, parseAlerts, parseCity, parseIqa } from './weather.ts';
 import type { Quality } from './weather.ts';
@@ -139,7 +139,7 @@ const readState = (ctx: Asker, port: string) => reuse(ctx, `mer/${port}`, async 
 /** Marée et état de la mer d'un port. L'état vaut seulement là où le modèle a un point. */
 async function readPort(ctx: Asker, port: string) {
   const source = DELAYS[port]?.from ?? port;
-  const [tide, state] = await Promise.all([orNull(readTide(ctx, source)), source === port ? orNull(readState(ctx, port)) : null]);
+  const [tide, state] = await Promise.all([NO_TIDE.has(port) ? null : orNull(readTide(ctx, source)), source === port ? orNull(readState(ctx, port)) : null]);
   return { turns: tide && tideAt(port, tide.data, seconds()), sea: state?.data ?? null };
 }
 
@@ -148,7 +148,7 @@ async function readSurge(ctx: Asker, port: string) {
   const run = (await shared(ctx, 'surcote', timesUrl(SURGE), 'xml', parseSnowRun, 10 * MINUTE)).data;
   if (seconds() - run > 36 * HOUR) throw new Error('calcul trop ancien');
   const times = surgeTimes(seconds());
-  const copy = await kept(ctx, `onde/${run}/${times[0]}`, async () => {
+  const copy = await kept(ctx, `onde2/${run}/${times[0]}`, async () => {
     const left = [...times.keys()];
     const list: { t: number; heights: Record<string, number | null> }[] = [];
     const work = async () => { for (let i = left.shift(); i !== undefined; i = left.shift()) { 
@@ -229,10 +229,10 @@ async function radarTile(ctx: Asker, t: number, spot: [number, number] | null, r
 
 /** Dernière image que le satellite et le réseau de foudre ont tous les deux. */
 const readSatellite = async (ctx: Asker) => Math.min(...(await Promise.all([shared(ctx, 'satellite', SATELLITE_URL, 'xml', lastTime, 3 * MINUTE), shared(ctx, 'foudre', FLASHES_URL, 'xml', lastTime, 3 * MINUTE)])).map(({ data }) => data));
-async function satelliteImage(ctx: Asker, kind: 'nuages' | 'foudre', t: number): Promise<Response> {
+async function satelliteImage(ctx: Asker, kind: 'nuages' | 'foudre', t: number, north: boolean): Promise<Response> {
   if (!isSeen(await readSatellite(ctx), t)) return json({ error: 'Heure non offerte.' }, 404);
   const type = kind === 'nuages' ? 'image/jpeg' : 'image/png';
-  return kept(ctx, `satellite/${kind}/${t}`, async () => new Response((await download(satelliteUrl(kind, t), type)).body, { headers: { ...HEADERS, 'content-type': type, 'cache-control': 'public, max-age=14400, immutable' } }));
+  return kept(ctx, `satellite/${north ? 'nord/' : ''}${kind}/${t}`, async () => new Response((await download(satelliteUrl(kind, t, north), type)).body, { headers: { ...HEADERS, 'content-type': type, 'cache-control': 'public, max-age=14400, immutable' } }));
 }
 
 /** Prix du matin. Avant leur publication, ceux de la veille servent, avec leur date. */
@@ -255,7 +255,7 @@ async function energy(ctx: Asker) {
 
 async function windGrid(ctx: Asker, run: number, t: number): Promise<Response> {
   if (!isBlowing((await readWinds(ctx)).data, run, t)) return json({ error: 'Heure non offerte.' }, 404);
-  return kept(ctx, `vent/${run}/${t}`, async () => {
+  return kept(ctx, `vent2/${run}/${t}`, async () => {
     const [speeds, directions] = await Promise.all((['Speed', 'Dir'] as const).map(async (kind) => parseTiff(await (await download(windUrl(kind, run, t), 'image/tiff')).arrayBuffer()))) as [Float32Array, Float32Array];
     return new Response(packWind(speeds, directions), { headers: { ...HEADERS, 'content-type': 'application/octet-stream', 'cache-control': 'public, max-age=21600, immutable' } });
   });
@@ -263,14 +263,14 @@ async function windGrid(ctx: Asker, run: number, t: number): Promise<Response> {
 
 async function smokeGrid(ctx: Asker, run: number, t: number): Promise<Response> {
   if (!isBlowing((await readSmoke(ctx)).data, run, t, SMOKE_EVERY)) return json({ error: 'Heure non offerte.' }, 404);
-  return kept(ctx, `fumee/${run}/${t}`, async () => new Response(packSmoke(parseTiff(await (await download(smokeUrl(run, t), 'image/tiff')).arrayBuffer())), {
+  return kept(ctx, `fumee2/${run}/${t}`, async () => new Response(packSmoke(parseTiff(await (await download(smokeUrl(run, t), 'image/tiff')).arrayBuffer())), {
     headers: { ...HEADERS, 'content-type': 'application/octet-stream', 'cache-control': 'public, max-age=21600, immutable' },
   }));
 }
 
 async function skyGrid(ctx: Asker, kind: SkyKind, run: number, t: number): Promise<Response> {
   if (!isBlowing((await readSky(ctx, kind)).data, run, t)) return json({ error: 'Heure non offerte.' }, 404);
-  return kept(ctx, `ciel/${kind}/${run}/${t}`, async () => new Response(packSky(kind, parseTiff(await (await download(skyUrl(kind, run, t), 'image/tiff')).arrayBuffer())), {
+  return kept(ctx, `ciel2/${kind}/${run}/${t}`, async () => new Response(packSky(kind, parseTiff(await (await download(skyUrl(kind, run, t), 'image/tiff')).arrayBuffer())), {
     headers: { ...HEADERS, 'content-type': 'application/octet-stream', 'cache-control': 'public, max-age=21600, immutable' },
   }));
 }
@@ -282,9 +282,9 @@ async function readSnow(ctx: Asker): Promise<Plan> {
 }
 const GRID_HEADERS = { ...HEADERS, 'content-type': 'application/octet-stream', 'cache-control': 'public, max-age=21600, immutable' };
 /** Total d'un modèle, gardé à part : plusieurs heures de la carte s'en servent. */
-const readTotal = async (ctx: Asker, model: Model, run: number, t: number, fall: Fall = 'neige') => new Float32Array(await (await kept(ctx, `${fall}/cumul/${model}/${run}/${t}`, async () => new Response(
+const readTotal = async (ctx: Asker, model: Model, run: number, t: number, fall: Fall = 'neige') => new Float32Array(await (await kept(ctx, `${fall}/cumul2/${model}/${run}/${t}`, async () => new Response(
   (model === 'mondial' ? smooth : (values: Float32Array) => values)(checkSnow(parseTiff(await (await download((fall === 'neige' ? snowUrl : rainTotalUrl)(model, run, t), 'image/tiff')).arrayBuffer()))).buffer as ArrayBuffer, { headers: GRID_HEADERS }))).arrayBuffer());
-const snowGrid = (ctx: Asker, plan: Plan, t: number) => kept(ctx, `neige/grille/${keyOf(plan)}/${t}`, async () => new Response(
+const snowGrid = (ctx: Asker, plan: Plan, t: number) => kept(ctx, `neige/grille2/${keyOf(plan)}/${t}`, async () => new Response(
   packSnow(await Promise.all(partsOf(plan, t).map(async ({ model, run, t: at, sign }) => ({ values: await readTotal(ctx, model, run, at), sign })))), { headers: GRID_HEADERS }));
 /** Neige à venir en un lieu : [heure, cm depuis `from`]. Toutes les 12 heures pendant 3 jours, puis chaque soir. */
 async function snowHere(ctx: Asker, { at }: Place) {
@@ -294,7 +294,7 @@ async function snowHere(ctx: Asker, { at }: Place) {
   return { from: plan.from, fineUntil: plan.fine + MODELS.fin.reach, steps };
 }
 
-/** Neige et pluie de chaque jour, lues une fois pour tous les lieux. Le Nord dépasse les grilles : inconnu. */
+/** Neige et pluie de chaque jour, lues une fois pour tous les lieux. */
 /** Tendance de tous les lieux à la fois : le calcul change une fois par jour. Une grille perdue laisse un trou ; plus de dix, et la lecture échoue. */
 async function readFortnight(ctx: Asker, { slug }: Place): Promise<Trend> {
   const run = (await shared(ctx, 'tendance', RUNS_URL, 'xml', parseMidnight, 60 * MINUTE)).data;
@@ -316,7 +316,7 @@ async function readFortnight(ctx: Asker, { slug }: Place): Promise<Trend> {
   return { run, values: Object.fromEntries(TRENDS.map((layer) => [layer, data[layer].map((all) => all?.[i] ?? null)])) as Trend['values'] };
 }
 async function readFalls(ctx: Asker, { slug }: Place): Promise<Falls> {
-  const { data } = await reuse(ctx, 'quantites', async () => {
+  const { data } = await reuse(ctx, 'quantites2', async () => {
     const whole = unhurried(ctx);
     const plan = await readSnow(whole);
     const ends = endsOf(plan.from);
@@ -338,7 +338,7 @@ async function readFalls(ctx: Asker, { slug }: Place): Promise<Falls> {
 async function readRival(ctx: Asker, rival: Rival, days: number[], slug: string): Promise<Compared> {
   const run = (await shared(ctx, `modele/${rival}`, rivalTimesUrl(rival), 'xml', parseSnowRun, 10 * MINUTE)).data;
   if (seconds() - run > 36 * HOUR) throw new Error('calcul trop ancien');
-  const copy = await kept(ctx, `modele/${rival}/${run}/${days[0]}`, async () => {
+  const copy = await kept(ctx, `modele2/${rival}/${run}/${days[0]}`, async () => {
     const points = slugs().map((one) => (placeOf(one) as Place).at);
     const values = await Promise.all(days.map(async (t) => (t > run + RIVALS[rival].reach ? null : sample(parseTiff(await (await download(rivalUrl(rival, run, t), 'image/tiff')).arrayBuffer()), points))));
     return json(values, 200, 21600);
@@ -353,7 +353,7 @@ async function readRain(ctx: Asker, rival: Rival, days: number[], at: number): P
   if (!rain) return null;
   const run = (await shared(ctx, `pluie/${rival}`, timesUrl(rain), 'xml', parseSnowRun, 10 * MINUTE)).data;
   if (seconds() - run > 36 * HOUR) throw new Error('calcul trop ancien');
-  const copy = await kept(ctx, `pluie/${rival}/${run}/${days[0]}`, async () => {
+  const copy = await kept(ctx, `pluie2/${rival}/${run}/${days[0]}`, async () => {
     const points = slugs().map((one) => (placeOf(one) as Place).at);
     // Au début du calcul, le total vaut zéro. Le premier jour ne commence jamais avant le dernier calcul.
     return json(await Promise.all(mornings(days).map(async (t) => (t > run + reach || t < run ? null : t === run ? points.map(() => 0) : sample(parseTiff(await (await download(rainUrl(rain, run, t), 'image/tiff')).arrayBuffer()), points, [-1, 3000])))), 200, 21600);
@@ -408,7 +408,7 @@ const readSki = (asker: Asker) => reuse(asker, `ski3/${MOUNTAINS.length}`, async
 async function cloudsAt(ctx: Asker, at: Point, t: number): Promise<number | null> {
   const { run, times } = (await readSky(ctx, 'nuages')).data;
   const hour = Math.round(t / HOUR) * HOUR;
-  if (!times.includes(hour) || at[1] > 52.9) return null;
+  if (!times.includes(hour)) return null;
   const grid = await skyGrid(ctx, 'nuages', run, hour);
   return grid.ok ? skyAt('nuages', new Uint8Array(await grid.arrayBuffer()), ...at) : null;
 }
@@ -490,7 +490,8 @@ async function route(request: Request, env: Env, ctx: Asker): Promise<Response> 
   if (pathname.startsWith('/api/derniers/')) {
     const place = placeOf(pathname.slice('/api/derniers/'.length));
     if (!place) return json({ error: 'Lieu inconnu.' }, 404);
-    return json(weekBlock(say, place, (await reuse(ctx, `derniers2/${dayOf(seconds())}`, () => weekOf(env.HISTORY, seconds()), 60 * MINUTE)).data, seconds()).text, 200, 600);
+    const [week, pressures] = await Promise.all([reuse(ctx, `derniers3/${dayOf(seconds())}`, () => weekOf(env.HISTORY, seconds()), 60 * MINUTE), orNull(reuse(ctx, 'pression48', () => pressuresOf(env.HISTORY, seconds()), 15 * MINUTE))]);
+    return json(weekBlock(say, place, week.data, seconds()).text + pressureBlock(say, place, pressures?.data ?? null, seconds()).text, 200, 600);
   }
   if (pathname.startsWith('/api/soir/')) {
     const place = placeOf(pathname.slice('/api/soir/'.length));
@@ -525,8 +526,8 @@ async function route(request: Request, env: Env, ctx: Asker): Promise<Response> 
   const [, run, t, column, row] = /^\/api\/radar\/(?:prevu\/(\d{10})\/)?(\d{10})\/(?:(\d)\/(\d)|tout)\.png$/.exec(pathname) ?? [];
   if (t) return radarTile(ctx, Number(t), column ? [Number(column), Number(row)] : null, run ? Number(run) : null);
   if (pathname === '/api/satellite') return json({ times: satelliteTimes(await readSatellite(ctx)) });
-  const [, shot, picture] = /^\/api\/satellite\/(nuages|foudre)\/(\d{10})\.(?:jpg|png)$/.exec(pathname) ?? [];
-  if (picture) return satelliteImage(ctx, shot as 'nuages' | 'foudre', Number(picture));
+  const [, up, shot, picture] = /^\/api\/satellite\/(nord\/)?(nuages|foudre)\/(\d{10})\.(?:jpg|png)$/.exec(pathname) ?? [];
+  if (picture) return satelliteImage(ctx, shot as 'nuages' | 'foudre', Number(picture), up !== undefined);
   if (pathname === '/api/essence') return kept(ctx, 'carte/essence', async () => json(await energy(ctx), 200, 900));
   if (pathname === '/api/vent') return json((await readWinds(ctx)).data, 200, 300);
   const [, blown, hour] = /^\/api\/vent\/(\d{10})\/(\d{10})\.bin$/.exec(pathname) ?? [];

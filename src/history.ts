@@ -1,6 +1,6 @@
 // Historique des stations d'Environnement Canada dans D1 : relevé chaque heure, lu par le serveur MCP et la section « Derniers jours ».
 import { titled } from './curious.ts';
-import { html, missing as unknown } from './html.ts';
+import { html, icon, missing as unknown } from './html.ts';
 import type { Html } from './html.ts';
 import { clock } from './lang.ts';
 import type { Say } from './lang.ts';
@@ -126,6 +126,38 @@ export async function weekOf(db: D1Database, now: number): Promise<Week[]> {
     found.set(id, one);
   }
   return [...found.values()];
+}
+
+const PRESSED = 48; // heures
+export interface Pressed { name: string; at: Point; points: [t: number, kpa: number][] }
+/** Pression des 48 dernières heures, toutes les stations : une seule lecture sert à tous les lieux. */
+export async function pressuresOf(db: D1Database, now: number): Promise<Pressed[]> {
+  const { results } = await db.prepare(`SELECT s.name, s.lon, s.lat, json_group_array(json_array(h.t, h.pressure)) AS points
+    FROM stations s CROSS JOIN hours h ON h.station = s.id AND h.t > ? AND h.pressure IS NOT NULL GROUP BY s.id`).bind(now - PRESSED * HOUR).all<{ name: string; lon: number; lat: number; points: string }>();
+  return results.map(({ name, lon, lat, points }) => ({ name, at: [lon, lat], points: (JSON.parse(points) as [number, number][]).sort((a, b) => a[0] - b[0]).map(([t, hpa]) => [t, hpa / 10]) }));
+}
+const STEADY = 0.1; // kPa en 3 h : en dessous, la pression est stable
+/** Courbe de la pression, sous « Derniers jours ». Rien, plutôt qu'une courbe trouée ou ancienne. */
+export function pressureBlock(say: Say, place: Place, list: Pressed[] | null, now: number): Html {
+  const near = (list ?? []).filter(({ points }) => points.length >= PRESSED / 2 && now - (points.at(-1)?.[0] ?? 0) < 3 * HOUR)
+    .map((one) => ({ ...one, away: distance(place.at, one.at) })).filter(({ away }) => away <= REACH).sort((a, b) => a.away - b.away)[0];
+  if (!near) return html``;
+  const { points } = near;
+  const [last, value] = points.at(-1) as [number, number];
+  const before = points.find(([t]) => t === last - 3 * HOUR)?.[1];
+  const change = before === undefined ? null : Math.round((value - before) * 10) / 10;
+  const kpa = (v: number) => say('{v} kPa', { v: say.number(v, 1) });
+  const said = [say('{v} à {hour}.', { v: kpa(value), hour: clock(say, zoneOf(place.at), now).hour(last) }), change !== null && (Math.abs(change) < STEADY ? say('Stable depuis 3 h.') : say(change > 0 ? 'Elle monte : {v} de plus en 3 h.' : 'Elle descend : {v} de moins en 3 h.', { v: kpa(Math.abs(change)) }))].filter(Boolean).join(' ');
+  const all = points.map(([, v]) => v);
+  const [low, high] = [Math.min(...all), Math.max(...all)];
+  const range = Math.max(high - low, 0.5); // une petite variation ne doit pas ressembler à une falaise
+  const start = now - PRESSED * HOUR;
+  const at = (n: number) => Math.round(n * 10) / 10;
+  const path = points.map(([t, v], i) => `${i && t - (points[i - 1]?.[0] ?? 0) <= 3 * HOUR ? 'L' : 'M'}${at((t - start) / (PRESSED * HOUR) * 480)} ${at(94 - (v - low) / range * 88)}`).join('');
+  return html`<div><h3>${say('Pression')}</h3><p class="trend-now">${change !== null && icon(Math.abs(change) < STEADY ? 'level' : change > 0 ? 'up' : 'down')}${said}</p>
+<div class="pressure" dir="ltr" aria-hidden="true"><span>${kpa(high)}</span><svg viewBox="0 0 480 100" preserveAspectRatio="none"><path class="middle" d="M240 0V100"/><path d="${path}"/></svg><span>${kpa(low)}</span>
+<div class="ends">${[48, 24].map((n) => html`<span>${say('il y a {n} h', { n })}</span>`)}<span>${say('maintenant')}</span></div></div>
+<p class="soft">${say('Une baisse annonce souvent du mauvais temps, et une hausse, du beau temps.')} ${say('Ramenée au niveau de la mer. Station {name}, à {km} km.', { name: titled(near.name.replace(/\s*\(.*\)$/, '')), km: say.number(near.away) })}</p></div>`;
 }
 
 /** Fragment lu par public/app.js. Une seule station par tableau : mêler deux endroits tromperait. */

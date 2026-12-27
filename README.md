@@ -14,6 +14,7 @@ En ligne : **[meteosimple.org](https://meteosimple.org)**
 - **Ciel ce soir :** planètes visibles à l'œil nu, nuages prévus et chances d'aurores boréales.
 - **Ski :** page `/ski` et section des lieux à moins de 120 km d'une montagne, de la mi-novembre à la fin d'avril. Neige à venir d'ici 3 et 7 jours, neige au sol mesurée à proximité, température et vent. Sur la carte, une boîte par montagne sépare la neige tombée en 24 h de la neige prévue. Pistes ouvertes de 26 des 66 montagnes, avec la neige tombée en 24 h et la couverture quand la station les donne, lues sur leur site une fois l'heure, de 5 h à 22 h. Ailleurs, le nom mène au site de la montagne.
 - **Derniers jours :** maximum, minimum, pluie, rafale et neige au sol des sept derniers jours complets, à la station la plus proche, si elle est à moins de 40 km.
+- **Pression :** flèche selon la tendance, et courbe des 48 dernières heures à la station la plus proche.
 - **Pour les curieux :** records du jour, neige au sol et accord entre quatre modèles, pour la température et les précipitations.
 - **Carte à onglets :** radar avec la prochaine heure, satellite et foudre, neige à venir jusqu'à 10 jours, montagnes de ski en saison, température, nuages et vent prévus, circulation (avec le prix de l'essence et les bornes de recharge, à cocher), pannes d'électricité, séismes, cours d'eau avec les courants du Saint-Laurent, feux et fumée, et oiseaux. Un bouton l'agrandit à toute la fenêtre. L'onglet « Feux et fumée » réunit la fumée prévue près du sol, les foyers vus par satellite et les interdictions du Québec.
 - **Oiseaux :** où et quand dix-neuf espèces passent au Québec, par demi-mois. La liste suit la période et l'endroit choisis : elle retire les espèces presque jamais notées. C'est une moyenne de 2021 à 2025, pas un suivi en direct.
@@ -23,7 +24,7 @@ En ligne : **[meteosimple.org](https://meteosimple.org)**
 - **Mesures :** humidité, pression, visibilité, plafond des nuages et extrêmes de la veille, si une station les mesure à moins de 25 km.
 - **Eau :** niveau et débit des cours d'eau, météo maritime et marées estimées, là où elles ont du sens.
 - **Fleuve :** page `/fleuve`. Carte des vagues, des courants, des glaces, de la température de l'eau et du vent, bulletins maritimes d'amont en aval, marées par port et bouées de l'Observatoire global du Saint-Laurent. Le navigateur lit la liste des bouées directement à la source, car elle refuse notre serveur.
-- **Lune :** phase, lever, coucher et prochaine pleine lune.
+- **Lune :** phase, lever, coucher et prochaines nouvelle et pleine lunes.
 - **Favoris :** la liste des lieux gardés passe en haut de l'accueil.
 - **Quatre langues :** français, anglais (`/en`), espagnol (`/es`) et arabe (`/ar`, de droite à gauche).
 
@@ -122,10 +123,9 @@ En local, remplace `--remote` par `--local`. Les mesures à l'heure restent un a
 - L'onde de tempête vient du modèle GDSPS d'Environnement Canada, toutes les 3 heures sur 3 jours. La page du fleuve et les lieux avec marée la montrent à partir de 40 cm. **Ce n'est pas un risque d'inondation.** L'indice officiel de submersion côtière n'est pas utilisé : du 28 novembre au 26 décembre 2026, aucun fichier n'y venait du bureau du Québec.
 - L'espagnol et l'arabe attendent la relecture d'une personne qui parle la langue.
 - Les heures de marée sont estimées à environ 30 minutes près, d'après un modèle d'Environnement Canada. **Elles ne servent pas à la navigation.**
-- À Québec, à Neuville, à Portneuf et au Saguenay, le modèle s'arrête avant la ville. L'heure vient du point le plus proche, plus un retard mesuré sur 30 jours. En amont de Portneuf et aux Îles-de-la-Madeleine, la marée n'est pas montrée.
-- La carte ne couvre pas encore le Nunavik. Aux Îles-de-la-Madeleine, le radar ne porte pas : le site le dit.
+- À Québec, à Neuville, à Portneuf et au Saguenay, le modèle s'arrête avant la ville. L'heure vient du point le plus proche, plus un retard mesuré sur 30 jours. En amont de Portneuf et au Nunavik, la marée n'est pas montrée. Aux Îles-de-la-Madeleine non plus : l'estimation se trompe jusqu'à une heure. La page y donne les vagues, l'eau, la glace et l'onde de tempête.
+- La carte couvre le Nunavik, mais aucun radar ne voit au nord du 51e parallèle : elle s'ouvre là-bas sur le satellite. Aux Îles-de-la-Madeleine, le radar ne porte pas non plus : le site le dit.
 - Les foyers viennent de satellites : les nuages en cachent, et un point chaud est parfois un brûlage agricole ou une usine. La liste officielle des feux est celle de la [SOPFEU](https://sopfeu.qc.ca/).
-- Les lacs de l'Ontario ne sont pas dessinés.
 - Pour une décision de sécurité, consulte la source officielle : [meteo.gc.ca](https://meteo.gc.ca), [Québec 511](https://www.quebec511.info/fr/) ou les autorités locales.
 
 ## Sources et licences

@@ -22,7 +22,7 @@ import { BUOY_FRESH } from './sea.ts';
 import type { Buoy } from './sea.ts';
 import { message } from './source.ts';
 import type { Copy } from './source.ts';
-import { PORTS, RIVER, portNear, stationsNear, zoneNear, zonesOf } from './water.ts';
+import { NO_TIDE, PORTS, RIVER, portNear, stationsNear, zoneNear, zonesOf } from './water.ts';
 import type { Station, Turn, Zone } from './water.ts';
 import { airRisk, iqaLevel, alertsAt, currentAt, isRecent } from './weather.ts';
 import type { Quality, Alert, City } from './weather.ts';
@@ -221,14 +221,14 @@ export function createMcp(reads: Reads, origin: string, clock = () => Math.floor
   async function tide(place: Place) {
     const now = clock();
     const port = portNear(place.at);
-    if (!port) return { maree: 'aucune ici', note: 'Aucun point de marée connu près de ce lieu. En amont de Portneuf et aux Îles-de-la-Madeleine, la marée n’est pas estimée.' };
+    if (!port) return { maree: 'aucune ici', note: 'Aucun point de marée connu près de ce lieu. En amont de Portneuf et au Nunavik, la marée n’est pas estimée.' };
     const [name, lon, lat] = PORTS[port] as [string, number, number];
     const when = timeIn(zoneOf([lon, lat]));
     const { turns, sea } = await reads.tide(port);
     const coming = turns?.findIndex(({ t }) => t > now) ?? -1;
     return {
       port: name,
-      maree: !turns || coming < 0 ? unknown('marée indisponible') : {
+      maree: NO_TIDE.has(port) ? unknown('l’estimation se trompe parfois d’une heure aux Îles : voir https://www.marees.gc.ca') : !turns || coming < 0 ? unknown('marée indisponible') : {
         sens: turns[coming]?.high ? 'monte' : 'baisse',
         prochaines: turns.slice(coming, coming + 4).map(({ t, high, height }, i) => { const before = turns[coming + i - 1]; return { type: high ? 'pleine mer' : 'basse mer', vers: when(Math.round(t / 600) * 600), ecart_m: before ? round(Math.abs(height - before.height)) : null }; }),
       },

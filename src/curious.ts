@@ -142,8 +142,7 @@ export const perDay = (totals: (number | null)[]) => totals.slice(1).map((end, i
 /** Une valeur par lieu : une seule lecture sert à tout le Québec. */
 export function sample(values: Float32Array, points: Point[], [least, most]: [number, number] = [-80, 60]): number[] {
   return points.map(([lon, lat]) => {
-    // Le Nord dépasse la grille.
-    if (lat > 52.9 || lon < -80.9 || lon > -56.1) return Number.NaN;
+    if (lat > 62.9 || lon < -80.9 || lon > -56.1) return Number.NaN;
     const value = mixAt(values, lon, lat, (degrees: number) => degrees);
     if (!(value > least && value < most)) throw new Error('valeur impossible');
     return Math.round(value * 10) / 10;
@@ -205,7 +204,7 @@ ${top.length > 0 && html`<p><strong>${say('Où elle a le plus monté au Québec 
 <tbody>${list.map(({ rival, values }) => html`<tr><th scope="row">${full ? html`<a class="out" href="https://eccc-msc.github.io/open-data/${say.official}/msc-data/${RIVALS[rival].page}/" rel="noopener">${RIVALS[rival].name}${icon('out')}</a> <span class="soft">${say(RIVALS[rival].about)}</span>` : RIVALS[rival].name}</th>${known.days.map((_, i) => html`<td>${values[i] == null ? '–' : say.number(values[i])}</td>`)}</tr>`)}
 <tr class="gap"><th scope="row">${say('Écart')}</th>${known.days.map((_, i) => html`<td>${gap(i)}</td>`)}</tr></tbody></table></div>`;
   };
-  const models = html`<section class="wide"><h3>${say('Les modèles sont-ils d’accord ?')}</h3>${shown.length < 2 ? missing(say(place.at[1] > 52.9 ? 'Cette comparaison ne va pas encore jusqu’ici.' : 'La comparaison des modèles ne se charge pas.'))
+  const models = html`<section class="wide"><h3>${say('Les modèles sont-ils d’accord ?')}</h3>${shown.length < 2 ? missing(say('La comparaison des modèles ne se charge pas.'))
     : html`<p class="soft">${say('Température prévue vers {hour}, en °C.', { hour: time.hour(known.days[0] as number) })}</p>
 ${rows(say('Comparaison des modèles'), shown.map(({ rival, temps }) => ({ rival, values: temps })), 1, true)}
 ${wet.length > 1 && html`<p class="soft">${say('Pluie et neige fondue, en mm, de {hour} à la même heure le lendemain. Pour la neige, 1 mm donne environ 1 cm. GEML n’en donne pas.', { hour: time.hour((known.days[0] as number) - 6 * HOUR) })}</p>

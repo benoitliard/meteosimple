@@ -127,7 +127,7 @@ function style(places, box) {
   return {
     version: 8,
     sources: {
-      land: { type: 'geojson', data: new URL('land.json?v=2', import.meta.url).href, tolerance: 0.3 },
+      land: { type: 'geojson', data: new URL('land.json?v=4', import.meta.url).href, tolerance: 0.3 },
       places: { type: 'geojson', data: { type: 'FeatureCollection', features: places.map(({ name, rank, at }) => ({ type: 'Feature', properties: { name, rank }, geometry: { type: 'Point', coordinates: at } })) } },
       marks: { type: 'geojson', data: EMPTY },
       cameras: { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 44 },

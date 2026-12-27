@@ -29,6 +29,8 @@ button:disabled { opacity: .5; cursor: default; }
 .icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .top, main, footer, #soutien { max-width: 680px; margin: 0 auto; padding: 0 16px; }
 .top { display: flex; justify-content: space-between; align-items: center; padding-top: env(safe-area-inset-top); }
+.tongue { display: flex; align-items: center; gap: 6px; height: 44px; margin-inline-start: auto; padding: 0 10px; font-size: 16px; white-space: nowrap; }
+.tongue .icon { width: 20px; height: 20px; }
 .burger { display: grid; place-items: center; width: 44px; height: 44px; margin-inline-end: -10px; }
 .brand { display: inline-flex; align-items: center; min-height: 48px; font-weight: 700; text-decoration: none; }
 h2 { margin: 0 0 10px; font-size: 22px; line-height: 1.2; }
@@ -37,13 +39,12 @@ main, .side, #here { display: grid; grid-template-columns: minmax(0, 1fr); align
 .panel { min-width: 0; padding: 18px 20px; background: var(--page); border-radius: var(--round); overflow: clip; scroll-margin-top: 12px; }
 
 /* Menu : il s'ouvre sans JavaScript */
-#menu { position: fixed; inset: calc(50px + env(safe-area-inset-top)) auto auto; inset-inline-end: max(12px, 50vw - 328px); width: min(300px, 100vw - 24px); max-height: calc(100dvh - 70px - env(safe-area-inset-top)); padding: 8px; overflow: auto; overscroll-behavior: contain; color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: var(--round); }
-#menu::backdrop { background: rgb(10 16 22 / .35); }
-#menu a { display: flex; justify-content: space-between; align-items: center; min-height: 46px; padding: 0 12px; text-decoration: none; border-radius: 10px; }
-#menu a:hover, #menu [aria-current] { background: var(--ground); }
-#menu [aria-current] { font-weight: 700; }
-#menu .icon { width: 20px; height: 20px; }
-#menu .langs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.drop { position: fixed; inset: calc(50px + env(safe-area-inset-top)) auto auto; inset-inline-end: max(12px, 50vw - 328px); width: min(300px, 100vw - 24px); max-height: calc(100dvh - 70px - env(safe-area-inset-top)); padding: 8px; overflow: auto; overscroll-behavior: contain; color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: var(--round); }
+.drop::backdrop { background: rgb(10 16 22 / .35); }
+.drop a { display: flex; justify-content: space-between; align-items: center; min-height: 46px; padding: 0 12px; text-decoration: none; border-radius: 10px; }
+.drop a:hover, .drop [aria-current] { background: var(--ground); }
+.drop [aria-current] { font-weight: 700; }
+.drop .icon { width: 20px; height: 20px; }
 .lead { padding: 16px 0 6px; font-size: 32px; line-height: 1.15; text-wrap: balance; }
 .soft { color: var(--soft); font-size: 15px; }
 .small { font-size: 14px; }
@@ -125,6 +126,8 @@ footer p + p { margin-top: 8px; }
 .tiles dd span { display: block; }
 .tiles div:has(.moon):nth-child(odd) { grid-column: 1 / -1; } /* la tuile la plus longue, seule sur sa rangée */
 .ahead { padding-top: 4px; font-size: 20px; font-weight: 700; text-wrap: balance; }
+.tiles dd span .icon, .trend-now .icon { display: inline-block; width: 17px; height: 17px; margin: 0; margin-inline-end: 4px; vertical-align: -3px; color: var(--water); stroke-width: 2.6; }
+[dir=rtl] .tiles dd span .icon, [dir=rtl] .trend-now .icon { transform: scaleX(-1); }
 .tiles .moon { grid-row: 1 / 3; width: 22px; height: 22px; margin-inline-start: -1px; }
 
 /* Prochaines heures : une mesure à la fois */
@@ -162,6 +165,10 @@ footer p + p { margin-top: 8px; }
 .hourly:has([value=rain]:checked) :is(.chart, .key, .from):not(.of-rain),
 .hourly:has([value=wind]:checked) :is(.chart, .key):not(.of-wind) { display: none; }
 .hourly:not(:has([value=wind]:checked)) .hours li { height: 190px; }
+.pressure { margin: 8px 0; font-size: 13px; }
+.pressure svg { display: block; width: 100%; height: 90px; margin: 2px 0; }
+.pressure path { fill: none; stroke: var(--water); stroke-width: 2.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.pressure .middle { stroke: var(--line, currentColor); stroke-width: 1; opacity: .4; }
 #quatorze .hours li { height: 350px; gap: 0; }
 #fortnight { min-height: 480px; }
 .chart.trend { top: 66px; }
@@ -384,7 +391,7 @@ select.bird { min-height: 44px; margin: 12px 0 0; font-weight: 700; }
 /* Grand écran : le temps d'un côté, la carte et le terrain de l'autre */
 @media (min-width: 1000px) {
   body:has(.place:not([hidden]), .slopes) :is(.top, main, footer, #soutien) { max-width: 1120px; }
-  body:has(.place:not([hidden]), .slopes) #menu { inset-inline-end: max(12px, 50vw - 548px); }
+  body:has(.place:not([hidden]), .slopes) .drop { inset-inline-end: max(12px, 50vw - 548px); }
   .place, #here.place { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
   .slopes { display: block; columns: 2; column-gap: 16px; }
   .slopes > .whole { column-span: all; margin-bottom: 16px; }

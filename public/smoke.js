@@ -2,7 +2,7 @@
 import { latOf, yOf } from './geo.js';
 
 /** Boîte : [ouest, sud, est, nord]. Même grille que le vent. */
-export const SMOKE = { box: [-81, 41.5, -56, 53], cols: 300, rows: 200 };
+export const SMOKE = { box: [-81, 41.5, -56, 63], cols: 300, rows: 374 };
 export const SMOKE_BYTES = SMOKE.cols * SMOKE.rows;
 /** Un octet par case : (octet / 8)², en µg/m³ de particules fines. Précis dans l'air pur, jusqu'à 1 016 dans la fumée dense. */
 export const packed = (value) => Math.min(255, Math.round(Math.sqrt(Math.max(0, value)) * 8));

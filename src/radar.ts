@@ -43,8 +43,10 @@ export function satelliteTimes(latest: number): number[] {
 }
 /** Une page ouverte peut encore lire les images d'il y a trois heures. */
 export const isSeen = (latest: number, t: number): boolean => t % 600 === 0 && t <= latest && latest - t <= 3 * 3600;
-export const satelliteUrl = (kind: 'nuages' | 'foudre', t: number) => `${GEOMET}&request=GetMap&layers=${kind === 'nuages' ? SKY_LAYER : FLASHES}&styles=&crs=EPSG:3857`
-  + `&bbox=${GRID.west},${GRID.north - GRID.rows * GRID.size},${GRID.west + GRID.columns * GRID.size},${GRID.north}&width=1120&height=840`
+/** Image du Nunavik, plus au nord et plus haute. Mêmes valeurs dans public/map.js. */
+export const NORTH = { north: 9_200_000, rows: 4 };
+export const satelliteUrl = (kind: 'nuages' | 'foudre', t: number, up = false, { north, rows } = up ? NORTH : GRID) => `${GEOMET}&request=GetMap&layers=${kind === 'nuages' ? SKY_LAYER : FLASHES}&styles=&crs=EPSG:3857`
+  + `&bbox=${GRID.west},${north - rows * GRID.size},${GRID.west + GRID.columns * GRID.size},${north}&width=1120&height=${rows * 280}`
   + `&format=${kind === 'nuages' ? 'image/jpeg' : 'image/png&transparent=true'}&time=${iso(t)}`;
 
 /** Heure du calcul le plus récent. */

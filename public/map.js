@@ -3,7 +3,7 @@
 import { BIRDS, BIRD_BOX, BIRD_SCALE, PERIODS, bestMonths, birdColors, birdOf, daysOf, oneIn, parseBirds, periodOf, seasonOf, shareAt } from './birds.js';
 import { cameraPage, openCamera } from './camera.js';
 import { AROUND, cheapest, energyMarks, nearestFast, readEnergy, routeTo } from './energy.js';
-import { DRAWN_WEST, LAND, latOf, lonOf, xOf, yOf } from './geo.js';
+import { LAND, NO_RADAR, latOf, lonOf, xOf, yOf } from './geo.js';
 import { base, lang, locale, shown, tr } from './lang.js';
 import { tint, typesOf } from './nextradar.js';
 import { NEAR, lately, parseQuakes, quakesNear, quakesUrl } from './quakes.js';
@@ -14,6 +14,7 @@ import { SMOKE_BYTES, SMOKE_LEVELS, SMOKE_SCALE, isInside, kmBetween, smokeAt, s
 import { GRID_BYTES, SCALE, fromOf, windAt, windColors } from './wind.js';
 
 const GRID = { west: -9_000_000, north: 7_100_000, size: 700_000, columns: 4, rows: 3 }; // mêmes valeurs dans src/radar.ts
+const NORTH = { north: 9_200_000, rows: 4 }; // image du satellite pour le Nunavik
 const SIDE = 960; // km EPSG:3857 et pixels d'une image radar : 1 px par km, la précision de la source
 const WIDE = 380_000; // m : première vue du radar et du vent
 const CLOSE = 90_000; // m : vue des routes, avec le bouton « Revenir à »
@@ -54,7 +55,7 @@ const LEGENDS = {
   charger: [['borne rapide', 'plug-fast'], ['borne de niveau 2', 'plug-slow']],
   water: [['normal', 'water-normal'], ['en surveillance', 'water-watch'], ['inondation mineure', 'water-minor'], ['moyenne', 'water-medium'], ['majeure', 'water-major'], ['état inconnu', 'water-unknown']],
 };
-const BIG = ['montreal', 'quebec', 'gatineau', 'sherbrooke', 'trois-rivieres', 'saguenay', 'rimouski', 'gaspe', 'sept-iles', 'les-iles-de-la-madeleine', 'rouyn-noranda', 'val-d-or', 'baie-comeau', 'riviere-du-loup', 'la-tuque', 'mont-laurier', 'chibougamau', 'matane', 'drummondville', 'saint-georges', 'roberval', 'la-malbaie', 'mont-tremblant', 'victoriaville', 'granby', 'montmagny', 'amos', 'havre-saint-pierre', 'laval', 'longueuil', 'levis', 'saint-jerome', 'joliette', 'saint-hyacinthe', 'sorel-tracy', 'thetford-mines', 'magog', 'alma', 'shawinigan', 'baie-saint-paul', 'saint-jean-sur-richelieu', 'salaberry-de-valleyfield'];
+const BIG = ['montreal', 'quebec', 'gatineau', 'sherbrooke', 'trois-rivieres', 'saguenay', 'rimouski', 'gaspe', 'sept-iles', 'les-iles-de-la-madeleine', 'rouyn-noranda', 'val-d-or', 'baie-comeau', 'riviere-du-loup', 'la-tuque', 'mont-laurier', 'chibougamau', 'matane', 'drummondville', 'saint-georges', 'roberval', 'la-malbaie', 'mont-tremblant', 'victoriaville', 'granby', 'montmagny', 'amos', 'havre-saint-pierre', 'laval', 'longueuil', 'levis', 'saint-jerome', 'joliette', 'saint-hyacinthe', 'sorel-tracy', 'thetford-mines', 'magog', 'alma', 'shawinigan', 'baie-saint-paul', 'saint-jean-sur-richelieu', 'salaberry-de-valleyfield', 'kuujjuaq', 'kuujjuarapik', 'inukjuak', 'puvirnituq', 'salluit', 'ivujivik', 'akulivik', 'umiujaq', 'kangiqsujuaq', 'quaqtaq', 'kangirsuk', 'aupaluk', 'tasiujaq', 'kangiqsualujjuaq', 'schefferville', 'chisasibi', 'fermont'];
 const DIRECTIONS = ['du nord', 'du nord-est', 'de l’est', 'du sud-est', 'du sud', 'du sud-ouest', 'de l’ouest', 'du nord-ouest'];
 const TOWARDS = ['vers le nord', 'vers le nord-est', 'vers l’est', 'vers le sud-est', 'vers le sud', 'vers le sud-ouest', 'vers l’ouest', 'vers le nord-ouest'];
 const PLAY = 'M6 4.5v15l13-7.5z';
@@ -103,7 +104,7 @@ const lasting = (read) => {
   };
 };
 /** Terre de la carte : le fichier est déjà dans le navigateur. Sans elle, les courants s'affichent quand même. */
-const readLand = once(async () => (await get('/land.json?v=2')).features.find(({ properties }) => properties.kind === 'land').geometry.coordinates);
+const readLand = once(async () => (await get('/land.json?v=4')).features.find(({ properties }) => properties.kind === 'land').geometry.coordinates);
 const readPlaces = once(() => get('/places.json'));
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
@@ -234,14 +235,16 @@ function openSheet(marks) {
 export function start(section) {
   const { slug, name, zone: timeZone } = section.dataset;
   const [lon, lat] = [Number(section.dataset.lon), Number(section.dataset.lat)];
-  if (lon < LAND.west || lon > LAND.east || lat > LAND.north - 1) {
+  if (lon < LAND.west || lon > LAND.east || lat > LAND.north - 0.3) {
     section.replaceChildren(node('p', {}, tr('La carte ne va pas encore jusqu’ici.')));
     return () => {};
   }
   const [x, y] = [xOf(lon), yOf(lat)];
+  const picture = lat > NO_RADAR - 1 ? NORTH : GRID;
   const radar = createRadar(x, y, slug);
   const river = section.dataset.view === 'river'; // page du fleuve : d'autres couches, et une vue plus large
-  const layers = river ? RIVER_LAYERS : LAYERS.filter(([key]) => key !== 'ski' || 'ski' in section.dataset); // le ski a sa saison
+  const north = lat > NO_RADAR; // ni radar, ni routes, ni montagnes de ski : ces onglets seraient toujours vides
+  const layers = river ? RIVER_LAYERS : LAYERS.filter(([key]) => (key !== 'ski' || 'ski' in section.dataset) && !(north && ['radar', 'roads', 'ski'].includes(key))); // le ski a sa saison
   const first = river ? RIVER : WIDE;
   const limits = river ? RIVER_LIMITS : [LAND.west, LAND.south, LAND.east, LAND.north];
   /** Vue de `size` m autour du lieu, glissée au besoin pour rester dans les limites. */
@@ -365,7 +368,7 @@ export function start(section) {
     read(t) {
       const { grids, bytes, form: Form } = this;
       if (!grids.has(t)) {
-        grids.set(t, get(`${this.url}/${this.key}/${t}.bin?v=2`, 'arrayBuffer').then((buffer) => {
+        grids.set(t, get(`${this.url}/${this.key}/${t}.bin?v=3`, 'arrayBuffer').then((buffer) => {
           if (buffer.byteLength !== bytes) throw new Error('grille inattendue');
           return new Form(buffer);
         }).catch((error) => { grids.delete(t); throw error; }));
@@ -531,18 +534,18 @@ export function start(section) {
         const load = async () => {
           const [clouds, flashes] = await Promise.all([['nuages', 'jpg'], ['foudre', 'png']].map(async ([kind, type]) => {
             const image = new Image();
-            image.src = `/api/satellite/${kind}/${t}.${type}`;
+            image.src = `/api/satellite/${picture === NORTH ? 'nord/' : ''}${kind}/${t}.${type}`;
             await image.decode();
             return image;
           }));
-          const canvas = node('canvas', { width: WHOLE.side, height: 840 });
+          const canvas = node('canvas', { width: WHOLE.side, height: picture.rows * 280 });
           const c = canvas.getContext('2d', { willReadFrequently: true });
           c.drawImage(flashes, 0, 0);
           // Éclair le plus proche, lu avant de dessiner les nuages dessous.
           const { data } = c.getImageData(0, 0, canvas.width, canvas.height);
           const km = Math.cos(lat * Math.PI / 180) * WHOLE.km; // la projection agrandit le nord
           let nearest = Infinity;
-          for (let i = 3; i < data.length; i += 4) if (data[i]) nearest = Math.min(nearest, Math.hypot((i >> 2) % canvas.width - (x - GRID.west) / 1000 / WHOLE.km, Math.floor((i >> 2) / canvas.width) - (GRID.north - y) / 1000 / WHOLE.km) * km);
+          for (let i = 3; i < data.length; i += 4) if (data[i]) nearest = Math.min(nearest, Math.hypot((i >> 2) % canvas.width - (x - GRID.west) / 1000 / WHOLE.km, Math.floor((i >> 2) / canvas.width) - (picture.north - y) / 1000 / WHOLE.km) * km);
           c.globalCompositeOperation = 'destination-over';
           c.drawImage(clouds, 0, 0);
           return Object.assign(canvas, { nearest });
@@ -551,7 +554,7 @@ export function start(section) {
         return this.frames.get(t);
       },
       show(t, frame) {
-        basemap.setRadar(frame, timer ? FADE : 0, [lonOf(GRID.west), latOf(GRID.north - GRID.rows * GRID.size), lonOf(GRID.west + GRID.columns * GRID.size), latOf(GRID.north)], 1);
+        basemap.setRadar(frame, timer ? FADE : 0, [lonOf(GRID.west), latOf(picture.north - picture.rows * GRID.size), lonOf(GRID.west + GRID.columns * GRID.size), latOf(picture.north)], 1);
         const { nearest } = frame;
         const flash = nearest < 300 ? tr('Éclair le plus proche de {name} : {n} km.', { name, n: plain(Math.max(1, nearest)) }) : tr('Aucun éclair à moins de 300 km de {name}.', { name });
         status.textContent = `${flash} ${tr('Image prise il y a {n} min', { n: Math.max(0, Math.round((seconds() - t) / 60)) })}.`;
@@ -820,7 +823,7 @@ export function start(section) {
       return;
     }
     const notes = {
-      smoke: [`${tr('Fumée des feux de forêt près du sol, prévue par Environnement Canada. Touche la carte pour lire un autre endroit. Les foyers datent de deux jours au plus, et les nuages en cachent.')} ${tr('Ta municipalité peut avoir ses propres règles. Avant de faire un feu, vérifie :')} `, node('a', { href: 'https://sopfeu.qc.ca/', rel: 'noopener' }, 'SOPFEU'), '.'],
+      smoke: [`${tr('Fumée des feux de forêt près du sol, prévue par Environnement Canada. Touche la carte pour lire un autre endroit. Les foyers datent de deux jours au plus, et les nuages en cachent.')} ${tr('Ta municipalité peut avoir ses propres règles. Avant de faire un feu, vérifie :')} `, node('a', { href: 'https://sopfeu.qc.ca/', rel: 'noopener' }, 'SOPFEU'), '. ', `${tr('Selon la SOPFEU :')} `, node('a', { href: 'https://sopfeu.qc.ca/prevention/danger-incendie/', rel: 'noopener' }, tr('danger d’incendie')), tr(', '), node('a', { href: 'https://sopfeu.qc.ca/carte/', rel: 'noopener' }, tr('feux en cours')), '.'],
       satellite: [tr('Nuages vus par le satellite GOES-Est. Bleu, puis jaune : des sommets très froids, donc très hauts. La nuit, l’image vient de la chaleur des nuages. Foudre : réseau canadien de détection.')],
       ski: [`${tr('Ligne blanche : la neige tombée en 24 h, selon la station. Un tiret : la station ne le dit pas. Lignes bleues : le total prévu par Environnement Canada, à partir de maintenant. Un point bleu est une montagne : approche la carte pour voir sa boîte.')} ${tr('Nous prenons les pistes ouvertes, la neige tombée et la couverture sur le site des stations qui permettent la lecture automatique.')} `, node('a', { href: `${base}/ski` }, tr('Toutes les montagnes de ski')), '.'],
       radar: [tr('Sans couleur, le radar ne détecte rien, ou la zone est hors de sa portée.')],
@@ -836,7 +839,7 @@ export function start(section) {
       bar.style.background = `linear-gradient(to right, ${SMOKE_SCALE.map(([value, [r, g, b, a]]) => `rgb(${r} ${g} ${b} / ${a / 255}) ${Math.min(100, value / 1.2)}%`).slice(0, -1).join(', ')})`;
       scale.push(bar, node('div', { class: 'ends' }, ...['0', '30', '60', '90', '120 µg/m³'].map((text) => node('span', {}, shown(text)))));
     }
-    legend.replaceChildren(...scale, node('ul', { class: 'legend' }, ...[...LEGENDS[mode], ...(mode === 'roads' && over.charger ? LEGENDS.charger : [])].map(([text, kind]) => node('li', {}, node('i', { class: kind }), tr(text)))), node('p', { class: 'soft small' }, ...notes[mode], ...(lon < DRAWN_WEST + 2 ? [` ${tr('Les lacs de l’Ontario ne sont pas dessinés.')}`] : [])));
+    legend.replaceChildren(...scale, node('ul', { class: 'legend' }, ...[...LEGENDS[mode], ...(mode === 'roads' && over.charger ? LEGENDS.charger : [])].map(([text, kind]) => node('li', {}, node('i', { class: kind }), tr(text)))), node('p', { class: 'soft small' }, ...notes[mode]));
     if (flows && mode === 'water') legend.append(...scaleOf(SEA_LEGENDS.courants, KINDS.courants), node('p', { class: 'soft small' }, tr('Couleurs et traits sur le fleuve : courant en surface, de Québec au golfe. Il change avec la marée. Touche l’eau pour le lire. Prévision d’Environnement Canada, ne sert pas à la navigation.')));
   }
   function change(next) {
@@ -866,7 +869,11 @@ export function start(section) {
   }
 
   /** Rappelle la phrase du radar ; un échec l'efface, car l'ancienne ne vaut plus. */
-  const announce = async () => river || tellHere().catch((error) => { console.warn('Prochaine heure :', error); here.hidden = true; });
+  const announce = async () => {
+    if (north) { here.textContent = tr('Aucun radar ne voit {name}. Le satellite montre les nuages, mais pas la pluie ni la neige.', { name }); here.hidden = false; return; }
+    if (river) return;
+    await tellHere().catch((error) => { console.warn('Prochaine heure :', error); here.hidden = true; });
+  };
   /** Chaque minute, l'âge affiché avance, et les données de plus de cinq minutes sont relues. */
   const clock = setInterval(async () => {
     if (document.hidden || timer || !basemap) return;

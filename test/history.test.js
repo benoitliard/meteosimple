@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { SAY } from '../src/lang.ts';
 import { placeOf } from '../src/places.ts';
-import { collect, dayOf, missing, parseReadings, pastOf, weekBlock, weekOf } from '../src/history.ts';
+import { collect, dayOf, missing, parseReadings, pastOf, pressureBlock, pressuresOf, weekBlock, weekOf } from '../src/history.ts';
 
 const HOUR = 3600;
 const NOW = Date.parse('2026-12-26T15:25:00Z') / 1000;
@@ -80,4 +80,16 @@ test('derniers jours : bilans complets seulement, station la plus proche, trou d
   assert.match(weekBlock(SAY.fr, place, [], NOW).text, /Aucune station/);
   // Juste après minuit, le dernier bilan n'est pas encore celui d'hier.
   assert.ok(!weekBlock(SAY.fr, place, week, Date.parse('2026-12-27T05:30:00Z') / 1000).text.includes('Hier'));
+});
+
+test('pression : la courbe dit si elle monte, et se tait sans mesure récente', async () => {
+  const db = memory();
+  const rising = async (url) => source(url).then((body) => { const all = JSON.parse(body); all.features[0].properties.mslp = 1000 + (hourOf(url) - NOW) / HOUR; return JSON.stringify(all); });
+  for (let i = 0; i < 12; i++) await collect(db, NOW, rising);
+  const list = await pressuresOf(db, NOW);
+  assert.ok(list.length === 1 && list[0].points.length === 48 && list[0].points.at(-1)[1] < 100.01);
+  const place = { ...placeOf('baie-saint-paul'), at: HERE };
+  assert.match(pressureBlock(SAY.fr, place, list, NOW).text, /100,0 kPa à 10 h\. Elle monte : 0,3 kPa de plus en 3 h\./);
+  assert.equal(pressureBlock(SAY.fr, place, list, NOW + 6 * HOUR).text, '');
+  assert.equal(pressureBlock(SAY.fr, place, null, NOW).text, '');
 });

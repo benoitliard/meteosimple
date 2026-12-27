@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { SAY } from '../src/lang.ts';
 import { GRID_BYTES, fromOf, windAt } from '../public/wind.js';
 import { roadsMap, waterMap } from '../src/map.ts';
-import { moonAltitude, moonAt, moonEvents, nextFull } from '../src/moon.ts';
+import { moonAltitude, moonAt, moonEvents, nextFull, nextNew } from '../src/moon.ts';
 import { cityPage, homePage, isChecked, surgeBlock, tideBlock } from '../src/pages.ts';
 import { placeOf } from '../src/places.ts';
 import { parseCover } from '../src/radar.ts';
@@ -85,6 +85,9 @@ test('marées en amont : retard ajouté, et rien si une marée récente peut man
 
 test('marées et zones maritimes : seulement près de la mer', () => {
   assert.equal(portNear(placeOf('rimouski').at), 'rimouski');
+  assert.deepEqual(['les-iles-de-la-madeleine', 'grosse-ile'].map((slug) => portNear(placeOf(slug).at)), ['cap-aux-meules', 'grosse-ile']);
+  const calm = tideBlock(SAY.fr, 'cap-aux-meules', null, { t: NOW, water: 2.6, waves: 0.7, ice: 0 }, NOW).text;
+  assert.ok(calm.includes('vagues de 0,7 m') && calm.includes('marees.gc.ca') && !calm.includes('monte'));
   for (const slug of ['laval', 'montreal', 'sherbrooke']) assert.equal(portNear(placeOf(slug).at), null);
   const zone = (issued) => ({ name: 'Zone', issued, rings: [[[-65, 48], [-64, 48], [-64, 49], [-65, 49], [-65, 48]]] });
   assert.equal(zoneNear([zone(NOW - HOUR)], [-64.5, 48.5], NOW)?.name, 'Zone');
@@ -100,6 +103,8 @@ test('lune : elle franchit l’horizon aux heures données, et la pleine lune es
     assert.equal(moonAltitude(t + 900, SHERBROOKE) > moonAltitude(t - 900, SHERBROOKE), rises);
   }
   assert.ok(moonAt(nextFull(NOW)).lit > 0.98);
+  const eclipse = Date.parse('2027-02-06T16:00:00Z') / 1000; // éclipse annulaire de soleil
+  assert.ok(Math.abs(nextNew(eclipse - 12 * 86400) - eclipse) < 4 * 3600 && Math.abs(nextNew(eclipse - 7200) - eclipse) < 4 * 3600);
 });
 
 test('vent : le navigateur relit ce que le serveur écrit', () => {
@@ -124,8 +129,8 @@ test('carte des routes : une source absente se dit', () => {
 });
 
 test('onde de tempête : la case d’eau la plus proche, jamais la terre', () => {
-  const cell = (lon, lat) => Math.floor((53 - lat) / 11.5 * 200) * 300 + Math.floor((lon + 81) / 25 * 300);
-  const grid = new Float32Array(60000);
+  const cell = (lon, lat) => Math.floor((63 - lat) / 21.5 * 374) * 300 + Math.floor((lon + 81) / 25 * 300);
+  const grid = new Float32Array(112200);
   assert.throws(() => surgesIn(grid));
   grid[cell(-68.514, 48.478) - 1] = 0.7; // à côté de Rimouski
   grid[cell(-68.514, 48.478) + 2] = 0.2;

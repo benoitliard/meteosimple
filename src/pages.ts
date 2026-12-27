@@ -1,7 +1,7 @@
 // Pages rendues par le Worker : la météo est lisible dès la première réponse, même sans JavaScript.
 import { bars, lines, moonDisc, span } from './chart.ts';
 import { Html, html, icon, facts, missing } from './html.ts';
-import { moonAt, moonEvents, nextFull } from './moon.ts';
+import { moonAt, moonEvents, nextFull, nextNew } from './moon.ts';
 import { LANGS } from '../public/words.js';
 import type { Lang } from '../public/words.js';
 import { SAY, clock } from './lang.ts';
@@ -20,7 +20,7 @@ import { guessesOf } from './snow.ts';
 import type { Falls } from './snow.ts';
 import { SKI_PATH, isSkiSeason, mountainsNear, skiList } from './ski.ts';
 import type { Ski } from './ski.ts';
-import { INLAND, NEAR_WATER, PORTS, RIVER, zonesOf } from './water.ts';
+import { INLAND, NEAR_WATER, NO_TIDE, PORTS, RIVER, zonesOf } from './water.ts';
 import type { Station, Turn, Zone, Surge } from './water.ts';
 
 export const SITE = 'Météo simple';
@@ -71,9 +71,11 @@ ${data && facts(data)}
 <script type="module" src="/app.js"></script>
 </head>
 <body>
-<header class="top"><a class="brand" href="${urlIn(say, '/')}">${SITE}</a><button class="burger" type="button" popovertarget="menu" aria-label="${say('Menu')}">${icon('menu')}</button></header>
-<nav id="menu" popover aria-label="${say('Menu')}">
+<header class="top"><a class="brand" href="${urlIn(say, '/')}">${SITE}</a><button class="tongue" type="button" popovertarget="langues" aria-label="${say('Langue')} : ${NAMES[say.lang]}">${icon('globe')}${NAMES[say.lang]}</button><button class="burger" type="button" popovertarget="menu" aria-label="${say('Menu')}">${icon('menu')}</button></header>
+<nav id="langues" class="drop" popover aria-label="${say('Langue')}">
 <ul class="langs" aria-label="${say('Langue')}">${LANGS.map((lang) => html`<li><a data-lang="${lang}" href="${urlIn(SAY[lang], path)}${query}" lang="${lang}" hreflang="${lang}"${lang === say.lang && html` aria-current="true"`}>${NAMES[lang]}${lang === say.lang && icon('check')}</a></li>`)}</ul>
+</nav>
+<nav id="menu" class="drop" popover aria-label="${say('Menu')}">
 <ul>${path !== '/' && html`<li><a href="${urlIn(say, '/')}">${say('Accueil')}</a></li>`}${path !== RIVER_PATH && html`<li><a href="${say.base}${RIVER_PATH}">${say('Le Saint-Laurent')}</a></li>`}${path !== SKI_PATH && isSkiSeason(Date.now() / 1000) && html`<li><a href="${say.base}${SKI_PATH}">${say('Montagnes de ski')}</a></li>`}${shown.map(({ id, name, here }) => html`<li${!here && ' hidden'}><a href="#${id}">${name}</a></li>`)}${path !== HELPERS_PATH && html`<li><a href="${say.base}${HELPERS_PATH}">${say('Dans Claude, ChatGPT ou Gemini')}</a></li>`}${SUPPORT && html`<li><a href="#soutien">${say('Aider à payer les serveurs')}</a></li>`}<li><a href="#sources">${say('Sources et vie privée')}</a></li></ul>
 </nav>
 ${body}
@@ -217,6 +219,8 @@ export const isChecked = (alerts: Copy<Alert[]> | null, now: number): boolean =>
 const officialPage = (say: Say, { at: [lon, lat] }: Place, text: string) => link(`https://${say.official === 'fr' ? 'meteo.gc.ca/fr' : 'weather.gc.ca/en'}/location/index.html?coords=${lat},${lon}`, text);
 const seeOfficial = (say: Say, place: Place) => officialPage(say, place, say('Voir le site officiel'));
 
+/** Flèche selon la tendance donnée par Environnement Canada. */
+const TRENDS: Record<string, string> = { 'à la hausse': 'up', 'à la baisse': 'down', stable: 'level' };
 export function cityPage(say: Say, origin: string, place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number, quality: Quality | null = null, roads: Roads | null = null, water: Water | null = null, observed: Observed | null = null, falls: Falls | null = null): string {
   const time = clock(say, zoneOf(place.at), now);
   const { name } = place;
@@ -249,7 +253,7 @@ ${sure ? !active.length && html`<p class="soft">${say('Aucun avis officiel en vi
 function nowBlock(say: Say, place: Place, city: City, current: NonNullable<ReturnType<typeof currentAt>>, now: number, time: Clock, quality: Quality | null, observed: Observed | null): Html {
   const { temp, wind, direction } = current.measured ? current.now : current.hour;
   const measured = current.measured ? current.now : null;
-  const tile = (name: string | Html, label: string, value: Html | string, ...more: (string | null | undefined)[]) => html`<div>${name instanceof Html ? name : icon(name)}<dt>${label}</dt><dd><b>${value}</b>${more.filter(Boolean).map((text) => html` <span>${text}</span>`)}</dd></div>`;
+  const tile = (name: string | Html, label: string, value: Html | string, ...more: (Html | string | null | undefined)[]) => html`<div>${name instanceof Html ? name : icon(name)}<dt>${label}</dt><dd><b>${value}</b>${more.filter(Boolean).map((text) => html` <span>${text}</span>`)}</dd></div>`;
   // L'icône manque souvent la nuit ou sans observateur : la prévision de l'heure la remplace.
   const near = city.hours[0] ?? null;
   const shown = current.measured ? current.now : current.hour;
@@ -258,6 +262,7 @@ function nowBlock(say: Say, place: Place, city: City, current: NonNullable<Retur
   const uv = isRecent(city, now) ? city.days[0]?.day?.uv : null;
   const moon = moonAt(now);
   const rises = moonEvents(now, place.at);
+  const phases = [{ name: 'Pleine lune', text: 'pleine le {date}', t: nextFull(now) }, { name: 'Nouvelle lune', text: 'nouvelle le {date}', t: nextNew(now) }].filter(({ name }) => name !== moon.name).sort((a, b) => a.t - b.t);
   const date = new Intl.DateTimeFormat(say.locale, { timeZone: zoneOf(place.at), day: 'numeric', month: 'long' });
   const station = current.measured ? { when: time.when(current.now.t), station: say.quote(current.now.station), km: say.number(current.away) } : null;
   const speed = (v: number) => say('{v} km/h', { v: say.number(v) });
@@ -274,7 +279,7 @@ ${ahead && html`<p class="ahead">${aheadText(say, ahead, time)}</p>`}
 <dl class="tiles panel">
 ${wind !== null && tile('wind', say('Vent'), wind ? speed(wind) : say('Calme'), [wind ? say.direction(direction) : '', measured?.gust ? say('rafales {v}', { v: say.number(measured.gust) }) : ''].filter(Boolean).join(say(', ')))}
 ${measured?.humidity != null ? tile('humidity', say('Humidité'), say.percent(measured.humidity)) : observed?.humidity && tile('humidity', say('Humidité'), say.percent(observed.humidity.value), far(observed.humidity.away))}
-${measured?.pressure != null ? tile('pressure', say('Pression'), kPa(measured.pressure), measured.tendency && say.label(measured.tendency)) : observed?.pressure && tile('pressure', say('Pression'), kPa(observed.pressure.value), far(observed.pressure.away))}
+${measured?.pressure != null ? tile('pressure', say('Pression'), kPa(measured.pressure), measured.tendency && html`${TRENDS[measured.tendency] && icon(TRENDS[measured.tendency] as string)}${say.label(measured.tendency)}`) : observed?.pressure && tile('pressure', say('Pression'), kPa(observed.pressure.value), far(observed.pressure.away))}
 ${observed?.sight && tile('sight', say('Visibilité'), say('{v} km', { v: say.number(observed.sight.km, observed.sight.km < 5 ? 1 : 0) }), observed.sight.most ? say('ou plus') : null, far(observed.sight.away))}
 ${observed?.ceiling && tile('ceiling', say('Plafond nuageux'), observed.ceiling.value === 'none' ? say('Aucun') : say('{v} m', { v: say.number(observed.ceiling.value) }), far(observed.ceiling.away))}
 ${observed?.yesterday && tile('yesterday', say('Hier, max. et min.'), html`<bdi>${say.degrees(observed.yesterday.high)}</bdi> / <bdi>${say.degrees(observed.yesterday.low)}</bdi>`, far(observed.yesterday.away))}
@@ -286,7 +291,7 @@ ${sunrise && sunset && tile('sun', sunrise < now || dayOf(sunrise) === dayOf(now
 ${quality?.kind === 'forecast' ? tile('air', place.name === quality.station ? say('Qualité de l’air') : say('Air, prévu à {name}', { name: quality.station }), quality.value > 10 ? '10+' : say.number(quality.value), say(`risque ${airRisk(quality.value)}`))
     : quality?.kind === 'measured' ? tile('air', say('Qualité de l’air'), say(iqaLevel(quality.value)), say('indice {v}', { v: say.number(quality.value) }), far(quality.away))
     : tile('air', say('Qualité de l’air'), say('Inconnue'), quality?.kind === 'none' ? say('aucune station à moins de 40 km') : say('la source ne répond pas'))}
-${tile(moonDisc(moon.age), say('Lune'), say.percent(moon.lit * 100), say(moon.name), moon.name === 'Pleine lune' ? null : say('pleine le {date}', { date: dayOf(nextFull(now)) }),
+${tile(moonDisc(moon.age), say('Lune'), say.percent(moon.lit * 100), say(moon.name), ...phases.map(({ t, text }) => say(text, { date: dayOf(t) })),
     ...rises.map(({ t, rises: up }) => say(up ? 'lever {when}' : 'coucher {when}', { when: time.soon(t) })))}
 </dl>`;
 }
@@ -496,6 +501,8 @@ export function tideBlock(say: Say, port: string, turns: Turn[] | null, sea: { t
   });
   // Un état de la mer de plus de 2 h n'est plus « maintenant ».
   const state = sea && Math.abs(now - sea.t) < 2 * 3600 && [sea.water !== null && say('eau à {v} °C', { v: say.number(sea.water) }), sea.waves !== null && say('vagues de {v} m', { v: say.number(sea.waves, 1) }), sea.ice !== null && (sea.ice < 0.05 ? say('pas de glace') : say('glace sur {v} de la surface', { v: say.percent(sea.ice * 100) }))].filter(Boolean).join(say(', '));
+  if (NO_TIDE.has(port)) return html`${state ? html`<p>${say('Au large, prévu maintenant : {state}.', { state })}</p>` : html`<p>${say('L’état de la mer est inconnu pour le moment.')}</p>`}
+<p class="soft">${name}. ${say('Aux Îles, notre estimation de la marée se trompe parfois d’une heure : elle n’est pas montrée.')} ${say.rich('Heures officielles : {link}.', { link: html`<a href="https://www.marees.gc.ca/" rel="noopener">marees.gc.ca</a>` })}</p>`;
   return html`${next[0] ? html`<p class="ahead">${say(next[0].high ? 'La marée monte.' : 'La marée baisse.')}</p><ul>${rows}</ul>` : html`<p>${say('Marée indisponible pour le moment.')}</p>`}
 ${state && html`<p>${say('Au large, prévu maintenant : {state}.', { state })}</p>`}
 <p class="soft">${name}. ${say('Heures estimées à environ 30 min près, d’après un modèle d’Environnement Canada. Ne sert pas à la navigation.')}</p>`;

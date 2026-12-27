@@ -6,7 +6,7 @@ import { afternoons, chanceAt, curiousBlock, kpNeeded, magneticLatitude, nightsO
 import { parseChargers, parseGas } from '../src/energy.ts';
 import { SAY } from '../src/lang.ts';
 import { placeOf } from '../src/places.ts';
-import { isSeen, satelliteTimes } from '../src/radar.ts';
+import { isSeen, satelliteTimes, satelliteUrl } from '../src/radar.ts';
 
 const NOW = Date.parse('2026-12-26T15:00:00Z') / 1000;
 const BSP = [-70.5, 47.44];
@@ -42,9 +42,10 @@ test('aurores : la nuit seulement, et le Nord en voit plus', () => {
 test('modèles : cinq après-midis à venir, une valeur impossible refuse la grille', () => {
   const days = afternoons(NOW);
   assert.ok(days.length === 5 && days[0] >= NOW && days.every((t) => t % 86400 === 18 * 3600));
-  assert.deepEqual(sample(new Float32Array(60000).fill(-12.34), [BSP]), [-12.3]);
-  assert.ok(Number.isNaN(sample(new Float32Array(60000), [[-75, 60]])[0]));
-  assert.throws(() => sample(new Float32Array(60000).fill(9999), [BSP]));
+  assert.deepEqual(sample(new Float32Array(112200).fill(-12.34), [BSP]), [-12.3]);
+  assert.ok(Number.isNaN(sample(new Float32Array(112200), [[-75, 63.5]])[0]));
+  assert.deepEqual(sample(new Float32Array(112200).fill(-30), [[-77.917, 62.417]]), [-30]); // Ivujivik, le village le plus au nord
+  assert.throws(() => sample(new Float32Array(112200).fill(9999), [BSP]));
 });
 
 test('précipitations : des jours de 7 h à 7 h, et un total inconnu ne devient pas zéro', () => {
@@ -94,6 +95,8 @@ test('bornes : réunies par lieu, guillemets et virgules compris', () => {
 test('satellite : six images au plus, et aucune heure inventée', () => {
   const latest = Math.floor(NOW / 600) * 600 + 1200;
   const times = satelliteTimes(latest);
+  assert.match(satelliteUrl('nuages', latest), /-9000000,5000000,-6200000,7100000&width=1120&height=840&/);
+  assert.match(satelliteUrl('nuages', latest, true), /-9000000,6400000,-6200000,9200000&width=1120&height=1120&/);
   assert.ok(times.length <= 6 && times.at(-1) === latest && times.every((t) => isSeen(latest, t)));
   assert.ok(!isSeen(latest, latest + 600) && !isSeen(latest, latest - 4 * 3600) && !isSeen(latest, latest - 1));
 });

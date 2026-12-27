@@ -90,7 +90,7 @@ export function nightBlock(say: Say, place: Place, known: NightSky, now: number)
   const hours = night ? cloudHours(night) : [];
   const clouds = known.clouds.some((v) => v !== null)
     ? html`<ul class="facts">${hours.map((t, i) => known.clouds[i] != null && factRow(capital(time.around(t)), capital(say(levelOf(known.clouds[i]))), say('nuages {v}', { v: say.percent(known.clouds[i]) })))}</ul>`
-    : night && missing(say(place.at[1] > 52.9 ? 'La prévision des nuages ne va pas encore jusqu’ici.' : 'La prévision des nuages ne se charge pas.'));
+    : night && missing(say('La prévision des nuages ne se charge pas.'));
 
   const { seen, gone, hidden } = night ? planetsOf(night, place.at) : { seen: [], gone: [], hidden: [] };
   const names = (list: string[]) => list.map((name) => say(name)).join(say(', '));

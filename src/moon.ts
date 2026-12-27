@@ -56,9 +56,12 @@ export function moonEvents(now: number, at: [number, number]): { t: number; rise
   return events;
 }
 
-/** Heure de la prochaine pleine lune, à quelques heures près. */
-export function nextFull(t: number): number {
-  let full = t + (((180 - moonAt(t).age) % 360 + 360) % 360) / 360 * 29.530589 * DAY;
-  for (let i = 0; i < 6; i++) full += (180 - moonAt(full).age) / 360 * 29.530589 * DAY;
-  return full;
+/** Heure de la prochaine lune de cet âge, à quelques heures près : 0, nouvelle ; 180, pleine. */
+function nextAge(t: number, age: number): number {
+  const month = 29.530589 * DAY;
+  let next = t + (age - moonAt(t).age + 360) % 360 / 360 * month;
+  for (let i = 0; i < 6; i++) next += ((age - moonAt(next).age + 540) % 360 - 180) / 360 * month;
+  return next;
 }
+export const nextFull = (t: number) => nextAge(t, 180);
+export const nextNew = (t: number) => nextAge(t, 0);

@@ -115,7 +115,10 @@ export const PORTS: Record<string, [name: string, lon: number, lat: number]> = {
   'port-cartier': ['Port-Cartier', -66.787, 50.032], 'sept-iles': ['Sept-Îles', -66.385, 50.2], 'havre-saint-pierre': ['Havre-Saint-Pierre', -63.609, 50.237],
   'riviere-au-renard': ['Rivière-au-Renard', -64.38, 48.997], 'sainte-therese': ['Sainte-Thérèse-de-Gaspé', -64.395, 48.415], chandler: ['Chandler', -64.657, 48.342],
   paspebiac: ['Paspébiac', -65.257, 48.019], bonaventure: ['Bonaventure', -65.481, 48.038], carleton: ['Carleton', -66.131, 48.1], harrington: ['Harrington Harbour', -59.476, 50.496],
+  'cap-aux-meules': ['Cap-aux-Meules', -61.78, 47.38], 'grosse-ile': ['Grosse-Île', -61.38, 47.6],
 };
+/** Aux Îles, la marée est faible et le modèle se trompe jusqu'à 66 min (table officielle, 27 décembre 2026) : seuls l'état de la mer et l'onde de tempête servent. */
+export const NO_TIDE = new Set(['cap-aux-meules', 'grosse-ile']);
 /**
  * Le modèle s'arrête à l'île d'Orléans et à l'entrée du Saguenay. Plus haut, la marée arrive plus tard, avec un retard stable : minutes pour la pleine
  * et la basse mer, et rapport des hauteurs. Mesuré sur 30 jours à partir du 26 décembre 2026 : le retard varie d'au plus 21 min autour de ces valeurs.

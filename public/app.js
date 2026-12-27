@@ -9,13 +9,13 @@ const CHOICE = 'langue';
 const saved = () => { try { return localStorage.getItem(CHOICE); } catch { return null; } };
 const choose = (name) => { try { localStorage.setItem(CHOICE, name); } catch { /* cet appareil refuse : l'adresse porte la langue */ } };
 const menu = document.getElementById('menu');
-menu.addEventListener('click', ({ target }) => {
+for (const drop of document.querySelectorAll('.drop')) drop.addEventListener('click', ({ target }) => {
   const link = target.closest('a');
   if (link?.dataset.lang) choose(link.dataset.lang);
-  if (link) menu.hidePopover?.();
+  if (link) drop.hidePopover?.();
 });
 {
-  const there = saved() !== lang && menu.querySelector(`[data-lang="${LANGS.find((name) => name === saved())}"]`);
+  const there = saved() !== lang && document.querySelector(`[data-lang="${LANGS.find((name) => name === saved())}"]`);
   if (there && location.pathname === '/') location.replace(there.href);
 }
 
