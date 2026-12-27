@@ -29,6 +29,10 @@ export const TEXTS: Table = {
     'No account, no cookies. The home page estimates your town from your Internet connection. Your exact position never leaves your device. Your places, your language and your last town are kept there: the server only receives the names of places, to read their weather. Camera video comes directly from Québec 511, and the earthquake list from Earthquakes Canada, only if you open them: they then see your IP address.',
     'Sin cuenta ni cookies. La página de inicio estima tu ciudad según tu conexión a Internet. Tu posición exacta no sale de tu dispositivo. Tus lugares, tu idioma y tu última ciudad se guardan en él: el servidor solo recibe los nombres de los lugares, para leer su tiempo. El video de una cámara viene directamente de Québec 511, y la lista de terremotos de Earthquakes Canada, solo si los abres: entonces ven tu dirección IP.',
     'بلا حساب ولا ملفات تعريف ارتباط. تقدّر الصفحة الرئيسية مدينتك من اتصالك بالإنترنت. موقعك الدقيق لا يغادر جهازك. تُحفظ أماكنك ولغتك وآخر مدينة على جهازك: لا يتلقى الخادم سوى أسماء الأماكن لقراءة طقسها. يأتي فيديو الكاميرا مباشرة من Québec 511، وقائمة الزلازل من Earthquakes Canada، فقط إن فتحتهما: عندها يريان عنوان IP الخاص بك.'],
+  'Cloudflare, qui héberge le site, compte les pages vues et leur vitesse avec un petit script : sans témoin, et sans garder ton adresse IP.': [
+    'Cloudflare, which hosts the site, counts page views and their speed with a small script: no cookies, and your IP address is not kept.',
+    'Cloudflare, que aloja el sitio, cuenta las páginas vistas y su velocidad con un pequeño script: sin cookies y sin guardar tu dirección IP.',
+    'تحصي Cloudflare، التي تستضيف الموقع، عدد الصفحات المعروضة وسرعتها ببرنامج صغير: بلا ملفات تعريف ارتباط ودون الاحتفاظ بعنوان IP الخاص بك.'],
   'Sur la page du fleuve, la liste des bouées vient directement de l’Observatoire global du Saint-Laurent, quand tu descends jusqu’à elle : il voit alors ton adresse IP.': [
     'On the river page, the buoy list comes directly from the St. Lawrence Global Observatory, when you scroll down to it: it then sees your IP address.',
     'En la página del río, la lista de boyas viene directamente del St. Lawrence Global Observatory, cuando bajas hasta ella: entonces ve tu dirección IP.',
@@ -376,6 +380,8 @@ export const TEXTS: Table = {
   'Saturne': ['Saturn', 'Saturno', 'زحل'],
   'de {from} à {to}': ['{from} to {to}', 'de {from} a {to}', 'من {from} إلى {to}'],
   'Aucune planète facile à voir à l’œil nu cette nuit.': ['No planet is easy to see with the naked eye tonight.', 'Ningún planeta es fácil de ver a simple vista esta noche.', 'لا كوكب تسهل رؤيته بالعين المجردة الليلة.'],
+  'Visibles plus tôt cette nuit : {names}.': ['Visible earlier tonight: {names}.', 'Visibles antes esta noche: {names}.', 'كانت مرئية في وقت سابق من الليلة: {names}.'],
+  'Plus aucune planète facile à voir d’ici le lever du soleil.': ['No more easy-to-see planets before sunrise.', 'Ya no hay planetas fáciles de ver antes del amanecer.', 'لا كواكب أخرى تسهل رؤيتها قبل شروق الشمس.'],
   'Pas visibles cette nuit : {names}.': ['Not visible tonight: {names}.', 'No visibles esta noche: {names}.', 'غير مرئية الليلة: {names}.'],
   'À l’œil nu, si le ciel est dégagé. Une planète brille sans scintiller.': ['With the naked eye, if the sky is clear. A planet shines without twinkling.', 'A simple vista, si el cielo está despejado. Un planeta brilla sin titilar.', 'بالعين المجردة إذا كانت السماء صافية. الكوكب يضيء دون وميض.'],
   'La prévision des nuages ne va pas encore jusqu’ici.': ['The cloud forecast does not reach this far yet.', 'El pronóstico de nubes aún no llega hasta aquí.', 'توقعات الغيوم لا تصل إلى هنا بعد.'],
@@ -487,11 +493,6 @@ export const TEXTS: Table = {
   'Colle l’adresse, puis accepte et connecte.': ['Paste the address, then accept and connect.', 'Pega la dirección, luego acepta y conecta.', 'الصق العنوان ثم اقبل واتصل.'],
   'Étapes vérifiées en décembre 2026. Ces menus changent souvent. L’assistant peut se tromper : pour ta sécurité, lis les avis officiels.': ['Steps checked in December 2026. These menus change often. The assistant can be wrong: for your safety, read the official alerts.', 'Pasos verificados en diciembre de 2026. Estos menús cambian a menudo. El asistente puede equivocarse: por tu seguridad, lee los avisos oficiales.', 'جرى التحقق من الخطوات في ديسمبر 2026. تتغير هذه القوائم كثيرًا. قد يخطئ المساعد: من أجل سلامتك اقرأ التنبيهات الرسمية.'],
   'Séismes : Séismes Canada, Ressources naturelles Canada, données simplifiées, licence du gouvernement ouvert – Canada.': ['Earthquakes: Earthquakes Canada, Natural Resources Canada, simplified data, Open Government Licence – Canada.', 'Terremotos: Earthquakes Canada, Natural Resources Canada, datos simplificados, Open Government Licence – Canada.', 'الزلازل: Earthquakes Canada، Natural Resources Canada، بيانات مبسطة، Open Government Licence – Canada.'],
-  // Résumé du bulletin
-  'En bref': ['In short', 'En breve', 'باختصار'],
-  'Lecture du bulletin…': ['Reading the forecast…', 'Leyendo el boletín…', 'جارٍ قراءة النشرة…'],
-  'Résumé du bulletin officiel écrit par une IA. Elle peut se tromper : le bulletin complet est plus bas.': ['Summary of the official forecast written by an AI. It can be wrong: the full forecast is below.', 'Resumen del boletín oficial escrito por una IA. Puede equivocarse: el boletín completo está más abajo.', 'ملخص للنشرة الرسمية كتبه ذكاء اصطناعي. قد يخطئ: النشرة الكاملة في الأسفل.'],
-  '« En bref » : résumé du bulletin officiel écrit par Gemma, une IA de Google qui tourne chez Cloudflare. Elle reçoit seulement le bulletin, rien sur toi.': ['“In short”: summary of the official forecast written by Gemma, a Google AI that runs at Cloudflare. It receives only the forecast, nothing about you.', '«En breve»: resumen del boletín oficial escrito por Gemma, una IA de Google que funciona en Cloudflare. Recibe solo el boletín, nada sobre ti.', '«باختصار»: ملخص للنشرة الرسمية كتبه Gemma، وهو ذكاء اصطناعي من Google يعمل لدى Cloudflare. لا يتلقى سوى النشرة، ولا شيء عنك.'],
   // Tendance sur 14 jours
   'Tendance sur 14 jours': ['14-day trend', 'Tendencia a 14 días', 'الاتجاه خلال 14 يومًا'],
   'Lecture de la tendance…': ['Reading the trend…', 'Leyendo la tendencia…', 'جارٍ قراءة الاتجاه…'],

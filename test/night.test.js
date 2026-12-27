@@ -35,6 +35,20 @@ test('planètes : Mars à l’opposition se voit presque toute la nuit', () => {
   assert.equal(easeOf({ name: 'Mercure', height: 30, magnitude: -1 }), 'difficile à voir');
 });
 
+test('planètes à l’aube : on passe à la nuit suivante, et une planète déjà couchée n’est pas « pas visible »', () => {
+  const { at: here } = placeOf('ahuntsic-cartierville');
+  const names = (list) => list.map(({ name }) => name).sort();
+  const dawn = nightAt(at('2026-12-27T12:30:00Z'), here); // 7 h 30, quatre minutes avant le soleil
+  near(dawn.from, '2026-12-27T21:17:00Z', 5);
+  assert.deepEqual(names(planetsOf(dawn, here).seen), ['Jupiter', 'Mars', 'Saturne', 'Vénus']);
+  const late = planetsOf(nightAt(at('2026-12-27T11:30:00Z'), here), here); // 6 h 30
+  assert.deepEqual([names(late.seen), late.gone, late.hidden], [['Jupiter', 'Mars', 'Vénus'], ['Saturne'], ['Mercure']]);
+  const dusk = nightAt(at('2026-12-27T21:20:00Z'), here); // juste après le coucher : la nuit commence
+  assert.equal(dusk.from, at('2026-12-27T21:20:00Z'));
+  // Toute la journée et toute la nuit, jamais « aucune planète » quand quatre sont visibles.
+  for (let t = at('2026-12-27T05:00:00Z'); t < at('2026-12-28T05:00:00Z'); t += 600) assert.ok(planetsOf(nightAt(t, here), here).seen.length > 0, new Date(t * 1000).toISOString());
+});
+
 test('ciel : aurores et nuages muets se disent, les planètes restent', () => {
   const { text } = nightBlock(SAY.fr, QUEBEC, { kp: null, clouds: [null, null], auroraClouds: [] }, at('2026-12-26T17:00:00Z'));
   for (const words of ['La prévision des nuages ne se charge pas', 'La prévision des aurores ne se charge pas', 'Planètes']) assert.ok(text.includes(words), words);

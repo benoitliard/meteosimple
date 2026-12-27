@@ -172,13 +172,13 @@ export function createMcp(reads: Reads, origin: string, clock = () => Math.floor
     const when = timeIn(zoneOf(place.at));
     const [known, sky] = await Promise.all([reads.curious(place), reads.night(place)]);
     const night = nightAt(now, place.at);
-    const planets = night ? planetsOf(night, place.at) : { seen: [], hidden: [] };
+    const planets = night ? planetsOf(night, place.at) : { seen: [], gone: [], hidden: [] };
     const [record, ground] = [recordsAt(known, place.at), groundAt(known, place.at)];
     const mark = (one: { value: number; year: number } | null | undefined) => (one ? { valeur: one.value, annee: one.year } : null);
     return {
       records_du_jour: !known.records ? unknown('les records ne se chargent pas') : record ? { station: record.name, distance_km: round(record.away, 0), depuis: record.since, max_c: mark(record.high), min_c: mark(record.low), neige_cm: mark(record.snow) } : 'aucune station proche',
       neige_au_sol: !known.ground ? unknown('la hauteur de neige ne se charge pas') : { ici: ground ? { cm: round(ground.cm, 0), changement_24_h_cm: round(ground.change, 0), distance_km: round(ground.away, 0) } : 'aucune station proche', plus_fortes_hausses_24_h: risen(known.ground).map(({ name, change }) => ({ pres_de: name, cm: round(change, 0) })) },
-      planetes_cette_nuit: { visibles: planets.seen.map((one) => ({ nom: one.name, de: when(one.from), a: when(one.to), au_plus_haut: when(one.best), hauteur_degres: round(one.height, 0), direction: towardsOf(one.towards), facilite: easeOf(one) })), pas_visibles: planets.hidden, note: 'Calcul, à l’œil nu et par ciel dégagé.' },
+      planetes_cette_nuit: { visibles: planets.seen.map((one) => ({ nom: one.name, de: when(one.from), a: when(one.to), au_plus_haut: when(one.best), hauteur_degres: round(one.height, 0), direction: towardsOf(one.towards), facilite: easeOf(one) })), vues_plus_tot: planets.gone, pas_visibles: planets.hidden, note: 'Calcul, à l’œil nu et par ciel dégagé.' },
       aurores: !sky.kp ? unknown('la prévision des aurores ne se charge pas') : { kp_necessaire_ici: kpNeeded(place.at), nuits: nightsOf(sky.kp, place.at, now).map(({ t, kp, chance }, i) => ({ vers: when(t), kp: round(kp), aurores: chance, nuages_pct: round(sky.auroraClouds[i], 0) })) },
       modeles: known.models.length < 2 ? unknown('la comparaison ne se charge pas') : { heures: known.days.map(when), temperature_c: Object.fromEntries(known.models.map(({ rival, temps }) => [RIVALS[rival].name, temps])), precipitations_mm: Object.fromEntries(known.models.flatMap(({ rival, rains }) => (rains ? [[RIVALS[rival].name, rains]] : []))), note: 'GEML est un modèle d’intelligence artificielle. null : hors de portée du modèle.' },
       sources: `${SOURCE} ; NOAA (indice Kp)`,

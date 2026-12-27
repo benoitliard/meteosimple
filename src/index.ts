@@ -14,7 +14,6 @@ import { MOUNTAINS, SKI_PATH, skiBlock, skiHour, skiMarks, skiSteps } from './sk
 import type { Ski } from './ski.ts';
 import { DAYS, NAMES as TRENDS, RUNS_URL, fortnightBlock, parseMidnight, readTrend, trendUrl } from './fortnight.ts';
 import type { Layer, Trend } from './fortnight.ts';
-import { forget, isRobot, summaryBlock, summaryOf } from './summary.ts';
 import { windAt } from '../public/wind.js';
 import { CHARGERS_URL, gasUrl, parseChargers, parseGas } from './energy.ts';
 import { collect, dayOf, pastOf, weekBlock, weekOf } from './history.ts';
@@ -167,8 +166,9 @@ async function readSurge(ctx: Asker, port: string) {
 const orNull = <T>(reading: Promise<T>): Promise<T | null> => reading.catch(() => null);
 
 // La vidéo d'une caméra va de Québec 511 au navigateur, seulement au toucher. Les séismes vont de Séismes Canada au navigateur, seulement à l'ouverture de leur onglet. Les bouées vont de l'Observatoire global du Saint-Laurent au navigateur, sur la page du fleuve.
+// Cloudflare ajoute son script de statistiques aux pages ; il envoie ses mesures à notre propre adresse, /cdn-cgi/rum.
 const HEADERS = {
-  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; worker-src 'self'; media-src https://www.quebec511.info; connect-src 'self' https://www.earthquakescanada.nrcan.gc.ca https://erddap.ogsl.ca; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  'content-security-policy': "default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self'; font-src 'self'; img-src 'self'; worker-src 'self'; media-src https://www.quebec511.info; connect-src 'self' https://www.earthquakescanada.nrcan.gc.ca https://erddap.ogsl.ca; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
 };
@@ -474,17 +474,6 @@ async function route(request: Request, env: Env, ctx: Asker): Promise<Response> 
     const place = placeOf(pathname.slice('/api/ici/'.length));
     return place ? partial(json((await here(quick, say, place)).text), quick) : json({ error: 'Lieu inconnu.' }, 404);
   }
-  if (pathname.startsWith('/api/resume/')) {
-    const place = placeOf(pathname.slice('/api/resume/'.length));
-    if (!place) return json({ error: 'Lieu inconnu.' }, 404);
-    if (isRobot(request.headers.get('user-agent'))) return json('', 200, 0);
-    const city = await readCity(ctx, place.station, say);
-    // L'écriture finit même si le visiteur est parti : elle est déjà comptée.
-    const writing = summaryOf(env.HISTORY, env.AI, place.station, say.lang, city.data, seconds());
-    ctx.waitUntil(writing.catch(() => {}));
-    const text = await writing;
-    return text ? json(summaryBlock(say, text).text, 200, 300) : json('', 200, 0);
-  }
   if (pathname.startsWith('/api/quatorze/')) {
     const place = placeOf(pathname.slice('/api/quatorze/'.length));
     if (!place) return json({ error: 'Lieu inconnu.' }, 404);
@@ -610,7 +599,7 @@ export default {
   },
   async scheduled(_event, env) {
     const read = (type: string) => async (url: string) => (await download(url, type)).text();
-    const done = await Promise.allSettled([collect(env.HISTORY, seconds(), read('json')), collectRuns(env.HISTORY, seconds(), read('html')), forget(env.HISTORY, seconds())]);
+    const done = await Promise.allSettled([collect(env.HISTORY, seconds(), read('json')), collectRuns(env.HISTORY, seconds(), read('html'))]);
     for (const one of done) if (one.status === 'rejected') throw one.reason;
   },
 } satisfies ExportedHandler<Env>;

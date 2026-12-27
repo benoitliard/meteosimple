@@ -111,7 +111,7 @@ if (locate && navigator.geolocation) {
 const ROUNDS = [2_500, 6_000, 30_000]; // ms d'attente au serveur
 const patient = (round) => ({ headers: { 'x-attendre': String(ROUNDS[round]) }, cache: 'reload', signal: AbortSignal.timeout(ROUNDS[round] + 10_000) });
 // Ces éléments ne dépendent d'aucune source, ou se remplissent seuls : ils restent en place.
-const STAY = '.search, .title, .intro, .whole, h1, h2, #resume, #quatorze, #derniers, #soir, #curieux, #cartes, #ski, #pannes, #maree, #bouees, #autour, :has(> #carte)';
+const STAY = '.search, .title, .intro, .whole, h1, h2, #quatorze, #derniers, #soir, #curieux, #cartes, #ski, #pannes, #maree, #bouees, #autour, :has(> #carte)';
 /** Remplace les enfants de `live` par ceux de `next`, sauf STAY, sans changer l'ordre. Un élément pareil reste en place, ouvert s'il l'était. */
 function merge(live, next) {
   const stay = [...live.children].filter((child) => child.matches(STAY));
@@ -381,7 +381,6 @@ async function fill(box, path, failure, source = null) {
 /** Sections lues après la page. À l'accueil, le lieu peut changer : elles repartent avec lui. */
 function watchSections() {
   const later = (id, path, failure) => { const box = $(id); if (box) nearScreen(box, () => fill(box, `${path}/${box.dataset.slug}`, failure)); };
-  later('gist', 'resume', ''); // sans résumé, la section disparaît : le bulletin est plus bas
   const fortnight = $('fortnight');
   if (fortnight) nearScreen(fortnight, () => fill(fortnight, `quatorze/${fortnight.dataset.slug}`, tr('La tendance est indisponible pour le moment.')).then(slideHours));
   later('past', 'derniers', tr('Les derniers jours sont indisponibles pour le moment.'));

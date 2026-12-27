@@ -49,7 +49,7 @@ Pour l'essayer en local avec Claude Code : `claude mcp add --transport http mete
 - **Dire ce qu'on ne sait pas.** Une source en panne ou un lieu hors de portée du radar s'affiche comme tel. Un état inconnu ne devient jamais « normal ».
 - **Lisible tout de suite.** Le serveur envoie la météo dans la première réponse, même sans JavaScript. La carte se charge quand elle approche de l'écran.
 - **Aucun avis traduit.** Les avis et bulletins officiels s'affichent en français ou en anglais, tels que publiés. En espagnol et en arabe, ils restent en anglais.
-- **Vie privée.** La position exacte, la langue et les favoris restent sur l'appareil. Le serveur reçoit seulement le nom des lieux à lire.
+- **Vie privée.** La position exacte, la langue et les favoris restent sur l'appareil. Le serveur reçoit seulement le nom des lieux à lire. Cloudflare compte les pages vues, sans témoin et sans garder l'adresse IP.
 - **Peu de dépendances.** Aucun cadriciel. La seule bibliothèque servie au navigateur est MapLibre GL JS. Le serveur calcule les planètes avec Astronomy Engine (MIT). Le serveur MCP utilise la trousse officielle et Zod.
 
 ## Démarrer

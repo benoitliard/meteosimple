@@ -430,9 +430,6 @@ select.bird { min-height: 44px; margin: 12px 0 0; font-weight: 700; }
 .ski .more { display: inline-block; padding: 8px 0; font-weight: 700; }
 
 /* Ciel ce soir, pour les curieux */
-#resume:has(#gist:empty) { display: none; }
-#gist { min-height: 5.5em; }
-.gist { margin: 0 0 6px; }
 .later { display: grid; gap: 22px; }
 .later p { margin: 6px 0 0; }
 .later h3 { margin: 0 0 6px; font-size: 18px; line-height: 1.25; }

@@ -21,41 +21,53 @@ const duskFor = (magnitude: number) => (magnitude < -2.5 ? -4 : magnitude < 0 ? 
 
 const observer = ([lon, lat]: Point) => new Observer(lat, lon, 0);
 const dateOf = (t: number) => new Date(t * 1000);
-/** La nuit en cours, sinon la prochaine : du coucher au lever du soleil. */
-export function nightAt(now: number, at: Point): { from: number; to: number } | null {
+/** `began` : le coucher du soleil, si la nuit est en cours. */
+export interface Span { from: number; to: number; began?: number }
+/** La nuit en cours, sinon la prochaine : du coucher au lever du soleil. À l'aube, quand même Vénus s'efface, on passe à la prochaine. */
+export function nightAt(now: number, at: Point): Span | null {
   const next = (direction: 1 | -1, from: number) => { const found = SearchRiseSet(Body.Sun, observer(at), direction, dateOf(from), 2); return found && found.date.getTime() / 1000; };
   const [rise, set] = [next(1, now), next(-1, now)];
   if (rise === null || set === null) return null;
-  if (rise < set) return { from: now, to: rise };
+  const soon = sunAltitude(now + 2 * STEP, at);
+  const dawn = soon > duskFor(-Infinity) && soon > sunAltitude(now, at);
+  if (rise < set && !dawn) return { from: now, to: rise, began: Math.min(next(-1, now - DAY) ?? now, now) };
   const to = next(1, set);
   return to === null ? null : { from: set, to };
 }
 
 /** `from` et `to` : quand elle est visible. `best` : au plus haut, à `height` degrés, vers `towards` (0 = nord, 90 = est). */
 export interface Planet { name: string; from: number; to: number; best: number; height: number; towards: number; magnitude: number }
-export function planetsOf(night: { from: number; to: number }, at: Point): { seen: Planet[]; hidden: string[] } {
+/** `gone` : vues plus tôt dans la nuit en cours, mais plus maintenant. `hidden` : invisibles toute la nuit. */
+export function planetsOf(night: Span, at: Point): { seen: Planet[]; gone: string[]; hidden: string[] } {
   const here = observer(at);
-  const times = Array.from({ length: Math.floor((night.to - night.from) / STEP) + 1 }, (_, i) => night.from + i * STEP).map((t) => ({ t, sun: sunAltitude(t, at) }));
+  const steps = (from: number, to: number) => Array.from({ length: Math.floor((to - from) / STEP) + 1 }, (_, i) => from + i * STEP).map((t) => ({ t, sun: sunAltitude(t, at) }));
+  const times = steps(night.from, night.to);
+  const earlier = steps(night.began ?? night.from, night.from);
+  const gone: string[] = [];
   const seen: Planet[] = [];
   const hidden: string[] = [];
   for (const [body, name] of PLANETS) {
     const magnitude = Illumination(body, dateOf((night.from + night.to) / 2)).mag;
     // La plus longue période sans interruption.
     type Moment = { t: number; height: number; towards: number };
-    let run: Moment[] = [];
-    let longest: Moment[] = [];
-    for (const { t, sun } of magnitude > 2 ? [] : times) {
-      const { ra, dec } = Equator(body, dateOf(t), here, true, true);
-      const { altitude, azimuth } = Horizon(dateOf(t), here, ra, dec, 'normal');
-      run = sun < duskFor(magnitude) && altitude >= LOWEST ? [...run, { t, height: altitude, towards: azimuth }] : [];
-      if (run.length > longest.length) longest = run;
-    }
+    const longestOf = (moments: typeof times): Moment[] => {
+      let run: Moment[] = [];
+      let longest: Moment[] = [];
+      for (const { t, sun } of magnitude > 2 ? [] : moments) {
+        const { ra, dec } = Equator(body, dateOf(t), here, true, true);
+        const { altitude, azimuth } = Horizon(dateOf(t), here, ra, dec, 'normal');
+        run = sun < duskFor(magnitude) && altitude >= LOWEST ? [...run, { t, height: altitude, towards: azimuth }] : [];
+        if (run.length > longest.length) longest = run;
+      }
+      return longest;
+    };
+    const longest = longestOf(times);
     const [first, last] = [longest[0], longest.at(-1)];
-    if (!first || !last || last.t - first.t < 2 * STEP) { hidden.push(name); continue; }
+    if (!first || !last || last.t - first.t < 2 * STEP) { (longestOf(earlier).length > 2 ? gone : hidden).push(name); continue; }
     const top = longest.reduce((best, one) => (one.height > best.height ? one : best));
     seen.push({ name, from: first.t, to: last.t, best: top.t, height: top.height, towards: top.towards, magnitude });
   }
-  return { seen: seen.sort((a, b) => a.from - b.from), hidden };
+  return { seen: seen.sort((a, b) => a.from - b.from), gone, hidden };
 }
 
 export const TOWARDS = ['vers le nord', 'vers le nord-est', 'vers l’est', 'vers le sud-est', 'vers le sud', 'vers le sud-ouest', 'vers l’ouest', 'vers le nord-ouest'];
@@ -80,11 +92,11 @@ export function nightBlock(say: Say, place: Place, known: NightSky, now: number)
     ? html`<ul class="facts">${hours.map((t, i) => known.clouds[i] != null && factRow(capital(time.around(t)), capital(say(levelOf(known.clouds[i]))), say('nuages {v}', { v: say.percent(known.clouds[i]) })))}</ul>`
     : night && missing(say(place.at[1] > 52.9 ? 'La prévision des nuages ne va pas encore jusqu’ici.' : 'La prévision des nuages ne se charge pas.'));
 
-  const { seen, hidden } = night ? planetsOf(night, place.at) : { seen: [], hidden: [] };
-  const planets = html`<section><h3>${say('Planètes')}</h3>${!seen.length ? missing(say('Aucune planète facile à voir à l’œil nu cette nuit.'))
+  const { seen, gone, hidden } = night ? planetsOf(night, place.at) : { seen: [], gone: [], hidden: [] };
+  const names = (list: string[]) => list.map((name) => say(name)).join(say(', '));
+  const planets = html`<section><h3>${say('Planètes')}</h3>${!seen.length ? missing(say(gone.length ? 'Plus aucune planète facile à voir d’ici le lever du soleil.' : 'Aucune planète facile à voir à l’œil nu cette nuit.'))
     : html`<ul class="facts">${seen.map((one) => factRow(say(one.name), say('de {from} à {to}', { from: time.time(one.from), to: time.time(one.to) }),
-      capital([say(easeOf(one)), say('surtout {around}', { around: time.around(one.best) }), `${say(heightOf(one.height))} ${say(towardsOf(one.towards))}`].join(say(', ')))))}</ul>
-${hidden.length > 0 && missing(say('Pas visibles cette nuit : {names}.', { names: hidden.map((name) => say(name)).join(say(', ')) }))}`}
+      capital([say(easeOf(one)), say('surtout {around}', { around: time.around(one.best) }), `${say(heightOf(one.height))} ${say(towardsOf(one.towards))}`].join(say(', ')))))}</ul>`}${gone.length > 0 && missing(say('Visibles plus tôt cette nuit : {names}.', { names: names(gone) }))}${(seen.length > 0 || gone.length > 0) && hidden.length > 0 && missing(say('Pas visibles cette nuit : {names}.', { names: names(hidden) }))}
 <p class="soft">${say('À l’œil nu, si le ciel est dégagé. Une planète brille sans scintiller.')}</p></section>`;
 
   const nights = known.kp && nightsOf(known.kp, place.at, now);
