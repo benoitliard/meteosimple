@@ -9,12 +9,13 @@ En ligne : **[meteosimple.org](https://meteosimple.org)**
 ## Ce que le site montre
 
 - **Météo :** conditions actuelles, prochaines heures, prochains jours et avis d'Environnement Canada.
+- **Tendance sur 14 jours :** maximum, minimum, probabilité et quantité de pluie ou de neige, en graphique. Le bulletin officiel d'abord, puis le modèle d'ensemble d'Environnement Canada, avec une fourchette juste 8 fois sur 10.
 - **Accueil :** les mêmes sections que la page de la ville estimée.
 - **Ciel ce soir :** planètes visibles à l'œil nu, nuages prévus et chances d'aurores boréales.
 - **Ski :** page `/ski` et section des lieux à moins de 120 km d'une montagne, de la mi-novembre à la fin d'avril. Neige à venir d'ici 3 et 7 jours, neige au sol mesurée à proximité, température et vent. Sur la carte, une boîte par montagne sépare la neige tombée en 24 h de la neige prévue. Pistes ouvertes de 26 des 66 montagnes, avec la neige tombée en 24 h et la couverture quand la station les donne, lues sur leur site une fois l'heure, de 5 h à 22 h. Ailleurs, le nom mène au site de la montagne.
 - **Derniers jours :** maximum, minimum, pluie, rafale et neige au sol des sept derniers jours complets, à la station la plus proche, si elle est à moins de 40 km.
 - **Pour les curieux :** records du jour, neige au sol et accord entre quatre modèles, pour la température et les précipitations.
-- **Carte à onglets :** radar avec la prochaine heure, satellite et foudre, neige à venir jusqu'à 10 jours, montagnes de ski en saison, température, nuages et vent prévus, circulation (avec le prix de l'essence et les bornes de recharge, à cocher), cours d'eau avec les courants du Saint-Laurent, feux et fumée, et oiseaux. Un bouton l'agrandit à toute la fenêtre. L'onglet « Feux et fumée » réunit la fumée prévue près du sol, les foyers vus par satellite et les interdictions du Québec.
+- **Carte à onglets :** radar avec la prochaine heure, satellite et foudre, neige à venir jusqu'à 10 jours, montagnes de ski en saison, température, nuages et vent prévus, circulation (avec le prix de l'essence et les bornes de recharge, à cocher), pannes d'électricité, séismes, cours d'eau avec les courants du Saint-Laurent, feux et fumée, et oiseaux. Un bouton l'agrandit à toute la fenêtre. L'onglet « Feux et fumée » réunit la fumée prévue près du sol, les foyers vus par satellite et les interdictions du Québec.
 - **Oiseaux :** où et quand dix-neuf espèces passent au Québec, par demi-mois. La liste suit la période et l'endroit choisis : elle retire les espèces presque jamais notées. C'est une moyenne de 2021 à 2025, pas un suivi en direct.
 - **Séismes :** onglet « Séismes » de la carte, 30 derniers jours au Québec et autour, selon Séismes Canada. Les dynamitages et les événements miniers y ont leur couleur. Le navigateur lit la liste directement à la source, seulement à l'ouverture de l'onglet.
 - **Pannes d'électricité :** pannes en cours à moins de 15 km et onglet « Pannes » de la carte : clients touchés, début, retour prévu et cause, selon Hydro-Québec. Un avertissement paraît dans les villes qui ont leur propre réseau. Une liste de plus d'une heure n'est pas montrée.
@@ -84,11 +85,13 @@ Un Worker Cloudflare lit les sources, en garde une copie partagée et rend les p
 | `src/index.ts` | Adresses du site et lecture des sources |
 | `src/source.ts` | Copie partagée : une source est lue une fois, puis servie à tous |
 | `src/pages.ts` | Pages HTML |
-| `src/weather.ts`, `observed.ts`, `radar.ts`, `wind.ts`, `roads.ts`, `water.ts`, `sea.ts`, `fire.ts`, `moon.ts`, `night.ts`, `ski.ts`, `runs.ts` | Un fichier par sujet |
+| `src/weather.ts`, `fortnight.ts`, `observed.ts`, `history.ts`, `curious.ts`, `radar.ts`, `wind.ts`, `sky.ts`, `snow.ts`, `roads.ts`, `energy.ts`, `outages.ts`, `water.ts`, `sea.ts`, `fire.ts`, `moon.ts`, `night.ts`, `ski.ts`, `runs.ts` | Un fichier par sujet |
+| `src/chart.ts` | Graphiques en SVG |
 | `src/mcp.ts` | Serveur MCP |
 | `src/lang.ts`, `texts.ts`, `labels.ts` | Langues : heures et nombres, phrases, libellés du ciel et des routes |
 | `public/app.js` | Recherche, position, favoris |
 | `public/map.js`, `basemap.js` | Carte à onglets |
+| `public/birds.js`, `quakes.js`, `buoys.js` | Oiseaux, séismes et bouées, lus par le navigateur |
 | `public/lang.js`, `texts.js`, `words.js` | Langues dans le navigateur |
 | `test/` | Tests |
 
@@ -135,6 +138,8 @@ En local, remplace `--remote` par `--local`. Les mesures à l'heure restent un a
 | Routes, travaux, caméras | Ministère des Transports et de la Mobilité durable du Québec | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Cours d'eau | [Vigilance](https://www.donneesquebec.ca/recherche/dataset/station-et-bassin-debit-niveau-grand-public), ministère de la Sécurité publique du Québec | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Interdictions liées aux feux de forêt | [Mesures préventives](https://www.donneesquebec.ca/recherche/dataset/mesures_preventives_feux_foret), ministère de la Sécurité publique du Québec | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
+| Pannes d'électricité | [Hydro-Québec](https://donnees.hydroquebec.com/explore/dataset/pannes-interruptions/) | CC BY-NC 4.0 : aucun usage commercial |
+| Séismes et dynamitages | [Séismes Canada](https://www.earthquakescanada.nrcan.gc.ca), Ressources naturelles Canada | [Licence du gouvernement ouvert](https://ouvert.canada.ca/fr/licence-du-gouvernement-ouvert-canada) |
 | Prix de l'essence | [Régie de l'énergie](https://www.donneesquebec.ca/recherche/dataset/reqc-prix) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Bornes de recharge | [Circuit électrique](https://www.donneesquebec.ca/recherche/dataset/liste-des-bornes-de-recharge) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Qualité de l'air, stations du Québec | [RSQAQ, indice horaire](https://www.donneesquebec.ca/recherche/dataset/rsqaq-indice-de-la-qualite-de-l-air), ministère de l'Environnement du Québec | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
