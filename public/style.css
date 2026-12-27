@@ -49,6 +49,7 @@ main, .side, #here { display: grid; grid-template-columns: minmax(0, 1fr); align
 .small { font-size: 14px; }
 .warn { padding: 6px 0; font-weight: 700; }
 .blind { padding: 28px 0; font-size: 22px; font-weight: 700; }
+#late { position: fixed; z-index: 4; inset: auto 0 calc(12px + env(safe-area-inset-bottom)); width: fit-content; max-width: calc(100vw - 24px); margin: 0 auto; padding: 8px 16px; font-size: 14px; color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: var(--round); }
 footer { margin-top: 28px; padding-block: 20px calc(24px + env(safe-area-inset-bottom)); font-size: 14px; color: var(--soft); }
 #soutien { margin-top: 28px; }
 #soutien p + p { margin-top: 10px; }

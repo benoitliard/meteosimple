@@ -3,6 +3,12 @@ const KEEP = 12 * 3600; // s : durée de vie d'une copie, pour tenir pendant une
 const LIMIT = 4_000_000; // octets
 const VERSION = 7; // à augmenter quand la forme des données change
 
+/** Une page n'attend pas ses sources plus loin que `ends` (ms). `late` : au moins une lecture continue après l'envoi. */
+export interface Patience { ends: number; late: boolean }
+/** Ce qu'une lecture demande à la requête en cours. Sans `patience`, elle attend la source jusqu'au bout. */
+export interface Asker { waitUntil(work: Promise<unknown>): void; patience?: Patience }
+export const hurried = (ctx: Asker, wait = 1000): Asker & { patience: Patience } => ({ waitUntil: (work) => ctx.waitUntil(work), patience: { ends: Date.now() + wait, late: false } });
+
 export interface Copy<T> { data: T; at: number; failing: boolean }
 export const seconds = () => Date.now() / 1000;
 export const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -18,9 +24,9 @@ export async function download(url: string, type: string): Promise<Response> {
 
 /**
  * Copie de moins de `fresh` secondes : servie telle quelle. Un peu plus vieille : servie, puis relue derrière.
- * Trop vieille : relue tout de suite. En cas de panne, l'ancienne copie sert encore, et `failing` le dit.
+ * Trop vieille : relue tout de suite, dans la limite de `ctx.patience`. En cas de panne, l'ancienne copie sert encore, et `failing` le dit.
  */
-export async function reuse<T>(ctx: ExecutionContext, name: string, read: () => Promise<T>, fresh: number): Promise<Copy<T>> {
+export async function reuse<T>(ctx: Asker, name: string, read: () => Promise<T>, fresh: number): Promise<Copy<T>> {
   const key = `https://copie.invalid/v${VERSION}/${name}`;
   const found = await caches.default.match(key);
   const copy = found ? await found.json() as { data: T; at: number } : null;
@@ -37,17 +43,25 @@ export async function reuse<T>(ctx: ExecutionContext, name: string, read: () => 
     return { ...copy, failing: false };
   }
   try {
-    return { ...await refresh(), failing: false };
+    const { patience } = ctx;
+    if (!patience) return { ...await refresh(), failing: false };
+    const reading = refresh();
+    ctx.waitUntil(reading.catch(() => {})); // la lecture finit même si la page est partie : la suivante aura la copie
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const next = await Promise.race([reading, new Promise<null>((resolve) => { timer = setTimeout(resolve, Math.max(0, patience.ends - Date.now()), null); })]).finally(() => clearTimeout(timer ?? null));
+    if (next) return { ...next, failing: false };
+    patience.late = true;
+    throw new Error('source lente');
   } catch (error) {
     failed(error);
     if (copy) return { ...copy, failing: true };
     throw error;
   }
 }
-export const shared = <T>(ctx: ExecutionContext, name: string, url: string, type: string, parse: (body: string) => T, fresh: number) => reuse(ctx, name, async () => parse(await (await download(url, type)).text()), fresh);
+export const shared = <T>(ctx: Asker, name: string, url: string, type: string, parse: (body: string) => T, fresh: number) => reuse(ctx, name, async () => parse(await (await download(url, type)).text()), fresh);
 
 /** Réponse gardée telle quelle : image ou grille qui ne change plus. */
-export async function kept(ctx: ExecutionContext, name: string, make: () => Promise<Response>): Promise<Response> {
+export async function kept(ctx: Asker, name: string, make: () => Promise<Response>): Promise<Response> {
   const key = `https://copie.invalid/v${VERSION}/${name}`;
   const found = await caches.default.match(key);
   if (found) return found;

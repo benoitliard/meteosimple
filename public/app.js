@@ -106,6 +106,61 @@ if (locate && navigator.geolocation) {
   });
 }
 
+/* Page partie sans attendre une source lente : ici, la réponse complète remplace ce qui manquait. */
+const patient = () => ({ headers: { 'x-attendre': '1' }, cache: 'reload', signal: AbortSignal.timeout(40_000) });
+// Ces éléments ne dépendent d'aucune source, ou se remplissent seuls : ils restent en place.
+const STAY = '.search, .title, .intro, .whole, h1, h2, #derniers, #soir, #curieux, #cartes, #ski, #pannes, #maree, #bouees, #autour, :has(> #carte)';
+/** Remplace les enfants de `live` par ceux de `next`, sauf STAY, sans changer l'ordre. */
+function merge(live, next) {
+  const stay = [...live.children].filter((child) => child.matches(STAY));
+  for (const child of [...live.children]) if (!stay.includes(child)) child.remove();
+  let fresh = [];
+  let i = 0;
+  for (const child of [...next.children]) {
+    if (!child.matches(STAY)) { fresh.push(child); continue; }
+    const mark = child.id ? $(child.id) : stay[i];
+    i += 1;
+    if (mark?.parentElement !== live) continue; // « Pour les curieux » change parfois de colonne
+    mark.before(...fresh);
+    fresh = [];
+  }
+  live.append(...fresh);
+}
+let waiting = 0;
+/** `read` rend le document complet, ou null s'il ne sert plus. `boxes` : les boîtes à compléter. En cas d'échec, la page garde ses aveux. */
+async function complete(read, boxes) {
+  waiting += 1;
+  const note = $('late') ?? document.body.appendChild(Object.assign(document.createElement('p'), { id: 'late', role: 'status' }));
+  note.textContent = tr('Une source est lente. La suite arrive…');
+  try {
+    const next = await read();
+    if (next) playing?.(); // sa section peut être remplacée
+    if (next) for (const box of boxes) {
+      const fresh = next.querySelectorAll(box);
+      document.querySelectorAll(box).forEach((live, i) => { if (fresh[i]) merge(live, fresh[i]); });
+    }
+    openCameras();
+    for (const link of menu.querySelectorAll('a[href^="#"]')) link.parentElement.hidden = !$(link.hash.slice(1));
+  } catch (error) { console.warn('Suite de la page :', error); }
+  waiting -= 1;
+  if (!waiting) note.remove();
+}
+const fragment = async (response) => {
+  if (!response.ok) throw new Error(`réponse ${response.status}`);
+  return Object.assign(document.createElement('template'), { innerHTML: `<div class="place">${await response.json()}</div>` }).content;
+};
+async function completePage() {
+  const slug = $('here')?.dataset.slug;
+  await complete(async () => {
+    const response = await fetch(location.href, patient());
+    if (!response.ok) throw new Error(`réponse ${response.status}`);
+    const next = new DOMParser().parseFromString(await response.text(), 'text/html');
+    if (slug !== $('here')?.dataset.slug) next.getElementById('here').remove(); // l'accueil montre déjà un autre lieu
+    return next;
+  }, ['.place > .whole', '.place > .side', '.elsewhere', '.slopes']);
+  listPlaces();
+}
+
 /* Favoris : gardés sur l'appareil, dans l'ordre choisi. À l'accueil, la liste passe avant tout le reste. */
 const KEY = 'lieux';
 const MOST = 12;
@@ -140,7 +195,7 @@ if (here) {
   const show = async (slug, text, exact) => {
     if (exact) here.dataset.known = slug;
     if (slug !== here.dataset.slug) {
-      const response = await fetch(`${base}/api/ici/${encodeURIComponent(slug)}`);
+      const response = await fetch(`${base}/api/ici/${encodeURIComponent(slug)}`, { signal: AbortSignal.timeout(20_000) });
       if (!response.ok) throw new Error(`réponse ${response.status}`);
       playing?.();
       here.innerHTML = await response.json(); // fragment déjà échappé par notre serveur
@@ -150,6 +205,10 @@ if (here) {
       watchSections();
       openCameras();
       for (const link of menu.querySelectorAll('a[href^="#"]')) link.parentElement.hidden = !$(link.hash.slice(1));
+      if (response.headers.has('x-en-retard')) complete(async () => {
+        const next = await fragment(await fetch(`${base}/api/ici/${encodeURIComponent(slug)}`, patient()));
+        return here.dataset.slug === slug ? next : null;
+      }, ['.place > .whole', '.place > .side']);
     }
     listPlaces();
     if (exact) $('here-exact').hidden = true;
@@ -197,7 +256,7 @@ const MAP = 'M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.76
 const drawing = (path) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
 let asked = 0;
 /** « Ici » d'abord, puis les lieux gardés. Chaque ligne mène à la page du lieu ou à sa carte. */
-async function listPlaces() {
+async function listPlaces(wait = false) {
   if (!kept) return;
   const list = favourites();
   $('hint').hidden = Boolean(list.length);
@@ -209,9 +268,11 @@ async function listPlaces() {
   const near = here.dataset.known;
   const all = [...(near ? [near] : []), ...list.filter((slug) => slug !== near)];
   const box = kept.querySelector('ul');
+  let late = false;
   if (!box.children.length) box.replaceChildren(...all.map(() => document.createElement('li'))); // la place est déjà prise : rien ne saute
   try {
-    const response = await fetch(`${base}/api/lieux?v=${all.join(',')}`);
+    const response = await fetch(`${base}/api/lieux?v=${all.join(',')}`, wait ? patient() : { signal: AbortSignal.timeout(20_000) });
+    late = !wait && response.headers.has('x-en-retard');
     if (!response.ok) throw new Error(`réponse ${response.status}`);
     const { rows, sure } = await response.json();
     if (mine !== asked) return;
@@ -251,6 +312,7 @@ async function listPlaces() {
     row.append(up, tool('M18 6 6 18M6 6l12 12', tr('Retirer'), (now) => now.filter((other) => other !== slug)));
   }
   for (const link of document.querySelectorAll('.cities:not(#favourites ul) a')) link.parentElement.hidden = all.includes(link.dataset.slug);
+  if (late) listPlaces(true); // une température ou un avis manque encore
 }
 listPlaces();
 $('arrange')?.addEventListener('click', ({ currentTarget: button }) => {
@@ -291,7 +353,7 @@ async function fill(box, path, failure, source = null) {
   try {
     const read = source && await fetch(source, { signal: AbortSignal.timeout(20_000) });
     if (read && !read.ok) throw new Error(`source : réponse ${read.status}`);
-    const response = await fetch(`${base}/api/${path}`, read ? { method: 'POST', body: await read.text() } : {});
+    const response = await fetch(`${base}/api/${path}`, read ? { method: 'POST', body: await read.text(), signal: AbortSignal.timeout(40_000) } : { signal: AbortSignal.timeout(40_000) });
     if (!response.ok) throw new Error(`réponse ${response.status}`);
     const text = await response.json();
     if (turns.get(box) === mine) box.innerHTML = text;
@@ -377,3 +439,4 @@ function openCameras() {
   }
 }
 openCameras();
+if ('late' in document.body.dataset) completePage();
