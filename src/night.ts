@@ -1,0 +1,96 @@
+// Ciel ce soir : planètes visibles à l'œil nu, nuages prévus et aurores boréales. Lu après la page, quand la section approche de l'écran.
+// Les planètes sont calculées ici, sans source : Astronomy Engine (licence MIT), https://github.com/cosinekitty/astronomy
+import { Body, Equator, Horizon, Illumination, Observer, SearchRiseSet } from 'astronomy-engine';
+import { CLOUD_LEVELS } from '../public/sky.js';
+import { kpNeeded, nightsOf, sunAltitude } from './curious.ts';
+import type { Kp } from './curious.ts';
+import { factRow, html, missing } from './html.ts';
+import type { Html } from './html.ts';
+import { clock } from './lang.ts';
+import type { Say } from './lang.ts';
+import { zoneOf } from './places.ts';
+import type { Place, Point } from './places.ts';
+
+const HOUR = 3600;
+const DAY = 24 * HOUR;
+const STEP = 600;
+const PLANETS = [[Body.Mercury, 'Mercure'], [Body.Venus, 'Vénus'], [Body.Mars, 'Mars'], [Body.Jupiter, 'Jupiter'], [Body.Saturn, 'Saturne']] as const;
+const LOWEST = 5; // degrés : plus bas, les arbres et la brume cachent tout
+/** Hauteur du soleil sous laquelle la planète ressort. Une planète brillante se voit dès le crépuscule. */
+const duskFor = (magnitude: number) => (magnitude < -2.5 ? -4 : magnitude < 0 ? -7 : -10);
+
+const observer = ([lon, lat]: Point) => new Observer(lat, lon, 0);
+const dateOf = (t: number) => new Date(t * 1000);
+/** La nuit en cours, sinon la prochaine : du coucher au lever du soleil. */
+export function nightAt(now: number, at: Point): { from: number; to: number } | null {
+  const next = (direction: 1 | -1, from: number) => { const found = SearchRiseSet(Body.Sun, observer(at), direction, dateOf(from), 2); return found && found.date.getTime() / 1000; };
+  const [rise, set] = [next(1, now), next(-1, now)];
+  if (rise === null || set === null) return null;
+  if (rise < set) return { from: now, to: rise };
+  const to = next(1, set);
+  return to === null ? null : { from: set, to };
+}
+
+/** `from` et `to` : quand elle est visible. `best` : au plus haut, à `height` degrés, vers `towards` (0 = nord, 90 = est). */
+export interface Planet { name: string; from: number; to: number; best: number; height: number; towards: number; magnitude: number }
+export function planetsOf(night: { from: number; to: number }, at: Point): { seen: Planet[]; hidden: string[] } {
+  const here = observer(at);
+  const times = Array.from({ length: Math.floor((night.to - night.from) / STEP) + 1 }, (_, i) => night.from + i * STEP).map((t) => ({ t, sun: sunAltitude(t, at) }));
+  const seen: Planet[] = [];
+  const hidden: string[] = [];
+  for (const [body, name] of PLANETS) {
+    const magnitude = Illumination(body, dateOf((night.from + night.to) / 2)).mag;
+    // La plus longue période sans interruption.
+    type Moment = { t: number; height: number; towards: number };
+    let run: Moment[] = [];
+    let longest: Moment[] = [];
+    for (const { t, sun } of magnitude > 2 ? [] : times) {
+      const { ra, dec } = Equator(body, dateOf(t), here, true, true);
+      const { altitude, azimuth } = Horizon(dateOf(t), here, ra, dec, 'normal');
+      run = sun < duskFor(magnitude) && altitude >= LOWEST ? [...run, { t, height: altitude, towards: azimuth }] : [];
+      if (run.length > longest.length) longest = run;
+    }
+    const [first, last] = [longest[0], longest.at(-1)];
+    if (!first || !last || last.t - first.t < 2 * STEP) { hidden.push(name); continue; }
+    const top = longest.reduce((best, one) => (one.height > best.height ? one : best));
+    seen.push({ name, from: first.t, to: last.t, best: top.t, height: top.height, towards: top.towards, magnitude });
+  }
+  return { seen: seen.sort((a, b) => a.from - b.from), hidden };
+}
+
+export const TOWARDS = ['vers le nord', 'vers le nord-est', 'vers l’est', 'vers le sud-est', 'vers le sud', 'vers le sud-ouest', 'vers l’ouest', 'vers le nord-ouest'];
+export const towardsOf = (degrees: number) => TOWARDS[Math.round(degrees / 45) % 8] as string;
+export const heightOf = (height: number) => (height < 15 ? 'bas' : height < 40 ? 'à mi-hauteur' : 'haut');
+export const easeOf = ({ name, height, magnitude }: Planet) => (name === 'Mercure' || height < 10 ? 'difficile à voir' : magnitude < -1.5 ? 'très facile à voir' : 'facile à voir');
+
+/** Heures où lire les nuages : le début et la fin de la nuit, ou son milieu s'il en reste peu. */
+export const cloudHours = ({ from, to }: { from: number; to: number }) => (to - from < 4 * HOUR ? [(from + to) / 2] : [from + 1.5 * HOUR, to - 1.5 * HOUR]);
+
+/** `clouds` : un pourcentage par heure de `cloudHours`. `auroraClouds` : un par nuit de `nightsOf`. Null : inconnu. */
+export interface NightSky { kp: Kp[] | null; clouds: (number | null)[]; auroraClouds: (number | null)[] }
+const levelOf = (percent: number) => CLOUD_LEVELS.findLast(([from]) => percent >= from)?.[1] ?? 'ciel dégagé';
+
+/** Fragment lu par public/app.js. Une source muette se dit ; elle ne cache pas les autres. */
+export function nightBlock(say: Say, place: Place, known: NightSky, now: number): Html {
+  const time = clock(say, zoneOf(place.at), now);
+  const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+  const night = nightAt(now, place.at);
+  const hours = night ? cloudHours(night) : [];
+  const clouds = known.clouds.some((v) => v !== null)
+    ? html`<ul class="facts">${hours.map((t, i) => known.clouds[i] != null && factRow(capital(time.around(t)), capital(say(levelOf(known.clouds[i]))), say('nuages {v}', { v: say.percent(known.clouds[i]) })))}</ul>`
+    : night && missing(say(place.at[1] > 52.9 ? 'La prévision des nuages ne va pas encore jusqu’ici.' : 'La prévision des nuages ne se charge pas.'));
+
+  const { seen, hidden } = night ? planetsOf(night, place.at) : { seen: [], hidden: [] };
+  const planets = html`<section><h3>${say('Planètes')}</h3>${!seen.length ? missing(say('Aucune planète facile à voir à l’œil nu cette nuit.'))
+    : html`<ul class="facts">${seen.map((one) => factRow(say(one.name), say('de {from} à {to}', { from: time.time(one.from), to: time.time(one.to) }),
+      capital([say(easeOf(one)), say('surtout {around}', { around: time.around(one.best) }), `${say(heightOf(one.height))} ${say(towardsOf(one.towards))}`].join(say(', ')))))}</ul>
+${hidden.length > 0 && missing(say('Pas visibles cette nuit : {names}.', { names: hidden.map((name) => say(name)).join(say(', ')) }))}`}
+<p class="soft">${say('À l’œil nu, si le ciel est dégagé. Une planète brille sans scintiller.')}</p></section>`;
+
+  const nights = known.kp && nightsOf(known.kp, place.at, now);
+  const needed = kpNeeded(place.at);
+  const aurora = html`<section><h3>${say('Aurores boréales')}</h3>${!nights ? missing(say('La prévision des aurores ne se charge pas.')) : !nights.length ? missing(say('La nuit n’est pas assez noire ici en ce moment.'))
+    : html`<ul class="facts">${nights.map(({ t, kp, chance }, i) => factRow(say('Nuit de {day}', { day: time.weekday(t - DAY / 2) }), say(chance), [say('Kp {v}', { v: say.number(kp, 1) }), say('surtout {around}', { around: time.around(t) }), known.auroraClouds[i] == null ? null : say('nuages {v}', { v: say.percent(known.auroraClouds[i]) })].filter(Boolean).join(say(', '))))}</ul>
+<p class="soft">${say(needed > 9 ? 'Ici, même une très forte tempête solaire ne suffit pas.' : 'Kp va de 0 à 9. Ici, il faut environ {v}, un ciel dégagé et un endroit noir. Prévision de la NOAA, qui change vite.', { v: say.number(needed) })}</p>`}</section>`;
+  return html`${clouds}${planets}${aurora}`;
+}

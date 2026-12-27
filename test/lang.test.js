@@ -10,7 +10,9 @@ import { TEXTS as BROWSER } from '../public/texts.js';
 import { SAY, clock, languageOf } from '../src/lang.ts';
 import { moonAt } from '../src/moon.ts';
 import { curiousBlock } from '../src/curious.ts';
-import { buoysBlock, cityPage, helpersPage, homePage, riverPage, roadTexts, searchPage, supportBlock, tideBlock } from '../src/pages.ts';
+import { TOWARDS, easeOf, heightOf, nightBlock } from '../src/night.ts';
+import { MOUNTAINS, skiBlock } from '../src/ski.ts';
+import { buoysBlock, cityPage, helpersPage, hereBlock, homePage, riverPage, roadTexts, searchPage, skiPage, supportBlock, tideBlock } from '../src/pages.ts';
 import { placeOf } from '../src/places.ts';
 import { TEXTS as SERVER } from '../src/texts.ts';
 import { airRisk, kindOf, parseAlerts, parseCity } from '../src/weather.ts';
@@ -45,7 +47,7 @@ test('dictionnaires : trois traductions par texte, avec les mêmes trous', () =>
 });
 
 test('dictionnaires : aucun texte du code n’y manque', () => {
-  const server = ['pages.ts', 'index.ts', 'map.ts', 'lang.ts', 'curious.ts'].flatMap((name) => ['say', 'say\\.rich', 'fold'].flatMap((call) => textsOf(file('src', name), call)));
+  const server = ['pages.ts', 'index.ts', 'map.ts', 'lang.ts', 'curious.ts', 'night.ts', 'ski.ts'].flatMap((name) => ['say', 'say\\.rich', 'fold'].flatMap((call) => textsOf(file('src', name), call)));
   const browser = ['app.js', 'map.js', 'basemap.js', 'camera.js'].flatMap((name) => textsOf(file('public', name), 'tr'));
   assert.ok(server.length > 150 && browser.length > 70, `${server.length} et ${browser.length}`);
   assert.deepEqual(server.filter((text) => text && !Object.hasOwn(SERVER, text)), []);
@@ -59,15 +61,19 @@ test('dictionnaires : aucun texte du code n’y manque', () => {
   const dynamic = [...Array.from({ length: 60 }, (_, i) => moonAt(1.79e9 + i * 43200).name), ...[1, 5, 8, 11].map((v) => `risque ${airRisk(v)}`),
     ...['Pluie', 'Neige', 'Pluie verglaçante', 'Orages', 'Grésil', 'Pluie et neige', 'Précipitations'].map(kindOf).filter(Boolean),
     ...[...file('src', 'water.ts').matchAll(/'((?:État|En|Inondation) [^']+)'/g)].map(([, text]) => text)];
+  dynamic.push(...TOWARDS, ...[5, 20, 60].map(heightOf), ...['Mercure', 'Vénus', 'Mars', 'Jupiter', 'Saturne'], ...[-3, 0].map((magnitude) => easeOf({ name: 'Mars', height: 30, magnitude })), ...CLOUD_LEVELS.map(([, text]) => text));
   assert.deepEqual(dynamic.filter((text) => !Object.hasOwn(SERVER, text)), []);
 });
 
 /** Une donnée de chaque sorte, pour que chaque phrase de la section soit lue. */
 const CURIOUS = (now) => ({
   records: [{ at: [-71.22, 46.82], name: 'Québec', since: 1875, high: { value: 8, year: 1964 }, low: { value: -33, year: 1980 } }], snowRecords: [{ at: [-71.22, 46.82], most: { value: 40, year: 1969 } }], high: 9,
-  ground: [{ at: [-71.22, 46.82], cm: 30, change: 12 }], kp: Array.from({ length: 24 }, (_, i) => ({ t: Math.floor(now / 10800) * 10800 + i * 10800, kp: 5 })), clouds: [20, 90, null],
+  ground: [{ at: [-71.22, 46.82], cm: 30, change: 12 }],
   days: [0, 1, 2, 3, 4].map((i) => now + i * 86400), models: [{ rival: 'gdps', run: now, temps: [1, 2, 3, 4, 5] }, { rival: 'geml', run: now, temps: [2, 2, 2, 2, null] }],
 });
+const NIGHT = (now) => ({ kp: Array.from({ length: 24 }, (_, i) => ({ t: Math.floor(now / 10800) * 10800 + i * 10800, kp: 5 })), clouds: [20, 90], auroraClouds: [20, 90, null] });
+const each = (value) => MOUNTAINS.map(() => value);
+const SKI = (now) => ({ t: now + 3600, temps: each(-8), winds: each(22), soon: now, later: now, snowSoon: each(0.7), snowLater: each(14), ground: [{ at: [-71.39, 47.03], cm: 60, change: 0 }] });
 test('pages : traduites, sans mot français hors des textes marqués', () => {
   const raw = file('test', 'fixtures', 'city.json');
   const quebec = placeOf('quebec');
@@ -78,9 +84,9 @@ test('pages : traduites, sans mot français hors des textes marqués', () => {
     const roads = { segments: [], events: [], works: [], cameras: [], sure: false, season: true, at: now };
     const water = { stations: null, zone: null, port: 'rimouski', marine: false, stationsAt: null, marineAt: null };
     const pages = [cityPage(say, 'https://x', quebec, { data: city, at: now, failing: true }, null, now, null, roads, water, { humidity: null, pressure: null, sight: { km: 16.09, most: true, away: 9 }, ceiling: { value: 'none', away: 0.4 }, yesterday: { high: 6, low: -0.9, away: 9 } }), homePage(say, 'https://x', [], false, null), searchPage(say, 'https://x', 'zzz', []), tideBlock(say, 'rimouski', null, null, now).text, supportBlock(say, 'https://x').text,
-      helpersPage(say, 'https://x'), curiousBlock(say, quebec, CURIOUS(now), now).text, riverPage(say, 'https://x', null, null, now), buoysBlock(say, { data: [{ id: 'IML-7', t: now - 60, at: [-66.2, 49.24], wind: 20, gust: 30, from: 270, air: 5, water: 4, waves: 1, highest: 2 }], at: now, failing: true }, now).text];
+      helpersPage(say, 'https://x'), curiousBlock(say, quebec, CURIOUS(now), now).text, nightBlock(say, quebec, NIGHT(now), now).text, skiBlock(say, quebec.at, SKI(now), now).text, skiPage(say, 'https://x', SKI(now), now), hereBlock(say, quebec, { data: city, at: now, failing: false }, null, now, null, roads, water).text, riverPage(say, 'https://x', null, null, now), buoysBlock(say, { data: [{ id: 'IML-7', t: now - 60, at: [-66.2, 49.24], wind: 20, gust: 30, from: 270, air: 5, water: 4, waves: 1, highest: 2 }], at: now, failing: true }, now).text];
     for (const page of pages) {
-      const visible = page.replace(/<head>.*<\/head>/s, '').replace(/<footer.*<\/footer>/s, '').replace(/<ul class="langs".*?<\/ul>/s, '').replace(/<option.*?<\/option>/gs, '').replace(/<[^>]+>/g, ' ').replace(/Météo simple|Québec|Montréal/g, '');
+      const visible = page.replace(/<head>.*<\/head>/s, '').replace(/<footer.*<\/footer>/s, '').replace(/<ul class="langs".*?<\/ul>/s, '').replace(/<option.*?<\/option>/gs, '').replace(/<bdi lang="fr">.*?<\/bdi>/gs, '').replace(/<[^>]+>/g, ' ').replace(/Météo simple|Québec|Montréal/g, '');
       assert.doesNotMatch(visible, /[àçèêùœ]|\b(?:avis|aucun|vent|neige|pluie|nuit|jour|météo|routes?|prévisions?)\b/i, `${lang} : ${visible.match(/.{0,40}(?:[àçèêùœ]|\b(?:avis|aucun|vent|neige|pluie|nuit|jour|météo|routes?|prévisions?)\b).{0,40}/i)?.[0]}`);
       assert.doesNotMatch(visible, /\{\w+\}|undefined|NaN/);
     }

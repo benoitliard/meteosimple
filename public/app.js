@@ -141,10 +141,14 @@ if (here) {
     if (slug !== here.dataset.slug) {
       const response = await fetch(`${base}/api/ici/${encodeURIComponent(slug)}`);
       if (!response.ok) throw new Error(`réponse ${response.status}`);
+      playing?.();
       here.innerHTML = await response.json(); // fragment déjà échappé par notre serveur
       here.dataset.slug = slug;
       here.hidden = false;
       watchMap();
+      watchSections();
+      openCameras();
+      for (const link of menu.querySelectorAll('a[href^="#"]')) link.parentElement.hidden = !$(link.hash.slice(1));
     }
     listPlaces();
     if (exact) $('here-exact').hidden = true;
@@ -292,9 +296,24 @@ async function fill(box, path, failure) {
     if (turns.get(box) === mine) box.textContent = failure;
   }
 }
-const tide = $('tide');
-const port = $('port');
-if (tide) {
+/** Sections lues après la page. À l'accueil, le lieu peut changer : elles repartent avec lui. */
+function watchSections() {
+  const later = (id, path, failure) => { const box = $(id); if (box) nearScreen(box, () => fill(box, `${path}/${box.dataset.slug}`, failure)); };
+  later('night', 'soir', tr('Le ciel de cette nuit est indisponible pour le moment.'));
+  later('slopes', 'ski', tr('La météo des montagnes est indisponible pour le moment.'));
+  const curious = $('curious');
+  if (curious) nearScreen(curious, () => {
+    // Les autres sections sont là : la dernière va au bas de la colonne la plus courte. Au téléphone, il n'y a pas de colonne.
+    const [left, right] = [...document.querySelectorAll('.place > .side')];
+    const end = (side) => side.lastElementChild.getBoundingClientRect().bottom;
+    if (matchMedia('(min-width: 1000px)').matches && end(right) < end(left) - curious.closest('section').offsetHeight) right.append(curious.closest('section'));
+    fill(curious, `curieux/${curious.dataset.slug}`, tr('Cette section est indisponible pour le moment.'));
+  });
+  watchTide();
+}
+function watchTide() {
+  const [tide, port] = [$('tide'), $('port')];
+  if (!tide) return;
   const PORT = 'port';
   const show = () => fill(tide, `maree/${port?.value ?? tide.dataset.port}`, tr('Marée indisponible pour le moment.'));
   // Page du fleuve : le port choisi est gardé sur l'appareil. Une adresse qui nomme un port passe avant.
@@ -310,13 +329,12 @@ if (tide) {
   }
   nearScreen(tide, show);
 }
+watchSections();
 const copy = $('copy');
 if (copy && navigator.clipboard) {
   copy.hidden = false;
   copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(copy.dataset.copy); copy.textContent = tr('Copié'); } catch { getSelection().selectAllChildren(copy.previousElementSibling); } });
 }
-const curious = $('curious');
-if (curious) nearScreen(curious, () => fill(curious, `curieux/${curious.dataset.slug}`, tr('Cette section est indisponible pour le moment.')));
 const buoys = $('buoys');
 if (buoys) nearScreen(buoys, () => fill(buoys, 'bouees', tr('Bouées indisponibles pour le moment.')));
 
@@ -326,22 +344,25 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && Da
 
 // Caméras de Québec 511 : la vidéo joue dans la page, une à la fois. Sans ce fichier, le lien ouvre Québec 511.
 let playing = null;
-for (const link of document.querySelectorAll('a[data-camera]')) {
-  const name = link.textContent;
-  const button = Object.assign(document.createElement('button'), { type: 'button', className: 'camera' });
-  button.append(...link.childNodes, Object.assign(document.createElement('span'), { className: 'soft' }));
-  const state = (open) => { button.setAttribute('aria-expanded', String(open)); button.lastChild.textContent = tr(open ? 'Fermer' : 'Voir'); };
-  const box = document.createElement('div');
-  state(false);
-  button.addEventListener('click', () => {
-    const open = button.getAttribute('aria-expanded') === 'true';
-    playing?.();
-    if (open) return;
-    const camera = openCamera(link.dataset.camera, name);
-    link.textContent = tr('Voir chez Québec 511');
-    box.append(...camera.nodes, link);
-    state(true);
-    playing = () => { camera.stop(); box.replaceChildren(); state(false); playing = null; };
-  });
-  link.replaceWith(button, box);
+function openCameras() {
+  for (const link of document.querySelectorAll('a[data-camera]')) {
+    const name = link.textContent;
+    const button = Object.assign(document.createElement('button'), { type: 'button', className: 'camera' });
+    button.append(...link.childNodes, Object.assign(document.createElement('span'), { className: 'soft' }));
+    const state = (open) => { button.setAttribute('aria-expanded', String(open)); button.lastChild.textContent = tr(open ? 'Fermer' : 'Voir'); };
+    const box = document.createElement('div');
+    state(false);
+    button.addEventListener('click', () => {
+      const open = button.getAttribute('aria-expanded') === 'true';
+      playing?.();
+      if (open) return;
+      const camera = openCamera(link.dataset.camera, name);
+      link.textContent = tr('Voir chez Québec 511');
+      box.append(...camera.nodes, link);
+      state(true);
+      playing = () => { camera.stop(); box.replaceChildren(); state(false); playing = null; };
+    });
+    link.replaceWith(button, box);
+  }
 }
+openCameras();

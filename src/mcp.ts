@@ -1,5 +1,7 @@
 // Serveur MCP public, en lecture seule : un assistant (Claude, etc.) y lit les mêmes données que le site. Repris du projet acurite.
 // Sans session ni compte. Chaque outil rend du JSON court, avec des heures locales et l'âge des mesures.
+import { easeOf, nightAt, planetsOf, towardsOf } from './night.ts';
+import type { NightSky } from './night.ts';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { find } from '../public/search.js';
@@ -45,10 +47,11 @@ export interface Reads {
   snow: (place: Place) => Promise<{ from: number; fineUntil: number; steps: [number, number][] } | null>;
   energy: () => Promise<{ date: string | null; gas: Gas[] | null; sites: Site[] | null } | null>;
   curious: (place: Place) => Promise<Curious>;
+  night: (place: Place) => Promise<NightSky>;
   past: (place: Place, from: string, to: string, hourly: boolean) => Promise<Copy<Past> | null>;
 }
 
-const INSTRUCTIONS = `Météo, neige, avis, marées, routes, essence, bornes, aurores, records, fleuve et mesures passées pour tout le Québec, lus par Météo simple.
+const INSTRUCTIONS = `Météo, neige, avis, marées, routes, essence, bornes, planètes, aurores, records, fleuve et mesures passées pour tout le Québec, lus par Météo simple.
 Donne le nom d'une ville ou d'un village. S'il en existe plusieurs, l'outil rend une liste : reprends l'appel avec un « id ».
 Les heures sont locales. « inconnu » veut dire que la source ne répond pas : ce n'est jamais une bonne nouvelle, ni « aucun ».
 Les textes officiels sont ceux de la source : cite-les sans les changer.
@@ -167,13 +170,16 @@ export function createMcp(reads: Reads, origin: string, clock = () => Math.floor
   async function curious(place: Place) {
     const now = clock();
     const when = timeIn(zoneOf(place.at));
-    const known = await reads.curious(place);
+    const [known, sky] = await Promise.all([reads.curious(place), reads.night(place)]);
+    const night = nightAt(now, place.at);
+    const planets = night ? planetsOf(night, place.at) : { seen: [], hidden: [] };
     const [record, ground] = [recordsAt(known, place.at), groundAt(known, place.at)];
     const mark = (one: { value: number; year: number } | null | undefined) => (one ? { valeur: one.value, annee: one.year } : null);
     return {
       records_du_jour: !known.records ? unknown('les records ne se chargent pas') : record ? { station: record.name, distance_km: round(record.away, 0), depuis: record.since, max_c: mark(record.high), min_c: mark(record.low), neige_cm: mark(record.snow) } : 'aucune station proche',
       neige_au_sol: !known.ground ? unknown('la hauteur de neige ne se charge pas') : { ici: ground ? { cm: round(ground.cm, 0), changement_24_h_cm: round(ground.change, 0), distance_km: round(ground.away, 0) } : 'aucune station proche', plus_fortes_hausses_24_h: risen(known.ground).map(({ name, change }) => ({ pres_de: name, cm: round(change, 0) })) },
-      aurores: !known.kp ? unknown('la prévision des aurores ne se charge pas') : { kp_necessaire_ici: kpNeeded(place.at), nuits: nightsOf(known.kp, place.at, now).map(({ t, kp, chance }, i) => ({ vers: when(t), kp: round(kp), aurores: chance, nuages_pct: round(known.clouds[i], 0) })) },
+      planetes_cette_nuit: { visibles: planets.seen.map((one) => ({ nom: one.name, de: when(one.from), a: when(one.to), au_plus_haut: when(one.best), hauteur_degres: round(one.height, 0), direction: towardsOf(one.towards), facilite: easeOf(one) })), pas_visibles: planets.hidden, note: 'Calcul, à l’œil nu et par ciel dégagé.' },
+      aurores: !sky.kp ? unknown('la prévision des aurores ne se charge pas') : { kp_necessaire_ici: kpNeeded(place.at), nuits: nightsOf(sky.kp, place.at, now).map(({ t, kp, chance }, i) => ({ vers: when(t), kp: round(kp), aurores: chance, nuages_pct: round(sky.auroraClouds[i], 0) })) },
       modeles: known.models.length < 2 ? unknown('la comparaison ne se charge pas') : { heures: known.days.map(when), temperature_c: Object.fromEntries(known.models.map(({ rival, temps }) => [RIVALS[rival].name, temps])), note: 'GEML est un modèle d’intelligence artificielle. null : hors de portée du modèle.' },
       sources: `${SOURCE} ; NOAA (indice Kp)`,
     };
@@ -293,7 +299,7 @@ export function createMcp(reads: Reads, origin: string, clock = () => Math.floor
     ['avis', 'Avis officiels', 'Avis météo d’Environnement Canada en vigueur dans un lieu du Québec (tempête, verglas, froid, chaleur, smog), interdictions liées aux feux de forêt et foyer d’incendie le plus proche.', needed, at(warnings)],
     ['neige', 'Neige à venir', 'Centimètres de neige prévus dans un lieu du Québec, accumulés depuis maintenant : toutes les 12 heures pendant 3 jours, puis chaque soir jusqu’à 10 jours si la source le permet.', needed, at(snow)],
     ['essence', 'Essence et bornes', 'Prix de l’essence relevés à 7 h dans les stations à moins de 30 km d’un lieu du Québec, de la moins chère à la plus chère, et bornes de recharge du Circuit électrique les plus proches.', needed, at(energy)],
-    ['curiosites', 'Records, aurores et modèles', 'Pour un lieu du Québec : records de température et de neige du jour, neige au sol, chances d’aurores boréales des trois prochaines nuits, et température de l’après-midi selon quatre modèles.', needed, at(curious)],
+    ['curiosites', 'Records, planètes, aurores et modèles', 'Pour un lieu du Québec : records de température et de neige du jour, neige au sol, planètes visibles à l’œil nu cette nuit, chances d’aurores boréales des trois prochaines nuits, et température de l’après-midi selon quatre modèles.', needed, at(curious)],
     ['historique', 'Mesures passées', 'Mesures passées de la station la plus proche d’un lieu du Québec : maximum, minimum, rafale, précipitations et neige au sol par jour (jusqu’à un an), ou mesures à l’heure (7 jours au plus). Sans date : les 7 derniers jours. L’historique commence à la date « historique_depuis ».',
       z.object({ lieu, du: day.describe('Premier jour, AAAA-MM-JJ.'), au: day.describe('Dernier jour, AAAA-MM-JJ. Sans lui : aujourd’hui.'), detail: z.enum(['jour', 'heure']).default('jour') }), at(history)],
     ['maree', 'Marée', 'Prochaines pleines et basses mers estimées près d’un lieu, de Portneuf au golfe et au Saguenay, avec l’état de la mer au large.', needed, at(tide)],

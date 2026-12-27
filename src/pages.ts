@@ -16,6 +16,8 @@ import { airRisk, iqaLevel, alertsAt, currentAt, isRecent, outlook } from './wea
 import type { Quality, Alert, City, Hour, Part } from './weather.ts';
 import { BUOYS_PAGE, BUOY_FRESH } from './sea.ts';
 import type { Buoy } from './sea.ts';
+import { SKI_PATH, isSkiSeason, mountainsNear, skiList } from './ski.ts';
+import type { Ski } from './ski.ts';
 import { INLAND, NEAR_WATER, PORTS, RIVER, zonesOf } from './water.ts';
 import type { Station, Turn, Zone } from './water.ts';
 
@@ -34,8 +36,8 @@ const SUPPORT: string | null = null;
 type Anchor = [id: string, title: string];
 interface Page { title: string; description: string; path: string; origin: string; body: Html; data?: object; index?: boolean; query?: string; parts?: Anchor[] }
 function layout(say: Say, { title, description, path, origin, body, data, index = true, query = '', parts = [] }: Page): string {
-  // Sans réponse d'une source, sa section manque : le menu ne mène qu'à ce qui est sur la page.
-  const shown = parts.filter(([id]) => body.text.includes(` id="${id}"`));
+  // Sans réponse d'une source, sa section manque : le menu ne mène qu'à ce qui est sur la page. À l'accueil, le lieu peut changer : public/app.js refait ce tri.
+  const shown = parts.map(([id, name]) => ({ id, name, here: body.text.includes(` id="${id}"`) })).filter(({ here }) => here || path === '/');
   return html`<!DOCTYPE html>
 <html lang="${say.lang === 'ar' ? 'ar' : say.locale}"${say.lang === 'ar' && html` dir="rtl"`}>
 <head>
@@ -70,7 +72,7 @@ ${data && facts(data)}
 <header class="top"><a class="brand" href="${urlIn(say, '/')}">${SITE}</a><button class="burger" type="button" popovertarget="menu" aria-label="${say('Menu')}">${icon('menu')}</button></header>
 <nav id="menu" popover aria-label="${say('Menu')}">
 <ul class="langs" aria-label="${say('Langue')}">${LANGS.map((lang) => html`<li><a data-lang="${lang}" href="${urlIn(SAY[lang], path)}${query}" lang="${lang}" hreflang="${lang}"${lang === say.lang && html` aria-current="true"`}>${NAMES[lang]}${lang === say.lang && icon('check')}</a></li>`)}</ul>
-<ul>${path !== '/' && html`<li><a href="${urlIn(say, '/')}">${say('Accueil')}</a></li>`}${path !== RIVER_PATH && html`<li><a href="${say.base}${RIVER_PATH}">${say('Le Saint-Laurent')}</a></li>`}${shown.map(([id, name]) => html`<li><a href="#${id}">${name}</a></li>`)}${path !== HELPERS_PATH && html`<li><a href="${say.base}${HELPERS_PATH}">${say('Dans Claude, ChatGPT ou Gemini')}</a></li>`}${SUPPORT && html`<li><a href="#soutien">${say('Aider à payer les serveurs')}</a></li>`}<li><a href="#sources">${say('Sources et vie privée')}</a></li></ul>
+<ul>${path !== '/' && html`<li><a href="${urlIn(say, '/')}">${say('Accueil')}</a></li>`}${path !== RIVER_PATH && html`<li><a href="${say.base}${RIVER_PATH}">${say('Le Saint-Laurent')}</a></li>`}${path !== SKI_PATH && isSkiSeason(Date.now() / 1000) && html`<li><a href="${say.base}${SKI_PATH}">${say('Montagnes de ski')}</a></li>`}${shown.map(({ id, name, here }) => html`<li${!here && ' hidden'}><a href="#${id}">${name}</a></li>`)}${path !== HELPERS_PATH && html`<li><a href="${say.base}${HELPERS_PATH}">${say('Dans Claude, ChatGPT ou Gemini')}</a></li>`}${SUPPORT && html`<li><a href="#soutien">${say('Aider à payer les serveurs')}</a></li>`}<li><a href="#sources">${say('Sources et vie privée')}</a></li></ul>
 </nav>
 ${body}
 ${SUPPORT && supportBlock(say, SUPPORT)}
@@ -112,37 +114,53 @@ const failing = (say: Say, city: Copy<City> | null, time: Clock) => city?.failin
 const noTemperature = (say: Say) => html`<p class="blind">${say('Température indisponible pour le moment.')}</p>`;
 
 /** Météo du lieu du visiteur, à l'accueil. public/app.js reçoit ce même fragment pour la position de l'appareil. */
-export function hereBlock(say: Say, place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number, observed: Observed | null = null, quality: Quality | null = null): Html {
+export function hereBlock(say: Say, place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number, quality: Quality | null = null, roads: Roads | null = null, water: Water | null = null, observed: Observed | null = null): Html {
   const time = clock(say, zoneOf(place.at), now);
-  const current = city && currentAt(city.data, place.at, now);
-  return html`<div class="intro"><h2><a href="${say.base}/${place.slug}">${place.name}</a></h2>
+  return html`<div class="whole"><div class="intro"><h2><a href="${say.base}/${place.slug}">${place.name}</a></h2>
 <p class="soft"><span id="here-how">${say('Endroit estimé selon ta connexion Internet.')}</span> <button id="here-exact" type="button" hidden>${say('Utiliser ma position')}</button></p></div>
-${alertBlock(say, place, alerts, now, time)}
-${city && current ? nowBlock(say, place, city.data, current, now, time, quality, observed) : noTemperature(say)}
+${alertBlock(say, place, alerts, now, time)}</div>
+${sides(say, place, city, now, time, quality, roads, water, observed)}`;
+}
+
+const PARTS = (say: Say): Anchor[] => [['heures', say('Prochaines heures')], ['jours', say('Prochains jours')], ['soir', say('Ciel ce soir')], ['carte', say('Carte')], ['ski', say('Ski')], ['routes', say('Routes')], ['maree', say('Marée')], ['eau', say('Cours d’eau')], ['curieux', say('Pour les curieux')]];
+/** Les sections d'un lieu, les mêmes à l'accueil et sur sa page. Deux colonnes sur grand écran ; au téléphone, public/style.css les met dans l'ordre d'intérêt. */
+function sides(say: Say, place: Place, city: Copy<City> | null, now: number, time: Clock, quality: Quality | null, roads: Roads | null, water: Water | null, observed: Observed | null): Html {
+  const current = city && currentAt(city.data, place.at, now);
+  return html`<div class="side">${city && current ? nowBlock(say, place, city.data, current, now, time, quality, observed) : noTemperature(say)}
 ${failing(say, city, time)}
 ${forecast(say, place, city, now, time)}
-${mapBlock(say, place)}
-<p><a class="more" href="${say.base}/${place.slug}">${say('Routes et cours d’eau près d’ici')}</a></p>`;
+<section id="soir" class="panel"><h2>${say('Ciel ce soir')}</h2><div id="night" class="later" data-slug="${place.slug}"><p class="soft">${say('Calcul du ciel de cette nuit…')}</p></div></section>
+<section id="curieux" class="panel"><h2>${say('Pour les curieux')}</h2><div id="curious" class="later" data-slug="${place.slug}"><p class="soft">${say('Lecture des records et des modèles…')}</p></div></section></div>
+<div class="side">${mapBlock(say, place)}
+${isSkiSeason(now) && mountainsNear(place.at).length > 0 && html`<section id="ski" class="ski panel"><h2>${say('Ski')}</h2><div id="slopes" data-slug="${place.slug}"><p class="soft">${say('Lecture de la météo des montagnes…')}</p></div></section>`}
+${roads && roadsBlock(say, roads, now, time)}
+${water && waterBlock(say, water, time)}
+<nav id="autour" class="panel" aria-labelledby="alentours"><h2 id="alentours">${say('Aux alentours')}</h2><ul class="cities plain">${nearby(place, 6).map(({ slug, name: town, away }) => html`<li><a href="${say.base}/${slug}"><span>${town}</span><span class="soft">${say('{v} km', { v: say.number(Math.max(1, away)) })}</span></a></li>`)}</ul></nav></div>`;
 }
 
 /** La carte se remplit dans le navigateur, quand elle approche de l'écran : public/map.js. */
-const mapBlock = (say: Say, place: Place) => html`<section class="panel"><h2>${say('Carte')}</h2>
+const mapBlock = (say: Say, place: Place) => html`<section id="cartes" class="panel"><h2>${say('Carte')}</h2>
 <div id="carte" data-slug="${place.slug}" data-name="${place.name}" data-lon="${place.at[0]}" data-lat="${place.at[1]}" data-zone="${zoneOf(place.at)}"><noscript>${say('La carte a besoin de JavaScript.')}</noscript></div></section>`;
 
 const unchecked = (say: Say, hidden: boolean) => html`<p class="warn unchecked"${hidden && ' hidden'}>${say('Impossible de vérifier les avis officiels pour ces lieux.')}</p>`;
 export const homePage = (say: Say, origin: string, cities: Brief[], sure: boolean, here: { slug: string; block: Html } | null) => layout(say, {
   origin, path: '/', title: `${SITE} – ${say('la météo du Québec, sans détour')}`,
   description: say('Prévisions, avis officiels et radar pour toutes les municipalités du Québec. Sans compte.'), data: { '@type': 'WebSite', name: SITE, url: `${origin}/`, inLanguage: LANGS },
-  parts: [['heures', say('Prochaines heures')], ['jours', say('Prochains jours')], ['carte', say('Carte')]],
+  parts: PARTS(say),
   body: html`<main>
 <h1 class="lead">${capital(say('la météo du Québec, sans détour'))}</h1>
 <section id="favourites" class="panel" hidden><div class="head"><h2>${say('Tes lieux')}</h2><button id="arrange" class="link" type="button" aria-pressed="false">${say('Modifier')}</button></div>${unchecked(say, true)}<ul class="cities"></ul></section>
 ${search(say)}
 <p id="hint" class="soft" hidden>${say('Ouvre un lieu et touche « Garder » : il t’attendra ici à ta prochaine visite.')}</p>
-<section id="here" data-slug="${here?.slug ?? ''}"${here ? '' : html` hidden`}>${here?.block}</section>
-<section class="panel"><h2>${say('Ailleurs au Québec')}</h2>${!sure && unchecked(say, false)}<ul class="cities">${cities.map((city) => briefRow(say, city))}</ul></section>
+<section id="here" class="place" data-slug="${here?.slug ?? ''}"${here ? '' : html` hidden`}>${here?.block}</section>
+<section class="panel elsewhere"><h2>${say('Ailleurs au Québec')}</h2>${!sure && unchecked(say, false)}<ul class="cities">${cities.map((city) => briefRow(say, city))}</ul></section>
 <a class="panel to-river" href="${say.base}${RIVER_PATH}"><img src="/fleuve.svg" alt="" width="720" height="270"><span><strong>${say('Le Saint-Laurent')}</strong><span class="soft">${say('Météo maritime, vagues, courants, glaces et marées')}</span></span></a>
 </main>`,
+});
+
+export const skiPage = (say: Say, origin: string, known: Ski | null, now: number) => layout(say, {
+  origin, path: SKI_PATH, title: `${say('Météo des montagnes de ski du Québec')} – ${SITE}`, description: say('Neige à venir, neige au sol, température et vent pour les montagnes de ski du Québec.'),
+  body: html`<main class="slopes"><div class="whole"><h1 class="lead">${say('Montagnes de ski')}</h1></div>${skiList(say, known, now)}</main>`,
 });
 
 export const searchPage = (say: Say, origin: string, query: string, found: Place[]) => layout(say, {
@@ -185,26 +203,17 @@ const seeOfficial = (say: Say, place: Place) => officialPage(say, place, say('Vo
 
 export function cityPage(say: Say, origin: string, place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number, quality: Quality | null = null, roads: Roads | null = null, water: Water | null = null, observed: Observed | null = null): string {
   const time = clock(say, zoneOf(place.at), now);
-  const data = city?.data ?? null;
-  const current = data && currentAt(data, place.at, now);
   const { name } = place;
   return layout(say, {
     origin, path: `/${place.slug}`, title: `${say('Météo {name} : prévisions, avis et radar', { name: fullName(place) })} – ${SITE}`,
     description: say('La météo à {name} : température, prochaines heures, 7 jours, avis officiels et radar.', { name: fullName(place) }),
     data: { '@type': 'BreadcrumbList', itemListElement: [[SITE, '/'], [fullName(place), `/${place.slug}`]].map(([label, path], i) => ({ '@type': 'ListItem', position: i + 1, name: label, item: `${origin}${urlIn(say, path as string)}` })) },
-    parts: [['heures', say('Prochaines heures')], ['jours', say('Prochains jours')], ['carte', say('Carte')], ['routes', say('Routes')], ['maree', say('Marée')], ['eau', say('Cours d’eau')], ['curieux', say('Pour les curieux')]],
+    parts: PARTS(say),
     body: html`<main class="place" data-slug="${place.slug}" data-name="${name}">
 <div class="whole">${search(say)}
 <div class="title"><div><h1>${name}</h1>${place.region && html`<p class="soft">${place.region}</p>`}</div><button id="star" type="button" aria-pressed="false" hidden>${icon('star')}<span>${say('Garder')}</span></button></div>
 ${alertBlock(say, place, alerts, now, time)}</div>
-<div class="side">${data && current ? nowBlock(say, place, data, current, now, time, quality, observed) : noTemperature(say)}
-${failing(say, city, time)}
-${forecast(say, place, city, now, time)}</div>
-<div class="side">${mapBlock(say, place)}
-${roads && roadsBlock(say, roads, now, time)}
-${water && waterBlock(say, water, time)}
-<section id="curieux" class="panel"><h2>${say('Pour les curieux')}</h2><div id="curious" data-slug="${place.slug}"><p class="soft">${say('Lecture des records et des modèles…')}</p></div></section>
-<nav class="panel" aria-labelledby="alentours"><h2 id="alentours">${say('Aux alentours')}</h2><ul class="cities plain">${nearby(place, 6).map(({ slug, name: town, away }) => html`<li><a href="${say.base}/${slug}"><span>${town}</span><span class="soft">${say('{v} km', { v: say.number(Math.max(1, away)) })}</span></a></li>`)}</ul></nav></div>
+${sides(say, place, city, now, time, quality, roads, water, observed)}
 </main>`,
   });
 }

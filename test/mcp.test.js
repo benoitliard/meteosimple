@@ -13,7 +13,7 @@ const { at } = placeOf('rimouski');
 const nothing = { humidity: null, pressure: null, sight: null, ceiling: null, yesterday: null };
 const SILENT = {
   city: async () => null, observed: async () => nothing, air: async () => null, alerts: async () => null, fires: async () => ({ fires: null, bans: [null, null] }),
-  energy: async () => null, past: async () => null, curious: async () => ({ records: null, snowRecords: null, high: null, ground: null, kp: null, clouds: [], days: [], models: [] }), tide: async () => ({ turns: null, sea: null }), roads: async () => ({ segments: null, events: null, works: null, cameras: null }), marine: async () => null, buoys: async () => null, stations: async () => null, snow: async () => null,
+  energy: async () => null, past: async () => null, curious: async () => ({ records: null, snowRecords: null, high: null, ground: null, days: [], models: [] }), night: async () => ({ kp: null, clouds: [], auroraClouds: [] }), tide: async () => ({ turns: null, sea: null }), roads: async () => ({ segments: null, events: null, works: null, cameras: null }), marine: async () => null, buoys: async () => null, stations: async () => null, snow: async () => null,
 };
 
 async function connect(reads) {

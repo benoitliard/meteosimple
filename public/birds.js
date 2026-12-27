@@ -15,15 +15,15 @@ export const BIRD_BOX = [edges.left / RADIUS * DEGREE, Math.atan(Math.sinh((edge
 /** [clé, nom, espèce pour GBIF] */
 export const BIRDS = [
   ['oie', 'Oie des neiges', 'Anser caerulescens'], ['bernache', 'Bernache du Canada', 'Branta canadensis'],
-  ['carouge', 'Carouge à épaulettes', 'Agelaius phoeniceus'], ['merle', 'Merle d’Amérique', 'Turdus migratorius'],
+  ['grue', 'Grue du Canada', 'Grus canadensis'], ['merlebleu', 'Merlebleu de l’Est', 'Sialia sialis'],
   ['hirondelle', 'Hirondelle bicolore', 'Tachycineta bicolor'], ['colibri', 'Colibri à gorge rubis', 'Archilochus colubris'],
-  ['heron', 'Grand héron', 'Ardea herodias'], ['harfang', 'Harfang des neiges', 'Bubo scandiacus'],
-  ['jaune', 'Paruline jaune', 'Setophaga aestiva'], // « petechia » avant 2025 : ce nom n'a plus d'observation au Québec
-  ['croupion', 'Paruline à croupion jaune', 'Setophaga coronata'], ['flamboyante', 'Paruline flamboyante', 'Setophaga ruticilla'],
+  ['croupion', 'Paruline à croupion jaune', 'Setophaga coronata'], ['rayee', 'Paruline rayée', 'Setophaga striata'], // la première arrivée et la dernière
+  ['alouette', 'Alouette hausse-col', 'Eremophila alpestris'], ['arctique', 'Goéland arctique', 'Larus glaucoides'],
+  ['harfang', 'Harfang des neiges', 'Bubo scandiacus'], ['lagopede', 'Lagopède des saules', 'Lagopus lagopus'],
   ['jaseur', 'Jaseur boréal', 'Bombycilla garrulus'], ['plectrophane', 'Plectrophane des neiges', 'Plectrophenax nivalis'],
 ];
 /** Oiseau montré d'abord, de janvier à décembre, si les données ne le disent pas. */
-const SEASON = ['harfang', 'harfang', 'bernache', 'oie', 'hirondelle', 'colibri', 'colibri', 'colibri', 'heron', 'oie', 'oie', 'harfang'];
+const SEASON = ['harfang', 'harfang', 'bernache', 'oie', 'hirondelle', 'colibri', 'colibri', 'colibri', 'croupion', 'oie', 'oie', 'harfang'];
 export const birdOf = (date) => SEASON[date.getMonth()];
 
 /** Deux périodes par mois : du 1er au 15, puis le reste. */

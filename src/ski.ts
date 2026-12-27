@@ -1,0 +1,90 @@
+// Météo des montagnes de ski : neige à venir, neige au sol à proximité, température et vent. Les pistes ouvertes n'ont pas de source
+// libre au Québec : chaque nom mène au site de la montagne.
+// Positions : Wikidata (CC0), Ressources naturelles Canada et OpenStreetMap. Adresses vérifiées le 26 décembre 2026.
+import { closest } from './curious.ts';
+import type { Ground } from './curious.ts';
+import { html, icon, missing } from './html.ts';
+import type { Html } from './html.ts';
+import { clock } from './lang.ts';
+import type { Say } from './lang.ts';
+import { distance } from './places.ts';
+import type { Point } from './places.ts';
+
+const HOUR = 3600;
+const DAY = 24 * HOUR;
+export const SKI_PATH = '/ski';
+export interface Mountain { name: string; region: string; at: Point; url: string | null }
+type Row = [name: string, lon: number, lat: number, url: string | null];
+const REGIONS: Record<string, Row[]> = {
+  Laurentides: [
+    ['Tremblant', -74.585, 46.214, 'https://www.tremblant.ca/'], ['Mont Blanc', -74.484, 46.102, 'https://skimontblanc.com/'], ['Belle Neige', -74.215, 45.999, 'https://belleneige.com/'],
+    ['Ski Chantecler', -74.173, 45.961, null], ['Mont Gabriel', -74.157, 45.919, 'https://www.sommets.com/fr/'], ['Mont Olympia', -74.111, 45.916, 'https://www.sommets.com/fr/'],
+    ['Mont Saint-Sauveur', -74.145, 45.877, 'https://www.sommets.com/fr/'], ['Mont Habitant', -74.169, 45.875, null], ['Morin Heights', -74.269, 45.9, 'https://www.sommets.com/fr/'], ['Mont Avalanche', -74.35, 45.967, 'https://mont-avalanche.com/'],
+  ],
+  Lanaudière: [['Val Saint-Côme', -73.875, 46.276, 'https://www.valsaintcome.com/'], ['Ski Montcalm', -73.831, 46.041, 'https://skimontcalm.com/'], ['Ski Garceau', -74.213, 46.34, 'https://skigarceau.com/'], ['La Réserve', -74.188, 46.283, 'https://skilareserve.com/']],
+  Outaouais: [['Camp Fortune', -75.851, 45.509, 'https://campfortune.com/fr/'], ['Edelweiss', -75.851, 45.646, 'https://www.sommets.com/fr/'], ['Vorlage', -75.934, 45.646, 'https://centrevorlage.ca/'], ['Mont Sainte-Marie', -75.861, 45.928, 'https://montstemarie.com/']],
+  'Montérégie': [['Ski Saint-Bruno', -73.31, 45.555, 'https://skisaintbruno.ca/'], ['Mont Rigaud', -74.335, 45.463, 'https://montrigaud.com/']],
+  'Cantons-de-l’Est': [['Bromont', -72.637, 45.301, 'https://www.bromontmontagne.com/'], ['Mont Sutton', -72.558, 45.104, 'https://montsutton.com/'], ['Mont Orford', -72.242, 45.312, 'https://montorford.com/fr-ca/accueil'], ['Owl’s Head', -72.298, 45.062, 'https://owlshead.com/']],
+  'Mauricie et Centre-du-Québec': [['Vallée du Parc', -72.797, 46.615, 'https://www.valleeduparc.com/'], ['Mont Gleason', -71.951, 45.927, 'https://www.montgleason.ca/']],
+  'Québec et Charlevoix': [
+    ['Stoneham', -71.388, 47.03, 'https://ski-stoneham.com/'], ['Le Relais', -71.298, 46.937, 'https://www.skirelais.com/'], ['Mont-Sainte-Anne', -70.908, 47.074, 'https://mont-sainte-anne.com/'],
+    ['Le Massif de Charlevoix', -70.61, 47.28, 'https://www.lemassif.com/fr'], ['Mont Grand-Fonds', -70.103, 47.771, 'https://montgrandfonds.com/fr/'],
+  ],
+  'Chaudière-Appalaches': [['Massif du Sud', -70.485, 46.614, 'https://massifdusud.com/'], ['Mont Orignal', -70.587, 46.412, 'https://www.montorignal.com/'], ['Ski Saint-Georges', -70.666, 46.14, 'https://ski.saint-georges.ca/'], ['Mont Adstock', -71.205, 46.03, null]],
+  'Saguenay–Lac-Saint-Jean': [['Le Valinouët', -70.893, 48.653, 'https://valinouet.qc.ca/'], ['Mont Édouard', -70.283, 48.152, 'https://www.montedouard.com/'], ['Mont Lac-Vert', -71.608, 48.351, 'https://www.montlacvert.com/fr/']],
+  'Bas-Saint-Laurent et Gaspésie': [['Mont-Comi', -68.211, 48.466, 'https://mont-comi.ca/'], ['Val-d’Irène', -67.583, 48.478, 'https://valdirene.com/'], ['Pin Rouge', -65.682, 48.305, 'https://www.pinrouge.com/'], ['Mont Béchervaise', -64.551, 48.853, null]],
+  'Côte-Nord': [['Mont Ti-Basse', -68.171, 49.289, 'https://www.monttibasse.com/'], ['Gallix', -66.69, 50.19, 'http://www.skigallix.com/']],
+  'Abitibi-Témiscamingue': [['Mont Vidéo', -77.779, 48.414, null], ['Mont Kanasuta', -79.399, 48.186, null]],
+};
+export const MOUNTAINS: Mountain[] = Object.entries(REGIONS).flatMap(([region, rows]) => rows.map(([name, lon, lat, url]) => ({ name, region, at: [lon, lat] as Point, url })));
+
+const NEAR = 120; // km
+/** Montagnes les plus proches d'un lieu. */
+export const mountainsNear = (at: Point, most = 4) => MOUNTAINS.map((one, i) => ({ i, away: distance(at, one.at) })).filter(({ away }) => away <= NEAR).sort((a, b) => a.away - b.away).slice(0, most);
+/** De la mi-novembre à la fin d'avril. */
+export function isSkiSeason(now: number): boolean {
+  const [month, day] = new Date((now - 5 * HOUR) * 1000).toISOString().slice(5, 10).split('-').map(Number) as [number, number];
+  return month <= 4 || month === 12 || (month === 11 && day >= 15);
+}
+
+/** L'heure à montrer : 13 h (18 h, temps universel), aujourd'hui, puis demain dès 16 h. */
+export const skiHour = (now: number) => Math.ceil((now - 21 * HOUR) / DAY) * DAY + 18 * HOUR;
+/** Les totaux de neige à lire : le plus près de 2 jours, puis de 7 jours si la prévision va jusque-là. */
+export function skiSteps(steps: number[], now: number): { soon: number | null; later: number | null } {
+  const near = (wanted: number) => steps.reduce<number | null>((best, t) => (best === null || Math.abs(t - wanted) < Math.abs(best - wanted) ? t : best), null);
+  const [soon, later] = [near(now + 2 * DAY), near(now + 7 * DAY)];
+  return { soon, later: later !== null && later > now + 6 * DAY ? later : null };
+}
+
+/** Une valeur par montagne, dans l'ordre de MOUNTAINS. Null : la source ne répond pas. */
+export interface Ski { t: number; temps: number[] | null; winds: number[] | null; soon: number | null; later: number | null; snowSoon: number[] | null; snowLater: number[] | null; ground: Ground[] | null }
+
+const GROUND_NEAR = 30; // km
+const cm = (say: Say, v: number) => (v < 0.5 ? say('0 cm') : v < 1 ? say('moins de 1 cm') : say('{v} cm', { v: say.number(v) }));
+function mountainRow(say: Say, known: Ski, i: number, away: number | null): Html {
+  const { name, at, url } = MOUNTAINS[i] as Mountain;
+  const [temp, wind, soon, later] = [known.temps?.[i] ?? null, known.winds?.[i] ?? null, known.snowSoon?.[i] ?? null, known.snowLater?.[i] ?? null];
+  const ground = closest(known.ground ?? [], at, GROUND_NEAR);
+  const weather = [temp !== null && say.degrees(temp), wind !== null && (wind < 5 ? say('vent faible') : say('vent {v} km/h', { v: say.number(wind) }))].filter(Boolean).join(say(', '));
+  const snow = [soon !== null && say('{v} d’ici 2 jours', { v: cm(say, soon) }), later !== null && say('{v} d’ici 7 jours', { v: cm(say, later) })].filter(Boolean).join(say(', '));
+  return html`<li><div class="hill"><strong>${url ? html`<a class="out" href="${url}" rel="noopener"><bdi lang="fr">${name}</bdi>${icon('out')}</a>` : html`<bdi lang="fr">${name}</bdi>`}</strong>${away !== null && html` <span class="soft">${say('à {km} km', { km: say.number(away) })}</span>`}<b>${weather || say('Météo inconnue')}</b></div>
+<p>${snow ? say('Neige à venir : {snow}', { snow }) : say('Neige à venir inconnue')}</p>
+${ground && html`<p class="soft">${say('Neige au sol : {v}, mesurée à {km} km', { v: say('{v} cm', { v: say.number(ground.cm) }), km: say.number(ground.away) })}</p>`}</li>`;
+}
+const hourText = (say: Say, known: Ski, now: number) => { const time = clock(say, 'America/Toronto', now); return `${say('Température et vent prévus {when}.', { when: time.soon(known.t) })} ${say('Le sommet est souvent plus froid et plus venteux.')}`; };
+const OPEN = 'Le nom mène au site de la montagne, pour les pistes et les remontées ouvertes.';
+
+/** Fragment d'une page de lieu, lu par public/app.js. */
+export const skiBlock = (say: Say, at: Point, known: Ski, now: number): Html => html`<ul>${mountainsNear(at).map(({ i, away }) => mountainRow(say, known, i, away))}</ul>
+<p class="soft">${hourText(say, known, now)} ${say(OPEN)}</p>
+<p><a class="more" href="${say.base}${SKI_PATH}">${say('Toutes les montagnes de ski')}</a></p>`;
+
+/** Contenu de la page /ski : les plus enneigées d'abord, puis chaque région. */
+export function skiList(say: Say, known: Ski | null, now: number): Html {
+  if (!known) return html`<section class="panel">${missing(say('La météo des montagnes ne se charge pas pour le moment.'))}</section>`;
+  const best = (known.snowLater ?? known.snowSoon ?? []).map((v, i) => ({ v, name: (MOUNTAINS[i] as Mountain).name })).filter(({ v }) => v >= 1).sort((a, b) => b.v - a.v).slice(0, 5);
+  return html`<section class="panel"><h2>${say(known.snowLater ? 'Le plus de neige d’ici 7 jours' : 'Le plus de neige d’ici 2 jours')}</h2>
+${best.length ? html`<ul class="facts">${best.map(({ name, v }) => html`<li><bdi lang="fr">${name}</bdi> <b>${cm(say, v)}</b></li>`)}</ul>` : missing(say(known.snowLater || known.snowSoon ? 'Presque pas de neige prévue sur les montagnes.' : 'La prévision de la neige ne se charge pas.'))}
+<p class="soft">${hourText(say, known, now)} ${say(OPEN)}</p></section>
+${Object.keys(REGIONS).map((region) => html`<section class="ski panel"><h2><bdi lang="fr">${region}</bdi></h2><ul>${MOUNTAINS.map((one, i) => one.region === region && mountainRow(say, known, i, null))}</ul></section>`)}`;
+}

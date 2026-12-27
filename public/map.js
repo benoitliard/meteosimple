@@ -546,7 +546,7 @@ export function start(section) {
     ...Object.fromEntries(Object.keys(KINDS).map((kind) => [kind, seaLine(kind)])),
   };
   const readSatellite = lasting(() => get('/api/satellite'));
-  const readBirds = once(async () => parseBirds(await get('/oiseaux.json?v=2')));
+  const readBirds = once(async () => parseBirds(await get('/oiseaux.json?v=3')));
   const readGas = lasting(async () => { const data = await get('/api/essence'); const known = readEnergy(data); return { date: data.date, ...known, marks: energyMarks(known, ENERGY_WORDS) }; });
   const readRoads = lasting(() => get(`${base}/api/routes`));
   const readWater = lasting(() => get(`${base}/api/eau`));

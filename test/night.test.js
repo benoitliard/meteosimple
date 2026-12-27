@@ -1,0 +1,64 @@
+// Ciel ce soir et ski : calculs vérifiés à des dates connues, une source muette se dit.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { SAY } from '../src/lang.ts';
+import { cloudHours, easeOf, nightAt, nightBlock, planetsOf } from '../src/night.ts';
+import { placeOf } from '../src/places.ts';
+import { MOUNTAINS, isSkiSeason, mountainsNear, skiBlock, skiHour, skiList, skiSteps } from '../src/ski.ts';
+
+const at = (text) => Date.parse(text) / 1000;
+const QUEBEC = placeOf('quebec');
+const near = (t, text, minutes) => assert.ok(Math.abs(t - at(text)) < minutes * 60, new Date(t * 1000).toISOString());
+
+test('nuit : la prochaine en plein jour, la présente après le coucher', () => {
+  const next = nightAt(at('2026-12-26T17:00:00Z'), QUEBEC.at);
+  near(next.from, '2026-12-26T21:02:00Z', 5);
+  near(next.to, '2026-12-27T12:29:00Z', 5);
+  const now = at('2026-12-27T04:00:00Z');
+  assert.equal(nightAt(now, QUEBEC.at).from, now);
+  assert.equal(cloudHours({ from: 0, to: 3600 }).length, 1);
+  assert.equal(cloudHours(next).length, 2);
+});
+
+test('planètes : Jupiter et Saturne près de leur grande conjonction, bas au sud-ouest', () => {
+  const { seen, hidden } = planetsOf(nightAt(at('2020-12-21T17:00:00Z'), QUEBEC.at), QUEBEC.at);
+  const [jupiter, saturn] = ['Jupiter', 'Saturne'].map((name) => seen.find((one) => one.name === name));
+  assert.ok(jupiter && Math.abs(jupiter.towards - 225) < 15 && jupiter.height < 20, JSON.stringify(jupiter));
+  assert.ok(!saturn || Math.abs(saturn.height - jupiter.height) < 3);
+  assert.ok(hidden.includes('Mercure')); // conjonction supérieure la veille
+  assert.equal(seen.length + hidden.length, 5);
+});
+
+test('planètes : Mars à l’opposition se voit presque toute la nuit', () => {
+  const mars = planetsOf(nightAt(at('2025-01-16T17:00:00Z'), QUEBEC.at), QUEBEC.at).seen.find(({ name }) => name === 'Mars');
+  assert.ok(mars.to - mars.from > 11 * 3600 && mars.height > 60 && Math.abs(mars.towards - 180) < 25);
+  assert.equal(easeOf({ name: 'Mercure', height: 30, magnitude: -1 }), 'difficile à voir');
+});
+
+test('ciel : aurores et nuages muets se disent, les planètes restent', () => {
+  const { text } = nightBlock(SAY.fr, QUEBEC, { kp: null, clouds: [null, null], auroraClouds: [] }, at('2026-12-26T17:00:00Z'));
+  for (const words of ['La prévision des nuages ne se charge pas', 'La prévision des aurores ne se charge pas', 'Planètes']) assert.ok(text.includes(words), words);
+  assert.doesNotMatch(text, /undefined|NaN/);
+});
+
+test('ski : saison, heure montrée et heures de neige', () => {
+  assert.deepEqual(['2026-11-14', '2026-11-15', '2026-12-26', '2027-04-30', '2027-05-01'].map((day) => isSkiSeason(at(`${day}T17:00:00Z`))), [false, true, true, true, false]);
+  assert.equal(skiHour(at('2026-12-26T12:00:00Z')), at('2026-12-26T18:00:00Z'));
+  assert.equal(skiHour(at('2026-12-26T21:30:00Z')), at('2026-12-27T18:00:00Z'));
+  const now = at('2026-12-26T12:00:00Z');
+  const steps = Array.from({ length: 20 }, (_, i) => now + (i + 1) * 43200);
+  assert.deepEqual(skiSteps(steps, now), { soon: now + 2 * 86400, later: now + 7 * 86400 });
+  assert.deepEqual(skiSteps(steps.slice(0, 4), now), { soon: now + 2 * 86400, later: null });
+  assert.deepEqual(skiSteps([], now), { soon: null, later: null });
+});
+
+test('ski : chaque montagne est au Québec, dans la grille ; une source muette se dit', () => {
+  for (const { name, at: [lon, lat], url } of MOUNTAINS) assert.ok(lon > -80 && lon < -64 && lat > 45 && lat < 50.5 && (url === null || URL.canParse(url)), name);
+  assert.equal(new Set(MOUNTAINS.map(({ name }) => name)).size, MOUNTAINS.length);
+  assert.equal(MOUNTAINS[mountainsNear(QUEBEC.at)[0].i].name, 'Le Relais');
+  assert.deepEqual(mountainsNear(placeOf('salluit').at), []);
+  const silent = { t: 1.8e9, temps: null, winds: null, soon: null, later: null, snowSoon: null, snowLater: null, ground: null };
+  const { text } = skiBlock(SAY.fr, QUEBEC.at, silent, 1.8e9);
+  assert.ok(text.includes('Météo inconnue') && text.includes('Neige à venir inconnue') && !text.includes('0 cm'));
+  assert.ok(skiList(SAY.fr, null, 1.8e9).text.includes('ne se charge pas'));
+});

@@ -48,8 +48,8 @@ test('modèles : cinq après-midis à venir, une valeur impossible refuse la gri
 });
 
 test('curieux : chaque source muette se dit', () => {
-  const { text } = curiousBlock(SAY.fr, placeOf('quebec'), { records: null, snowRecords: null, high: null, ground: null, kp: null, clouds: [], days: afternoons(NOW), models: [] }, NOW);
-  for (const words of ['Les records ne se chargent pas', 'La hauteur de neige ne se charge pas', 'La prévision des aurores ne se charge pas', 'La comparaison des modèles ne se charge pas']) assert.ok(text.includes(words), words);
+  const { text } = curiousBlock(SAY.fr, placeOf('quebec'), { records: null, snowRecords: null, high: null, ground: null, days: afternoons(NOW), models: [] }, NOW);
+  for (const words of ['Les records ne se chargent pas', 'La hauteur de neige ne se charge pas', 'La comparaison des modèles ne se charge pas']) assert.ok(text.includes(words), words);
 });
 
 test('essence : prix absurde ou liste courte refusés, jamais de courriel', () => {
