@@ -8,7 +8,7 @@
   --sea: #dcebf6; --land: #fff; --shore: #8a97a3;
   --road-clear: #18a295; --road-partly: #f3ca49; --road-covered: #f07f2e; --road-closed: #d3222a; --road-unknown: #8a97a2;
   --water-normal: #18a295; --water-watch: #f3ca49; --water-minor: #f07f2e; --water-medium: #d3222a; --water-major: #7a1fa2;
-  --fire: #c2281d; --outage: #e8590c; --ban-open: #3b62d6; --ban-access: #8a34c4;
+  --fire: #c2281d; --outage: #e8590c; --quake: #b02a7c; --blast: #d99a00; --ban-open: #3b62d6; --ban-access: #8a34c4;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -239,7 +239,9 @@ i[class^=water-] { display: inline-block; width: 14px; height: 14px; margin-inli
 .road-closed { background: var(--road-closed); }
 .road-unknown, .water-unknown { background: var(--road-unknown); }
 .legend .road-dim { background: repeating-linear-gradient(90deg, var(--ink) 0 4px, transparent 4px 8px) center / 100% 2px no-repeat; }
-.legend .outage { width: 14px; height: 14px; border-radius: 50%; background: var(--outage); vertical-align: -1px; }
+.legend :is(.outage, .quake, .blast) { width: 14px; height: 14px; border-radius: 50%; background: var(--outage); vertical-align: -1px; }
+.legend .quake { background: var(--quake); }
+.legend .blast { background: var(--blast); }
 .legend .fire { width: 14px; height: 14px; border-radius: 4px; background: var(--fire); vertical-align: -1px; }
 .legend i[class^=ban-] { width: 24px; height: 14px; border: 2px solid; border-radius: 3px; vertical-align: -2px; }
 .legend .ban-open { color: var(--ban-open); background: rgb(59 98 214 / .18); }
