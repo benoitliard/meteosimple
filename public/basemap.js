@@ -44,6 +44,34 @@ function pin(path, paper, ink, width = 52) {
   return context.getImageData(0, 0, width, side);
 }
 
+/** Boîte d'une montagne : son nom, la neige tombée sur fond blanc, la neige prévue sur fond bleu. */
+function hillBox(head, rows) {
+  const [scale, edge, line, pad] = [2, 1.5, 16, 7];
+  const context = document.createElement('canvas').getContext('2d');
+  const [bold, plain] = ['700 12.5px Barlow, sans-serif', '500 12px Barlow, sans-serif'];
+  const wide = (text, font) => { context.font = font; return context.measureText(text).width; };
+  const inner = Math.max(...rows.map(([label, value]) => wide(label, plain) + 10 + wide(value, bold)), Math.min(wide(head, bold), 140));
+  let name = head;
+  while (wide(name, bold) > inner) name = `${name.replace(/…$/, '').slice(0, -1).trimEnd()}…`;
+  const [width, height] = [Math.ceil(inner + 2 * pad), line * (rows.length + 1) + 4];
+  Object.assign(context.canvas, { width: width * scale, height: height * scale });
+  context.scale(scale, scale);
+  context.beginPath();
+  context.roundRect(edge / 2, edge / 2, width - edge, height - edge, 6);
+  context.save();
+  context.clip();
+  const bands = [['#14202b', 0, line + 2], ['#ffffff', line + 2, line], ['#1f5fa8', 2 * line + 2, height]];
+  for (const [color, top, tall] of bands) { context.fillStyle = color; context.fillRect(0, top, width, tall); }
+  context.restore();
+  const rtl = document.documentElement.dir === 'rtl';
+  Object.assign(context, { strokeStyle: '#1f5fa8', lineWidth: edge, textBaseline: 'middle', direction: rtl ? 'rtl' : 'ltr' });
+  context.stroke();
+  const write = (text, font, color, y, end) => { Object.assign(context, { font, fillStyle: color, textAlign: end === rtl ? 'left' : 'right' }); context.fillText(text, end === rtl ? pad : width - pad, y); };
+  write(name, bold, '#ffffff', line / 2 + 2, false);
+  rows.forEach(([label, value], i) => { const [y, color] = [line * (i + 1.5) + 2.5, i ? '#ffffff' : '#14202b']; write(label, plain, color, y, false); write(value, bold, color, y, true); });
+  return context.getImageData(0, 0, width * scale, height * scale);
+}
+
 function style(places, box) {
   const only = (...kinds) => ['in', ['get', 'kind'], ['literal', kinds]];
   const round = { 'line-cap': 'round', 'line-join': 'round' };
@@ -67,6 +95,8 @@ function style(places, box) {
       paint: { 'circle-radius': ['case', ['==', ['get', 'rank'], 0], 5, 3], 'circle-stroke-width': 1.5 } },
     { id: 'stations', type: 'circle', source: 'marks', filter: only('station'), layout: { 'circle-sort-key': ['match', ['get', 'state'], 'unknown', 0, 'normal', 1, 2] },
       paint: { 'circle-radius': 8, 'circle-stroke-width': 2, 'circle-color': pick('state', 'water', ['normal', 'watch', 'minor', 'medium', 'major'], '--road-unknown') } },
+    // Une montagne sans place pour sa boîte garde son point.
+    { id: 'hill-dots', type: 'circle', source: 'marks', filter: only('hill'), paint: { 'circle-radius': 5, 'circle-color': '#1f5fa8', 'circle-stroke-width': 1.5, 'circle-stroke-color': '#ffffff' } },
     // Sous les noms, donc placées après eux : une borne ne cache jamais une ville.
     { id: 'chargers', type: 'symbol', source: 'marks', filter: only('charger'), layout: { 'icon-image': ['case', ['get', 'fast'], 'fast', 'slow'], 'icon-size': 0.68, 'icon-padding': 1, 'symbol-sort-key': ['get', 'order'] } },
     { id: 'names', type: 'symbol', source: 'places', layout: {
@@ -80,7 +110,7 @@ function style(places, box) {
     }, paint: { 'text-color': '#ffffff' } },
     // Deux repères ne se recouvrent jamais : le prix le plus bas passe d'abord.
     { id: 'gas', type: 'symbol', source: 'marks', filter: only('gas'), layout: { 'icon-image': 'price', 'icon-size': 0.9, 'icon-padding': 1, 'symbol-sort-key': ['get', 'order'], 'text-field': ['get', 'price'], 'text-font': ['Barlow Bold', 'Barlow'], 'text-size': 14 }, paint: { 'text-color': '#ffffff' } },
-    { id: 'hills', type: 'symbol', source: 'marks', filter: only('hill'), layout: { 'icon-image': 'hill', 'icon-size': 0.9, 'icon-padding': 1, 'symbol-sort-key': ['get', 'order'], 'text-field': ['get', 'price'], 'text-font': ['Barlow Bold', 'Barlow'], 'text-size': 14 }, paint: { 'text-color': '#ffffff' } },
+    { id: 'hills', type: 'symbol', source: 'marks', filter: only('hill'), layout: { 'text-field': ['format', ['image', ['get', 'icon']], {}], 'text-font': ['Barlow Bold', 'Barlow'], 'text-size': 14, 'text-variable-anchor': ['bottom', 'top', 'left', 'right', 'bottom-left', 'bottom-right', 'top-left', 'top-right'], 'text-radial-offset': 0.6, 'text-padding': 2, 'symbol-sort-key': ['get', 'order'] } },
     { id: 'fires', type: 'symbol', source: 'marks', filter: only('fire'), layout: { 'icon-image': 'fire', 'icon-size': 0.72, 'icon-allow-overlap': true } },
     { id: 'pins', type: 'symbol', source: 'marks', filter: only('note'), layout: { 'icon-image': 'note', 'icon-size': 0.72, 'icon-padding': 0 } },
   ];
@@ -129,13 +159,12 @@ export async function createMap(container, { places, box, limits, bounds, label 
   map.addImage('note', pin(ALERT, '#ffd23c', '#14202b'), { pixelRatio: 2 });
   map.addImage('fire', pin(FLAME, '#c2281d', '#ffffff'), { pixelRatio: 2 });
   map.addImage('price', pin('', '#14202b', '#ffffff', 104), { pixelRatio: 2 });
-  map.addImage('hill', pin('', '#1f5fa8', '#ffffff', 124), { pixelRatio: 2 });
   map.addImage('fast', pin(BOLT, '#0f7a4d', '#ffffff'), { pixelRatio: 2 });
   map.addImage('slow', pin(BOLT, '#ffffff', '#0f7a4d'), { pixelRatio: 2 });
   const dark = matchMedia('(prefers-color-scheme: dark)');
   const repaint = () => { for (const [id, property, name] of COLORS) if (!(drawn.photo && ['shore', 'border'].includes(id))) map.setPaintProperty(id, property, css(name)); };
   dark.addEventListener('change', repaint);
-  const TOUCH = ['road', 'road-closed', 'pins', 'stations', 'cameras', 'groups', 'fires', 'gas', 'chargers', 'hills'];
+  const TOUCH = ['road', 'road-closed', 'pins', 'stations', 'cameras', 'groups', 'fires', 'gas', 'chargers', 'hills', 'hill-dots'];
   for (const id of TOUCH) {
     map.on('mousemove', id, () => { map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', id, () => { map.getCanvas().style.cursor = ''; });
@@ -177,6 +206,11 @@ export async function createMap(container, { places, box, limits, bounds, label 
     /** Routes et caméras, stations des cours d'eau, ou foyers et interdictions. */
     setMarks(data) {
       if (!fresh('marks', data)) return;
+      for (const { properties } of data?.features ?? []) {
+        if (properties.kind !== 'hill') continue;
+        properties.icon = `hill-${properties.head}-${properties.rows.flat().join('-')}`;
+        if (!map.hasImage(properties.icon)) map.addImage(properties.icon, hillBox(properties.head, properties.rows), { pixelRatio: 2 });
+      }
       const [cameras, others] = [true, false].map((wanted) => ({ ...EMPTY, features: (data?.features ?? []).filter(({ properties }) => (properties.kind === 'camera') === wanted) }));
       map.getSource('cameras').setData(cameras);
       map.getSource('marks').setData(others);
@@ -191,7 +225,7 @@ export async function createMap(container, { places, box, limits, bounds, label 
     async marksAt({ x, y }) {
       const under = (reach, layers) => [...new globalThis.Map(map.queryRenderedFeatures([[x - reach, y - reach], [x + reach, y + reach]], { layers }).map(({ properties }) => [properties.key, properties])).values()];
       const [group] = map.queryRenderedFeatures([[x - 4, y - 4], [x + 4, y + 4]], { layers: ['groups'] });
-      const pins = under(8, ['pins', 'stations', 'cameras', 'fires', 'gas', 'chargers', 'hills']);
+      const pins = under(8, ['pins', 'stations', 'cameras', 'fires', 'gas', 'chargers', 'hills', 'hill-dots']);
       if (group && !pins.some(({ kind }) => kind === 'note')) { // un avertissement passe avant le groupe qu'il recouvre
         const source = map.getSource('cameras');
         const { cluster_id: id, point_count: count } = group.properties;

@@ -47,8 +47,8 @@ test('ski : saison, heure montrée et heures de neige', () => {
   assert.equal(skiHour(at('2026-12-26T21:30:00Z')), at('2026-12-27T18:00:00Z'));
   const now = at('2026-12-26T12:00:00Z');
   const steps = Array.from({ length: 20 }, (_, i) => now + (i + 1) * 43200);
-  assert.deepEqual(skiSteps(steps, now), { soon: now + 2 * 86400, later: now + 7 * 86400 });
-  assert.deepEqual(skiSteps(steps.slice(0, 4), now), { soon: now + 2 * 86400, later: null });
+  assert.deepEqual(skiSteps(steps, now), { soon: now + 3 * 86400, later: now + 7 * 86400 });
+  assert.deepEqual(skiSteps(steps.slice(0, 4), now), { soon: null, later: null });
   assert.deepEqual(skiSteps([], now), { soon: null, later: null });
 });
 
@@ -69,9 +69,11 @@ test('ski : un repère par montagne, et une neige inconnue ne devient pas zéro'
   const { days, marks } = skiMarks(SAY.fr, known, 1.8e9);
   assert.equal(days, 7);
   assert.equal(marks.features.length, MOUNTAINS.length);
-  assert.equal(marks.features[0].properties.price, '14 cm');
-  assert.equal(skiMarks(SAY.fr, { ...known, snowLater: null }, 1.8e9).days, 2);
+  assert.deepEqual(marks.features[0].properties.rows.map(([, value]) => value), ['–', '3 cm', '14 cm']);
+  assert.equal(skiMarks(SAY.fr, { ...known, snowLater: null }, 1.8e9).days, 3);
   const silent = skiMarks(SAY.fr, { ...known, snowLater: null, snowSoon: null }, 1.8e9);
   assert.equal(silent.days, null);
-  assert.equal(silent.marks.features[0].properties.price, '–');
+  assert.deepEqual(silent.marks.features[0].properties.rows.map(([, value]) => value), ['–', '–', '–']);
+  const fallen = (t) => skiMarks(SAY.fr, { ...known, runs: { [MOUNTAINS[0].name]: { open: 1, total: 9, t, snow: 0 } } }, 1.8e9).marks.features[0].properties.rows[0][1];
+  assert.deepEqual([fallen(1.8e9), fallen(1.8e9 - 13 * 3600)], ['0 cm', '–']);
 });

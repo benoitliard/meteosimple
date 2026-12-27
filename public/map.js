@@ -664,8 +664,9 @@ export function start(section) {
       if (mode === 'ski') {
         const { days, when, marks } = await wait(readSki());
         if (mine !== turn || ended) return false;
+        for (const { properties: hill } of marks.features) hill.order = Math.hypot((hill.lon - lon) * Math.cos(lat * Math.PI / 180), hill.lat - lat); // la plus proche garde sa boîte
         basemap.setMarks(marks);
-        time.textContent = days === 7 ? tr('Neige à venir d’ici 7 jours') : days === 2 ? tr('Neige à venir d’ici 2 jours') : tr('Neige à venir inconnue');
+        time.textContent = days ? tr('Neige tombée et neige à venir') : tr('Neige à venir inconnue');
         status.textContent = `${tr('Touche une montagne pour les détails.')} ${when}`;
         basemap.map.getCanvas().setAttribute('aria-label', tr('Carte des montagnes de ski autour de {name}', { name }));
         return true;
@@ -763,7 +764,7 @@ export function start(section) {
     const notes = {
       smoke: [`${tr('Fumée des feux de forêt près du sol, prévue par Environnement Canada. Touche la carte pour lire un autre endroit. Les foyers datent de deux jours au plus, et les nuages en cachent.')} ${tr('Ta municipalité peut avoir ses propres règles. Avant de faire un feu, vérifie :')} `, node('a', { href: 'https://sopfeu.qc.ca/', rel: 'noopener' }, 'SOPFEU'), '.'],
       satellite: [tr('Nuages vus par le satellite GOES-Est. Bleu, puis jaune : des sommets très froids, donc très hauts. La nuit, l’image vient de la chaleur des nuages. Foudre : réseau canadien de détection.')],
-      ski: [`${tr('Chaque étiquette donne la neige prévue par Environnement Canada, en centimètres. Approche la carte pour voir les montagnes voisines.')} ${tr('Nous prenons les pistes ouvertes, la neige tombée et la couverture sur le site des stations qui permettent la lecture automatique.')} `, node('a', { href: `${base}/ski` }, tr('Toutes les montagnes de ski')), '.'],
+      ski: [`${tr('Ligne blanche : la neige tombée en 24 h, selon la station. Un tiret : la station ne le dit pas. Lignes bleues : le total prévu par Environnement Canada, à partir de maintenant. Un point bleu est une montagne : approche la carte pour voir sa boîte.')} ${tr('Nous prenons les pistes ouvertes, la neige tombée et la couverture sur le site des stations qui permettent la lecture automatique.')} `, node('a', { href: `${base}/ski` }, tr('Toutes les montagnes de ski')), '.'],
       radar: [tr('Sans couleur, le radar ne détecte rien, ou la zone est hors de sa portée.')],
       roads: [`${tr('Données de Québec 511. Un nombre réunit des caméras voisines : touche-le. Avant de partir, vérifie sur le site officiel :')} `, node('a', { href: `https://www.quebec511.info/${lang === 'fr' ? 'fr' : 'en'}/`, rel: 'noopener' }, 'Québec 511'), '.',
         ...(over.gas ? [' ', `${tr('Ordinaire, en cents le litre, dans chaque station à 7 h ce matin-là : le prix a pu changer. Touche un prix pour les détails.')} ${tr('Source : Régie de l’énergie, données simplifiées, licence CC-BY 4.0.')}`] : []), ...(over.charger ? [' ', `${tr('Bornes du Circuit électrique seulement. La carte ne dit pas si elles sont libres. Touche une borne pour les détails.')} ${tr('Source : Circuit électrique, données simplifiées, licence CC-BY 4.0.')}`] : [])],

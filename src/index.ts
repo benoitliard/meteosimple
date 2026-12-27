@@ -324,7 +324,7 @@ async function readNight(ctx: ExecutionContext, { at }: Place): Promise<NightSky
   return { kp, clouds, auroraClouds };
 }
 /** Une lecture pour toutes les montagnes : les grilles servent aussi à la carte. */
-const readSki = (ctx: ExecutionContext) => reuse(ctx, `ski/${MOUNTAINS.length}`, async (): Promise<Ski> => {
+const readSki = (ctx: ExecutionContext) => reuse(ctx, `ski3/${MOUNTAINS.length}`, async (): Promise<Ski> => {
   const now = seconds();
   const t = skiHour(now);
   const bytes = async (grid: Response) => { if (!grid.ok) throw new Error('grille refusée'); return new Uint8Array(await grid.arrayBuffer()); };
