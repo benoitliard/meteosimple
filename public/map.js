@@ -199,11 +199,12 @@ function seaPicture(kind, grid) {
 function openSheet(marks) {
   const cameras = [];
   const crowd = marks.filter(({ kind }) => kind === 'camera').length > 4; // trop de vidéos à la fois : chacune attend un toucher
-  const rows = marks.slice(0, crowd ? 40 : 8).map(({ kind, id, state, label, url, head, text, runs, more, of, headOf, lon: east, lat: north }) => {
+  const rows = marks.slice(0, crowd ? 40 : 8).map(({ kind, id, state, label, url, head, text, runs, slopes, more, of, headOf, lon: east, lat: north }) => {
     const row = node('li', {}, node('strong', {}, ...(kind === 'road' ? [node('i', { class: `road-${state}` })] : kind === 'station' ? [node('i', { class: `water-${state}` })] : []), headOf ? node('bdi', { lang: headOf }, head) : head));
     if (label) row.append(node('p', {}, label));
     if (text) row.append(node('p', of ? { lang: of, dir: 'ltr' } : {}, text));
     if (runs) row.append(node('p', {}, runs));
+    if (slopes) row.append(node('p', {}, slopes));
     if (kind === 'camera') {
       const play = () => { const camera = openCamera(id, head); cameras.push(camera); return camera.nodes; };
       if (crowd) {
@@ -762,7 +763,7 @@ export function start(section) {
     const notes = {
       smoke: [`${tr('Fumée des feux de forêt près du sol, prévue par Environnement Canada. Touche la carte pour lire un autre endroit. Les foyers datent de deux jours au plus, et les nuages en cachent.')} ${tr('Ta municipalité peut avoir ses propres règles. Avant de faire un feu, vérifie :')} `, node('a', { href: 'https://sopfeu.qc.ca/', rel: 'noopener' }, 'SOPFEU'), '.'],
       satellite: [tr('Nuages vus par le satellite GOES-Est. Bleu, puis jaune : des sommets très froids, donc très hauts. La nuit, l’image vient de la chaleur des nuages. Foudre : réseau canadien de détection.')],
-      ski: [`${tr('Chaque étiquette donne la neige prévue par Environnement Canada, en centimètres. Approche la carte pour voir les montagnes voisines.')} ${tr('Nous prenons les pistes ouvertes sur le site des stations qui permettent la lecture automatique.')} `, node('a', { href: `${base}/ski` }, tr('Toutes les montagnes de ski')), '.'],
+      ski: [`${tr('Chaque étiquette donne la neige prévue par Environnement Canada, en centimètres. Approche la carte pour voir les montagnes voisines.')} ${tr('Nous prenons les pistes ouvertes, la neige tombée et la couverture sur le site des stations qui permettent la lecture automatique.')} `, node('a', { href: `${base}/ski` }, tr('Toutes les montagnes de ski')), '.'],
       radar: [tr('Sans couleur, le radar ne détecte rien, ou la zone est hors de sa portée.')],
       roads: [`${tr('Données de Québec 511. Un nombre réunit des caméras voisines : touche-le. Avant de partir, vérifie sur le site officiel :')} `, node('a', { href: `https://www.quebec511.info/${lang === 'fr' ? 'fr' : 'en'}/`, rel: 'noopener' }, 'Québec 511'), '.',
         ...(over.gas ? [' ', `${tr('Ordinaire, en cents le litre, dans chaque station à 7 h ce matin-là : le prix a pu changer. Touche un prix pour les détails.')} ${tr('Source : Régie de l’énergie, données simplifiées, licence CC-BY 4.0.')}`] : []), ...(over.charger ? [' ', `${tr('Bornes du Circuit électrique seulement. La carte ne dit pas si elles sont libres. Touche une borne pour les détails.')} ${tr('Source : Circuit électrique, données simplifiées, licence CC-BY 4.0.')}`] : [])],

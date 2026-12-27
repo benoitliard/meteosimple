@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { SITES, collectRuns, isReading, runsIn, runsOf } from '../src/runs.ts';
+import { SITES, collectRuns, isReading, isStale, runsIn, runsOf, stateIn } from '../src/runs.ts';
 import { SAY } from '../src/lang.ts';
-import { MOUNTAINS, skiBlock, skiMarks } from '../src/ski.ts';
+import { TEXTS } from '../src/texts.ts';
+import { COVERS, MOUNTAINS, skiBlock, skiMarks } from '../src/ski.ts';
 
 const NOW = Date.parse('2026-12-26T17:25:00Z') / 1000;
 const HOUR = 3600;
@@ -51,11 +52,33 @@ test('pistes : une page changée ou un compte impossible ne donne rien', () => {
   assert.equal(runsIn(sommet(4, 'Olympia', '3 / 40', '0 / 17'), spotOf('Mont Gabriel')), null); // l'ordre des onglets a changé
 });
 
+test('neige et couverture : dans les mots de chaque station, sans confondre 24 h et 48 h', () => {
+  const read = (name, body) => Object.values(stateIn(body, spotOf(name)));
+  assert.deepEqual(read('Belle Neige', '<p>COUVERTURE</p></div><h4 class="title">bonne</h4><p>24H</p><h2>5 cm</h2><p>48H</p><h2>15 cm</h2>'), [5, 'bonne']);
+  assert.deepEqual(read('Mont Orford', '<b>1</b> cm <b>0</b> pouces <span>24 heures</span> <b>8</b> cm <b>3</b> pouces <span>48 heures</span><div data-key="couverture"> <div>couverture</div> <div>Bonne</div>'), [1, 'bonne']);
+  assert.deepEqual(read('Le Valinouët', '<p class="number">2.5 cm</p> <p><span></span> 24 dernières heures</p><p>78.0 cm</p><p>Dans le mois</p>'), [2.5, null]);
+  assert.deepEqual(read('Mont-Bélu', '<b>3 °C · 4 cm / 24 h</b> · 9 cm / 48 h'), [4, null]);
+  assert.deepEqual(read('Vallée Bleue', '<p>Neige prévue prochaines 24 h</p> 7 cm <span>Couverture</span> <span>Très bonne en général</span>'), [null, 'très bonne']);
+  assert.deepEqual(read('Mont-Comi', '<span>24 h : 0 cm</span>|<span>48 h : 0 cm</span><span>Couverture : Non-disponible</span>'), [0, null]);
+  assert.deepEqual(read('Mont-Fortin', '<p>24 h : 999 cm</p><p>Couverture mobile</p>'), [null, null]);
+  const panel = (tab, snow, cover) => `<p>Accumulation de neige</p><p>${snow} cm</p><p>Derni&#xE8;res 24 heures</p><p>9 cm</p><p>Derni&#xE8;res 48 heures</p>${cover}${sommet(tab, 'X', '1 / 20', '1 / 20')}`;
+  const page = panel(0, 3, '<p>Couverture</p><p>Compl&#xE8;te</p>') + panel(2, 6, '') + sommet(3, 'Olympia', '1 / 20', '0 / 9');
+  assert.deepEqual([read('Mont Saint-Sauveur', page), read('Morin Heights', page), read('Mont Olympia', page), read('Mont Gabriel', page)], [[3, 'complète'], [6, null], [null, null], [null, null]]);
+  for (const text of Object.values(COVERS)) assert.ok(TEXTS[text], text);
+});
+
+test('pistes : une page que la station dit vieille ne compte pas', () => {
+  const body = (day) => `<div> Dernière mise à jour: ${day} 16:55:28 </div>`;
+  assert.deepEqual(['2026-12-09', '2026-12-25'].map((day) => isStale(body(day), spotOf('Mont Bellevue'), NOW)), [true, false]);
+  assert.equal(isStale('', spotOf('Mont Bellevue'), NOW), false);
+  assert.equal(isStale(body('2026-12-09'), spotOf('Mont Orford'), NOW), false);
+});
+
 test('pistes : lues le jour, en saison ; une panne laisse les autres et l’ancien compte, qui expire', async () => {
   const at = (text) => Date.parse(text) / 1000;
   assert.deepEqual(['2026-12-26T09:25:00Z', '2026-12-26T10:25:00Z', '2026-12-27T03:25:00Z', '2026-12-27T04:25:00Z', '2027-07-01T17:25:00Z'].map((text) => isReading(at(text))), [false, true, true, false, false]);
   const db = new DatabaseSync(':memory:');
-  db.exec(readFileSync(new URL('../migrations/0002_pistes.sql', import.meta.url), 'utf8'));
+  for (const name of ['0002_pistes', '0003_neige_pistes']) db.exec(readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'));
   const prepare = (sql, values = []) => ({ bind: (...next) => prepare(sql, next), all: async () => ({ results: db.prepare(sql).all(...values) }) });
   const d1 = { prepare, batch: (list) => Promise.all(list.map((one) => one.all())) };
   const only = (...names) => async (url) => { const name = names.find((one) => SITES.find((site) => site.url === url).spots[0].mountain === one); if (!name) throw new Error('panne'); return PAGES[name][0]; };
@@ -64,8 +87,16 @@ test('pistes : lues le jour, en saison ; une panne laisse les autres et l’anci
     await collectRuns(d1, NOW, only('Mont Orford', 'Pin Rouge'));
     await collectRuns(d1, NOW + HOUR, only('Pin Rouge'));
   } finally { console.error = quiet; }
-  assert.deepEqual(await runsOf(d1, NOW + HOUR), { 'Mont Orford': { open: 6, total: 43, t: NOW }, 'Pin Rouge': { open: 3, total: 28, t: NOW + HOUR } });
+  assert.deepEqual(JSON.parse(JSON.stringify(await runsOf(d1, NOW + HOUR))), { 'Mont Orford': { open: 6, total: 43, t: NOW, snow: null, cover: null }, 'Pin Rouge': { open: 3, total: 28, t: NOW + HOUR, snow: null, cover: null } });
   assert.deepEqual(Object.keys(await runsOf(d1, NOW + 12.5 * HOUR)), ['Pin Rouge']);
+});
+
+test('neige et couverture : affichées avec leur source', () => {
+  const orford = MOUNTAINS.find(({ name }) => name === 'Mont Orford').at;
+  const known = (more) => ({ t: NOW, temps: null, winds: null, soon: null, later: null, snowSoon: null, snowLater: null, ground: null, runs: { 'Mont Orford': { open: 6, total: 43, t: NOW, ...more } } });
+  assert.match(skiBlock(SAY.fr, orford, known({ snow: 0, cover: 'bonne' }), NOW).text, /Selon la station : 0\scm de neige en 24\sh, bonne couverture/);
+  assert.match(skiBlock(SAY.en, orford, known({ snow: null, cover: 'bonne' }), NOW).text, /According to the resort: good snow cover/);
+  assert.ok(!skiBlock(SAY.fr, orford, known({ snow: null, cover: null }), NOW).text.includes('Selon la station'));
 });
 
 test('pistes : le compte et son heure s’affichent ; trop vieux ou absent, rien', () => {

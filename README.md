@@ -11,7 +11,7 @@ En ligne : **[meteosimple.org](https://meteosimple.org)**
 - **Météo :** conditions actuelles, prochaines heures, prochains jours et avis d'Environnement Canada.
 - **Accueil :** les mêmes sections que la page de la ville estimée.
 - **Ciel ce soir :** planètes visibles à l'œil nu, nuages prévus et chances d'aurores boréales.
-- **Ski :** page `/ski` et section des lieux à moins de 120 km d'une montagne, de la mi-novembre à la fin d'avril. Neige à venir, neige au sol mesurée à proximité, température et vent. Pistes ouvertes de 26 des 66 montagnes, lues sur leur site une fois l'heure, de 5 h à 22 h. Ailleurs, le nom mène au site de la montagne.
+- **Ski :** page `/ski` et section des lieux à moins de 120 km d'une montagne, de la mi-novembre à la fin d'avril. Neige à venir, neige au sol mesurée à proximité, température et vent. Pistes ouvertes de 26 des 66 montagnes, avec la neige tombée en 24 h et la couverture quand la station les donne, lues sur leur site une fois l'heure, de 5 h à 22 h. Ailleurs, le nom mène au site de la montagne.
 - **Pour les curieux :** records du jour, neige au sol et accord entre quatre modèles, pour la température et les précipitations.
 - **Carte à onglets :** radar avec la prochaine heure, satellite et foudre, neige à venir jusqu'à 10 jours, montagnes de ski en saison, température, nuages et vent prévus, circulation (avec le prix de l'essence et les bornes de recharge, à cocher), cours d'eau avec les courants du Saint-Laurent, feux et fumée, et oiseaux. Un bouton l'agrandit à toute la fenêtre. L'onglet « Feux et fumée » réunit la fumée prévue près du sol, les foyers vus par satellite et les interdictions du Québec.
 - **Oiseaux :** où et quand quatorze espèces passent au Québec, par demi-mois. Celles du moment sont en premier dans la liste. C'est une moyenne de 2021 à 2025, pas un suivi en direct.
@@ -135,7 +135,7 @@ En local, remplace `--remote` par `--local`. Les mesures à l'heure restent un a
 | Bornes de recharge | [Circuit électrique](https://www.donneesquebec.ca/recherche/dataset/liste-des-bornes-de-recharge) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Qualité de l'air, stations du Québec | [RSQAQ, indice horaire](https://www.donneesquebec.ca/recherche/dataset/rsqaq-indice-de-la-qualite-de-l-air), ministère de l'Environnement du Québec | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Position des montagnes de ski | [Wikidata](https://www.wikidata.org), Ressources naturelles Canada, © les contributeurs d'[OpenStreetMap](https://www.openstreetmap.org/copyright) | CC0, gouvernement ouvert, ODbL |
-| Pistes ouvertes | Site de chaque station, liste dans `src/runs.ts`. Une station est retirée sur demande, ou si ses conditions réservent son contenu | Le compte seulement |
+| Pistes ouvertes, neige en 24 h, couverture | Site de chaque station, liste dans `src/runs.ts`. Une station est retirée sur demande, ou si ses conditions réservent son contenu | Le compte, les centimètres et le mot de la couverture |
 | Indice Kp des aurores | [NOAA](https://www.swpc.noaa.gov) | Domaine public |
 | Observations d'oiseaux | [EOD – eBird Observation Dataset](https://doi.org/10.15468/aomfnb), Cornell Lab of Ornithology, par GBIF, données simplifiées | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Fond de carte | [Natural Earth](https://www.naturalearthdata.com) | Domaine public |
