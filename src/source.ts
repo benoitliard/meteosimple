@@ -63,13 +63,30 @@ export async function reuse<T>(ctx: Asker, name: string, read: () => Promise<T>,
 }
 export const shared = <T>(ctx: Asker, name: string, url: string, type: string, parse: (body: string) => T, fresh: number) => reuse(ctx, name, async () => parse(await (await download(url, type)).text()), fresh);
 
-/** Réponse gardée telle quelle : image ou grille qui ne change plus. */
+/**
+ * Réponse gardée telle quelle : image, grille ou fragment, le temps de son `cache-control`.
+ * Cloudflare réécrit cet en-tête à 4 heures sur la copie : l'original voyage dans `x-garde`, avec l'heure de fin. Le visiteur reçoit le temps qui reste.
+ */
 export async function kept(ctx: Asker, name: string, make: () => Promise<Response>): Promise<Response> {
   const key = `https://copie.invalid/v${VERSION}/${name}`;
   const found = await caches.default.match(key);
-  if (found) return found;
+  const [, end, rule] = /^(\d+) (.+)$/.exec(found?.headers.get('x-garde') ?? '') ?? [];
+  const left = Math.floor(Number(end) - seconds());
+  if (found && rule && left > 0) {
+    const copy = new Response(found.body, found);
+    copy.headers.delete('x-garde');
+    copy.headers.set('cache-control', rule.replace(/max-age=\d+/, `max-age=${left}`));
+    return copy;
+  }
+  found?.body?.cancel().catch(() => {}); // sans attendre : rien ne doit bloquer la réponse
   const response = await make();
-  ctx.waitUntil(caches.default.put(key, response.clone()));
+  const control = response.headers.get('cache-control') ?? '';
+  const age = /max-age=(\d+)/.exec(control)?.[1];
+  if (age) {
+    const copy = new Response(response.clone().body, response);
+    copy.headers.set('x-garde', `${Math.round(seconds() + Number(age))} ${control}`);
+    ctx.waitUntil(caches.default.put(key, copy));
+  }
   return response;
 }
 

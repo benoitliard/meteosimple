@@ -19,8 +19,10 @@ export const BIRDS = [
   ['hirondelle', 'Hirondelle bicolore', 'Tachycineta bicolor'], ['colibri', 'Colibri à gorge rubis', 'Archilochus colubris'],
   ['croupion', 'Paruline à croupion jaune', 'Setophaga coronata'], ['rayee', 'Paruline rayée', 'Setophaga striata'], // la première arrivée et la dernière
   ['alouette', 'Alouette hausse-col', 'Eremophila alpestris'], ['arctique', 'Goéland arctique', 'Larus glaucoides'],
-  ['harfang', 'Harfang des neiges', 'Bubo scandiacus'], ['lagopede', 'Lagopède des saules', 'Lagopus lagopus'],
+  ['harfang', 'Harfang des neiges', 'Bubo scandiacus'], ['buse', 'Buse pattue', 'Buteo lagopus'],
   ['jaseur', 'Jaseur boréal', 'Bombycilla garrulus'], ['plectrophane', 'Plectrophane des neiges', 'Plectrophenax nivalis'],
+  ['bruant', 'Bruant hudsonien', 'Spizelloides arborea'], ['sizerin', 'Sizerin flammé', 'Acanthis flammea'],
+  ['durbec', 'Durbec des sapins', 'Pinicola enucleator'], ['sarcelle', 'Sarcelle d’hiver', 'Anas crecca'], ['pilet', 'Canard pilet', 'Anas acuta'],
 ];
 /** Oiseau montré d'abord, de janvier à décembre, si les données ne le disent pas. */
 const SEASON = ['harfang', 'harfang', 'bernache', 'oie', 'hirondelle', 'colibri', 'colibri', 'colibri', 'croupion', 'oie', 'oie', 'harfang'];

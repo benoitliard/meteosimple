@@ -4,7 +4,7 @@ import { beforeEach, test } from 'node:test';
 import { SAY } from '../src/lang.ts';
 import { cityPage } from '../src/pages.ts';
 import { placeOf } from '../src/places.ts';
-import { hurried, reuse, seconds } from '../src/source.ts';
+import { hurried, kept as keep, reuse, seconds } from '../src/source.ts';
 
 let kept;
 let works;
@@ -54,4 +54,19 @@ test('une section qui échoue laisse les autres en place, et ne dit jamais « au
     for (const id of ['routes', 'eau']) assert.match(page, new RegExp(`id="${id}"[^]*?Cette section est indisponible`));
     for (const id of ['cartes', 'derniers', 'autour']) assert.ok(page.includes(`id="${id}"`), id);
   } finally { console.error = log; }
+});
+test('réponse gardée : la copie dit le temps qui reste, même si Cloudflare réécrit l’en-tête, et une copie finie est refaite', async () => {
+  let made = 0;
+  const make = async () => { made += 1; return new Response(`n${made}`, { headers: { 'cache-control': 'public, max-age=600', 'content-type': 'text/plain' } }); };
+  const first = await keep(ctx, 'y', make);
+  assert.deepEqual([await first.text(), first.headers.get('cache-control'), first.headers.get('x-garde')], ['n1', 'public, max-age=600', null]);
+  const [[key, stored]] = [...kept];
+  const rewritten = (end) => { const copy = new Response('n1', stored); copy.headers.set('cache-control', 'public, max-age=14400'); copy.headers.set('x-garde', `${Math.round(end)} public, max-age=600`); kept.set(key, copy); };
+  rewritten(seconds() + 200);
+  const second = await keep(ctx, 'y', make);
+  assert.equal(await second.text(), 'n1');
+  assert.match(second.headers.get('cache-control'), /^public, max-age=(199|200)$/);
+  assert.equal(second.headers.get('x-garde'), null);
+  rewritten(seconds() - 1);
+  assert.equal(await (await keep(ctx, 'y', make)).text(), 'n2');
 });

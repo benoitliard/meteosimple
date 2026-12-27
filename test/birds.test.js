@@ -26,6 +26,8 @@ test('oiseaux : les saisons connues ressortent des données', () => {
   assert.ok([3, 9].every((month) => months('oie').includes(month)) && !months('oie').includes(6)); // avril et octobre, pas juillet
   assert.ok(months('colibri').includes(6) && !months('colibri').includes(0));
   assert.ok(months('harfang').includes(0) && !months('harfang').includes(6));
+  for (const key of ['buse', 'sizerin', 'durbec']) assert.ok(!months(key).includes(6), key); // oiseaux d'hiver
+  for (const key of ['sarcelle', 'pilet']) assert.ok(months(key).includes(3) && !months(key).includes(0), key); // canards : au printemps, pas en janvier
   assert.equal(oneIn(shareAt(birds.colibri, 0, ...HERE)), null); // aucun colibri en janvier
   assert.equal(shareAt(birds.oie, 6, -77, 52.8), null); // Baie-James : trop peu de gens
   assert.deepEqual(bestMonths(flat(0.05), ...HERE), { all: true, spans: [] });
