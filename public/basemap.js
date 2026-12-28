@@ -1,7 +1,7 @@
 // Carte MapLibre GL JS (https://maplibre.org, licence BSD-3-Clause : maplibre-LICENSE.txt), servie par ce site. Repris du projet acurite.
 // Rivage, lacs, rivières et limites : Natural Earth 1:10m (https://www.naturalearthdata.com), domaine public.
 // Rivage du Québec : adapté de Statistique Canada, limites des provinces de 2021, par scripts/land.py.
-import { cornersOf } from './geo.js';
+import { ISLANDS, LAND, cornersOf, holdView } from './geo.js';
 import { tr } from './lang.js';
 import { SEA } from './sea.js';
 import { SMOKE } from './smoke.js';
@@ -21,8 +21,10 @@ const css = (name) => getComputedStyle(document.documentElement).getPropertyValu
 const COLORS = [
   ['sea', 'background-color', '--sea'], ['land', 'fill-color', '--land'], ['lake', 'fill-color', '--sea'],
   ['river', 'line-color', '--shore'], ['border', 'line-color', '--shore'], ['shore', 'line-color', '--shore'],
+  ['outside', 'fill-color', '--page'],
   ['places', 'circle-color', '--ink'], ['places', 'circle-stroke-color', '--page'],
   ['road-case', 'line-color', '--page'], ['road-dim', 'line-color', '--ink'], ['stations', 'circle-stroke-color', '--page'],
+  ['islands', 'text-color', '--soft'], ['islands', 'text-halo-color', '--page'],
   ['names', 'text-color', '--ink'], ['names', 'text-halo-color', '--page'],
   ['here', 'text-color', '--ink'], ['here', 'text-halo-color', '--page'],
 ];
@@ -86,6 +88,7 @@ function style(places, box) {
     { id: 'river', type: 'line', source: 'land', filter: only('river'), minzoom: 6.5, paint: { 'line-width': 0.7, 'line-opacity': 0.6 } },
     { id: 'border', type: 'line', source: 'land', filter: only('border'), paint: { 'line-width': 1, 'line-dasharray': [4, 3] } },
     { id: 'shore', type: 'line', source: 'land', filter: only('land', 'lake'), paint: { 'line-width': 1 } },
+    { id: 'outside', type: 'fill', source: 'outside', paint: { 'fill-antialias': false } }, // de très loin : une marge unie autour de la région
     { id: 'bans', type: 'fill', source: 'marks', filter: only('ban'), paint: { 'fill-color': pick('ban', 'ban', ['open', 'access'], '--ban-open'), 'fill-opacity': 0.18 } },
     { id: 'ban-edges', type: 'line', source: 'marks', filter: only('ban'), paint: { 'line-width': 2, 'line-color': pick('ban', 'ban', ['open', 'access'], '--ban-open') } },
     { id: 'road-case', type: 'line', source: 'marks', filter: only('road', 'closed'), layout: round, paint: { 'line-width': 9 } },
@@ -105,6 +108,10 @@ function style(places, box) {
     // Sous les noms des villes. La plus petite passe par-dessus : une grande panne ne la cache pas. De loin, les points rapetissent : une tempête en compte plus de mille.
     { id: 'outages', type: 'circle', source: 'marks', filter: only('outage'), layout: { 'circle-sort-key': ['-', ['get', 'clients']] },
       paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, ['interpolate', ['linear'], ['log10', ['max', 1, ['get', 'clients']]], 0, 2.5, 2, 4, 3, 7, 4.5, 14], 8, ['interpolate', ['linear'], ['log10', ['max', 1, ['get', 'clients']]], 0, 5, 2, 8, 3, 13, 4.5, 22], 11, ['interpolate', ['linear'], ['log10', ['max', 1, ['get', 'clients']]], 0, 8, 2, 12, 3, 17, 4.5, 28]], 'circle-color': css('--outage'), 'circle-opacity': 0.85, 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 5, 0.5, 9, 2], 'circle-stroke-color': '#ffffff' } },
+    // Sous les villes : un nom d'île cède toujours sa place.
+    { id: 'islands', type: 'symbol', source: 'islands', filter: ['all', ['>=', ['zoom'], ['get', 'from']], ['any', ['<', ['zoom'], 9], ['!=', ['get', 'name'], 'Île aux Coudres']]], layout: {
+      'text-field': ['get', 'name'], 'text-font': ['Barlow'], 'text-size': 12.5, 'text-max-width': 7, 'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'], 'text-radial-offset': 0.5, 'text-justify': 'auto',
+    }, paint: { 'text-halo-width': 1.5 } },
     { id: 'names', type: 'symbol', source: 'places', layout: {
       'text-field': ['get', 'name'], 'text-font': ['Barlow Bold', 'Barlow'], 'text-size': 15, 'symbol-sort-key': ['get', 'rank'],
       'text-variable-anchor': ['left', 'right', 'top', 'bottom', 'top-left', 'bottom-left', 'top-right', 'bottom-right'], 'text-radial-offset': 0.6, 'text-justify': 'auto',
@@ -130,6 +137,8 @@ function style(places, box) {
     sources: {
       land: { type: 'geojson', data: new URL('land.json?v=5', import.meta.url).href, tolerance: 0.3 },
       places: { type: 'geojson', data: { type: 'FeatureCollection', features: places.map(({ name, rank, at }) => ({ type: 'Feature', properties: { name, rank }, geometry: { type: 'Point', coordinates: at } })) } },
+      outside: { type: 'geojson', data: { type: 'Polygon', coordinates: [cornersOf([-179, -60, 0, 84]), cornersOf([LAND.west, LAND.south, LAND.east, LAND.north]).reverse()].map((ring) => [...ring, ring[0]]) } },
+      islands: { type: 'geojson', data: { type: 'FeatureCollection', features: ISLANDS.map(([name, lon, lat, from]) => ({ type: 'Feature', properties: { name, from }, geometry: { type: 'Point', coordinates: [lon, lat] } })) } },
       marks: { type: 'geojson', data: EMPTY },
       cameras: { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 44 },
       air: { type: 'image', coordinates: cornersOf(SMOKE.box) },
@@ -145,11 +154,16 @@ function style(places, box) {
 /**
  * Rend la carte prête, ou lance une erreur : bibliothèque absente, ou appareil sans WebGL 2.
  * `box` : étendue des images radar au départ. `limits` : jusqu'où la carte se déplace. `bounds` : première vue.
+ * `whole` : la carte recule jusqu'à montrer toutes les limites d'un coup ; sinon, elles remplissent toujours la carte.
  */
-export async function createMap(container, { places, box, limits, bounds, label }) {
-  const { Map, Marker } = await import('./maplibre-gl.mjs');
+export async function createMap(container, { places, box, limits, bounds, label, whole = false }) {
+  const { LngLat, Map, Marker } = await import('./maplibre-gl.mjs');
   const map = new Map({
-    container, style: style(places, box), bounds, maxBounds: limits, maxZoom: MAX_ZOOM,
+    container, style: style(places, box), bounds, maxZoom: MAX_ZOOM,
+    ...(whole ? { transformConstrain: ({ lng, lat }, zoom) => {
+      const held = holdView(limits, [container.clientWidth || 1, container.clientHeight || 1], [lng, lat], zoom ?? 0, MAX_ZOOM);
+      return { center: new LngLat(...held.center), zoom: held.zoom };
+    } } : { maxBounds: limits }),
     pixelRatio: Math.min(devicePixelRatio || 1, 2),
     dragRotate: false, pitchWithRotate: false, touchPitch: false, rollEnabled: false, renderWorldCopies: false,
     cooperativeGestures: true, // un doigt ou la molette font défiler la page ; deux doigts déplacent la carte

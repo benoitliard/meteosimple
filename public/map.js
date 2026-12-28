@@ -19,6 +19,7 @@ import { GRID_BYTES, SCALE, fromOf, windAt, windColors } from './wind.js';
 const GRID = { west: -9_000_000, north: 7_100_000, size: 700_000, columns: 4, rows: 3 }; // mêmes valeurs dans src/radar.ts
 const NORTH = { north: 9_200_000, rows: 4 }; // image du satellite pour le Nunavik
 const SIDE = 960; // km EPSG:3857 et pixels d'une image radar : 1 px par km, la précision de la source
+const HERE = 9.5; // zoom sur la position de l'appareil : environ 40 km sur un téléphone
 const WIDE = 380_000; // m : première vue du radar et du vent
 const CLOSE = 90_000; // m : vue des routes, avec le bouton « Revenir à »
 const WATER = 160_000;
@@ -28,7 +29,7 @@ const STEP = 500; // ms par image
 const FADE = 250;
 const PAUSE = 1500;
 const HOUR = 3600;
-const LAYERS = [['radar', 'Radar'], ['satellite', 'Satellite et foudre'], ['neige', 'Neige'], ['temperature', 'Température'], ['nuages', 'Nuages'], ['aurores', 'Aurores'], ['ciel', 'Ciel noir'], ['wind', 'Vent'], ['ski', 'Ski'], ['roads', 'Circulation'], ['pannes', 'Pannes'], ['seismes', 'Séismes'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée'], ['printemps', 'Printemps'], ['oiseaux', 'Oiseaux']];
+const LAYERS = [['radar', 'Radar'], ['satellite', 'Satellite et foudre'], ['wind', 'Vent'], ['nuages', 'Nuages'], ['temperature', 'Température'], ['neige', 'Neige'], ['aurores', 'Aurores'], ['ciel', 'Ciel noir'], ['ski', 'Ski'], ['roads', 'Circulation'], ['pannes', 'Pannes'], ['seismes', 'Séismes'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée'], ['printemps', 'Printemps'], ['oiseaux', 'Oiseaux']];
 const RIVER_LAYERS = [['vagues', 'Vagues'], ['courants', 'Courants'], ['glaces', 'Glaces'], ['eau', 'Eau'], ['wind', 'Vent']];
 const RIVER_LIMITS = [-74.6, 45, SEA.box[2], 51.5];
 /** Du moins au plus : [à partir de (%), mots]. */
@@ -283,7 +284,31 @@ export function start(section) {
   player.className = 'play';
   const zoomIn = button('M5 12h14M12 5v14', tr('Agrandir la carte'), () => basemap?.map.zoomIn());
   const zoomOut = button('M5 12h14', tr('Voir plus large'), () => basemap?.map.zoomOut());
-  const home = button('M2 12h3M19 12h3M12 2v3M12 19v3M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0', tr('Revenir à {name}', { name }), () => { point = [lon, lat]; fit(); update(); });
+  const home = button('M3 11l9-8 9 8M6 9v11h12V9', tr('Revenir à {name}', { name }), () => { point = [lon, lat]; fit(); update(); });
+  const spot = node('p', { class: 'soft', role: 'status' }); // position : recherche ou échec
+  const say = (text) => { spot.textContent = text; spot.hidden = !text; };
+  say('');
+  let me = null; // point bleu
+  const locate = button('M2 12h3M19 12h3M12 2v3M12 19v3M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0', tr('Voir ma position'), async () => {
+    if (!basemap) return;
+    locate.disabled = true;
+    say(tr('Recherche de ta position…'));
+    try {
+      const { coords: { longitude, latitude } } = await new Promise((resolve, reject) => { navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 15_000, maximumAge: 60_000 }); });
+      if (ended) return;
+      if (longitude < limits[0] || latitude < limits[1] || longitude > limits[2] || latitude > limits[3]) say(tr('Ta position est hors de la carte.'));
+      else {
+        say('');
+        me ??= new basemap.Marker({ element: node('div', { class: 'me' }) });
+        point = [longitude, latitude];
+        me.setLngLat(point).addTo(basemap.map);
+        basemap.map.easeTo({ center: point, zoom: Math.max(HERE, basemap.map.getZoom()), duration: still.matches ? 0 : 600 });
+        update();
+      }
+    } catch ({ code }) { say(code === 1 ? tr('Position refusée. Autorise-la dans les réglages de ton navigateur.') : tr('Position introuvable pour le moment.')); }
+    locate.disabled = false;
+  });
+  locate.hidden = !navigator.geolocation;
   let large = false; // la carte remplit la fenêtre
   const [EXPAND, SHRINK] = ['M9 3H3v6M15 3h6v6M21 15v6h-6M3 15v6h6', 'M3 9h6V3M21 9h-6V3M15 21v-6h6M9 21v-6H3'];
   const wider = button(EXPAND, tr('Carte en grand'), () => enlarge(!large));
@@ -354,7 +379,7 @@ export function start(section) {
     input.addEventListener('change', () => { label.scrollIntoView({ block: 'nearest', inline: 'center' }); change(key); }); // sur un téléphone, le dernier onglet dépasse
     return label;
   }));
-  section.replaceChildren(here, tabs, birds, signs, extras, time, status, node('div', { class: 'map-box' }, canvas, spinner, player, node('div', { class: 'zoom' }, wider, zoomIn, zoomOut, home)), node('div', { class: 'controls' }, slider), legend);
+  section.replaceChildren(here, tabs, birds, signs, extras, node('div', { class: 'map-head' }, node('div', {}, time, status, spot), wider), node('div', { class: 'map-box' }, canvas, spinner, player, node('div', { class: 'zoom' }, zoomIn, zoomOut, locate, home)), node('div', { class: 'controls' }, slider), legend);
 
   const clockOf = (t) => new Date(t * 1000).toLocaleTimeString(locale, { timeZone, hour: 'numeric', minute: '2-digit', ...(lang === 'en' ? { hour12: true } : { hourCycle: 'h23' }) }).replace(/([ap])\.m\./, '$1m').replaceAll(' ', '\u00a0');
   const dateOf = (t) => new Date(t * 1000).toLocaleDateString('fr-CA', { timeZone });
@@ -972,7 +997,7 @@ export function start(section) {
       if (ended) return;
       const inside = places.filter(([, , , px, py]) => px > limits[0] && px < limits[2] && py > limits[1] && py < limits[3]);
       const made = await wait(createMap(canvas, {
-        box: radar.box, limits, bounds: around(first), label: tr('Carte autour de {name}', { name }),
+        box: radar.box, limits, whole: !river, bounds: around(first), label: tr('Carte autour de {name}', { name }),
         places: inside.map(([other, label, , px, py]) => ({ name: label, at: [px, py], rank: other === slug ? 0 : BIG.includes(other) ? BIG.indexOf(other) + 1 : 100 })),
       }));
       if (ended) { made.remove(); return; }
@@ -981,6 +1006,7 @@ export function start(section) {
       particles = createParticles(made.map);
       pin = new made.Marker({ element: node('div', { class: 'wind-pin' }), anchor: 'bottom' });
       made.map.on('click', async ({ lngLat, point: spot }) => {
+        if (lngLat.lng < limits[0] || lngLat.lat < limits[1] || lngLat.lng > limits[2] || lngLat.lat > limits[3]) return; // la marge, de très loin
         const read = () => { point = [lngLat.lng, lngLat.lat]; update(); };
         if (mode === 'wind' || AIR[mode] || KINDS[mode]) { read(); return; }
         if (mode === 'radar' || mode === 'satellite') return;
