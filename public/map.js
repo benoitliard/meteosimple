@@ -3,6 +3,7 @@
 import { AURORA_SCALE, DARK, auroraAt, auroraColors, sunAltitude } from './aurora.js';
 import { BIRDS, BIRD_BOX, BIRD_SCALE, PERIODS, bestMonths, birdColors, birdOf, daysOf, oneIn, parseBirds, periodOf, seasonOf, shareAt } from './birds.js';
 import { cameraPage, openCamera } from './camera.js';
+import { DARK_GRID, DARK_LEVELS, YEAR, darkAt, darkColors, levelOf, parseDark } from './dark.js';
 import { AROUND, cheapest, energyMarks, nearestFast, readEnergy, routeTo } from './energy.js';
 import { LAND, NO_RADAR, latOf, lonOf, xOf, yOf } from './geo.js';
 import { base, dayName, lang, locale, shown, tr } from './lang.js';
@@ -27,7 +28,7 @@ const STEP = 500; // ms par image
 const FADE = 250;
 const PAUSE = 1500;
 const HOUR = 3600;
-const LAYERS = [['radar', 'Radar'], ['satellite', 'Satellite et foudre'], ['neige', 'Neige'], ['temperature', 'Température'], ['nuages', 'Nuages'], ['aurores', 'Aurores'], ['wind', 'Vent'], ['ski', 'Ski'], ['roads', 'Circulation'], ['pannes', 'Pannes'], ['seismes', 'Séismes'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée'], ['printemps', 'Printemps'], ['oiseaux', 'Oiseaux']];
+const LAYERS = [['radar', 'Radar'], ['satellite', 'Satellite et foudre'], ['neige', 'Neige'], ['temperature', 'Température'], ['nuages', 'Nuages'], ['aurores', 'Aurores'], ['ciel', 'Ciel noir'], ['wind', 'Vent'], ['ski', 'Ski'], ['roads', 'Circulation'], ['pannes', 'Pannes'], ['seismes', 'Séismes'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée'], ['printemps', 'Printemps'], ['oiseaux', 'Oiseaux']];
 const RIVER_LAYERS = [['vagues', 'Vagues'], ['courants', 'Courants'], ['glaces', 'Glaces'], ['eau', 'Eau'], ['wind', 'Vent']];
 const RIVER_LIMITS = [-74.6, 45, SEA.box[2], 51.5];
 /** Du moins au plus : [à partir de (%), mots]. */
@@ -40,7 +41,7 @@ const SEA_LEGENDS = {
   eau: { from: -2, to: 22, step: 4, unit: '°C', note: 'Température de l’eau en surface.' },
 };
 /** Couches qui couvrent aussi la terre. */
-const AIR = { ...SKY, neige: SNOW, aurores: { scale: AURORA_SCALE }, oiseaux: { scale: BIRD_SCALE }, printemps: { scale: BIRD_SCALE } };
+const AIR = { ...SKY, neige: SNOW, aurores: { scale: AURORA_SCALE }, ciel: {}, oiseaux: { scale: BIRD_SCALE }, printemps: { scale: BIRD_SCALE } };
 const AIR_LEGENDS = {
   neige: { from: 0, to: 50, step: 10, unit: 'cm', note: 'Neige qui tombera d’ici l’heure choisie, prévue par Environnement Canada : environ 1 cm par millimètre d’eau. Une neige légère en donne plus, une neige mouillée moins. Touche la carte pour lire un autre endroit.' },
   temperature: { from: -40, to: 40, step: 20, unit: '°C', note: 'Température de l’air près du sol, prévue par Environnement Canada. Touche la carte pour lire un autre endroit.' },
@@ -188,8 +189,7 @@ function windPicture(grid) {
   return canvas;
 }
 
-function airPicture(colors) {
-  const [width, height] = [336, 300];
+function airPicture(colors, [width, height] = [336, 300]) {
   const canvas = node('canvas', { width, height });
   canvas.getContext('2d').putImageData(new ImageData(colors(width, height), width, height), 0, 0);
   return canvas;
@@ -453,6 +453,21 @@ export function start(section) {
       return tr('Carte des aurores autour de {name}', { name });
     },
   };
+  /** Une seule image par an. */
+  const darkLine = {
+    at: 0, times: [], alone: true, failure: tr('La carte du ciel noir ne se charge pas.'),
+    async open() { this.times = [YEAR]; },
+    read: () => readDark(),
+    label: () => tr('Lumières de {year}', { year: YEAR }),
+    show(t, grid) {
+      basemap.setAir(grid, () => airPicture((width, height) => darkColors(grid, width, height), [1000, 1250]), DARK_GRID.box);
+      particles.show(null);
+      const label = tr(levelOf(darkAt(grid, ...point))[1]);
+      status.textContent = chosen() ? tr('La nuit, au point choisi : {text}.', { text: label }) : tr('La nuit, à {name} : {text}.', { name, text: label });
+      setPin(label);
+      return tr('Carte du ciel noir autour de {name}', { name });
+    },
+  };
   const snowLine = {
     at: null, times: [], key: null, grids: new Map(), failure: tr('La prévision de la neige ne se charge pas.'), list: lasting(() => get('/api/neige')), url: '/api/neige', bytes: SNOW_BYTES, form: Uint8Array, ...FORECAST,
     first: (times) => Math.max(0, times.findLastIndex((t) => t < seconds() + 48 * HOUR)), // les deux prochains jours, avant de regarder plus loin
@@ -650,6 +665,7 @@ export function start(section) {
       },
     },
     aurores: auroraLine,
+    ciel: darkLine,
     neige: snowLine,
     oiseaux: birdLine,
     printemps: springLine,
@@ -657,6 +673,7 @@ export function start(section) {
     ...Object.fromEntries(Object.keys(KINDS).map((kind) => [kind, seaLine(kind)])),
   };
   const readSatellite = lasting(() => get('/api/satellite'));
+  const readDark = once(async () => parseDark(await get('/ciel.json?v=1')));
   const readSpring = once(async () => parseSpring(await get('/printemps.json?v=1')));
   const readBirds = once(async () => parseBirds(await get('/oiseaux.json?v=4')));
   const readGas = lasting(async () => { const data = await get('/api/essence'); const known = readEnergy(data); return { date: data.date, ...known, marks: energyMarks(known, ENERGY_WORDS) }; });
@@ -867,6 +884,14 @@ export function start(section) {
     if (mode === 'oiseaux' || mode === 'printemps') {
       const [bar] = scaleOf({ from: 0, to: 1, step: 1, unit: '' }, AIR[mode]);
       legend.replaceChildren(bar, node('div', { class: 'ends' }, node('span', {}, tr('peu')), node('span', {}, tr('beaucoup'))), node('p', { class: 'soft small' }, mode === 'printemps' ? tr('Moyenne de 2021 à 2026, et non les observations d’aujourd’hui. La couleur montre la part de cette espèce parmi toutes les observations de la nature. Sans couleur : presque aucune, ou trop peu de gens pour le dire. Touche la carte pour lire un autre endroit. Source : iNaturalist, publié par GBIF, données simplifiées, licence CC BY-NC 4.0.') : `${tr('Moyenne de 2021 à 2025, et non les oiseaux d’aujourd’hui. La couleur montre la part de cette espèce parmi toutes les observations d’oiseaux. Sans couleur : presque aucune, ou trop peu de gens pour le dire. Touche la carte pour lire un autre endroit.')} ${tr('Source : eBird, publié par GBIF, données simplifiées, licence CC-BY 4.0.')}`));
+      return;
+    }
+    if (mode === 'ciel') {
+      legend.replaceChildren(node('ul', { class: 'legend' }, ...DARK_LEVELS.map(([, text, color]) => {
+        const swatch = node('i', { class: 'sky' });
+        swatch.style.background = `rgb(${color})`;
+        return node('li', {}, swatch, capital(tr(text)));
+      })), node('p', { class: 'soft small' }, `${tr('Lumière des villes dans le ciel, au-dessus de la tête, estimée d’après les lumières vues par satellite. Plus le ciel est noir, plus tu vois d’étoiles et d’aurores.')} ${tr('L’estimation ne compte ni les montagnes, ni la Lune, ni les nuages. Touche la carte pour lire un autre endroit.')}`));
       return;
     }
     if (AIR[mode]) { legend.replaceChildren(...scaleOf(AIR_LEGENDS[mode], AIR[mode]), node('p', { class: 'soft small' }, tr(AIR_LEGENDS[mode].note))); return; }

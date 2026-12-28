@@ -1,7 +1,8 @@
-// Ciel ce soir : planètes visibles à l'œil nu, nuages prévus et aurores boréales. Lu après la page, quand la section approche de l'écran.
+// Ciel ce soir : planètes visibles à l'œil nu, nuages prévus, aurores boréales et noirceur du ciel. Lu après la page, quand la section approche de l'écran.
 // Les planètes sont calculées ici, sans source : Astronomy Engine (licence MIT), https://github.com/cosinekitty/astronomy
 import { Body, Equator, Horizon, Illumination, Observer, SearchRiseSet } from 'astronomy-engine';
 import { CLOUD_LEVELS } from '../public/sky.js';
+import { YEAR, levelOf as darkness } from '../public/dark.js';
 import { kpNeeded, nightsOf, sunAltitude } from './curious.ts';
 import type { Kp } from './curious.ts';
 import { factRow, html, missing } from './html.ts';
@@ -10,6 +11,7 @@ import { clock } from './lang.ts';
 import type { Say } from './lang.ts';
 import { zoneOf } from './places.ts';
 import type { Place, Point } from './places.ts';
+import towns from './ciel-villes.json' with { type: 'json' };
 
 const HOUR = 3600;
 const DAY = 24 * HOUR;
@@ -70,6 +72,9 @@ export function planetsOf(night: Span, at: Point): { seen: Planet[]; gone: strin
   return { seen: seen.sort((a, b) => a.from - b.from), gone, hidden };
 }
 
+/** Écrit par scripts/ciel.py : [clarté au centre, km et direction du ciel sombre, km et direction du ciel très sombre]. 0 km : le centre l'est déjà. */
+const TOWNS = towns as Record<string, number[]>;
+
 export const TOWARDS = ['vers le nord', 'vers le nord-est', 'vers l’est', 'vers le sud-est', 'vers le sud', 'vers le sud-ouest', 'vers l’ouest', 'vers le nord-ouest'];
 export const towardsOf = (degrees: number) => TOWARDS[Math.round(degrees / 45) % 8] as string;
 export const heightOf = (height: number) => (height < 15 ? 'bas' : height < 40 ? 'à mi-hauteur' : 'haut');
@@ -104,5 +109,10 @@ export function nightBlock(say: Say, place: Place, known: NightSky, now: number)
   const aurora = html`<section><h3>${say('Aurores boréales')}</h3>${!nights ? missing(say('La prévision des aurores ne se charge pas.')) : !nights.length ? missing(say('La nuit n’est pas assez noire ici en ce moment.'))
     : html`<ul class="facts">${nights.map(({ t, kp, chance }, i) => factRow(say('Nuit de {day}', { day: time.weekday(t - DAY / 2) }), say(chance), [say('Kp {v}', { v: say.number(kp, 1) }), say('surtout {around}', { around: time.around(t) }), known.auroraClouds[i] == null ? null : say('nuages {v}', { v: say.percent(known.auroraClouds[i]) })].filter(Boolean).join(say(', '))))}</ul>
 <p class="soft">${say(needed > 9 ? 'Ici, même une très forte tempête solaire ne suffit pas.' : 'Kp va de 0 à 9. Ici, il faut environ {v}, un ciel dégagé et un endroit noir. Prévision de la NOAA, qui change vite.', { v: say.number(needed) })}</p>`}</section>`;
-  return html`${clouds}${planets}${aurora}`;
+  const [glow, near, nearTo, far, farTo] = TOWNS[place.slug] ?? [];
+  const about = (km: number, to: number) => say('à environ {km} km {towards}', { km: say.number(km < 10 ? km : Math.round(km / 5) * 5), towards: say(TOWARDS[to] as string) });
+  const dark = glow !== undefined && html`<section><h3>${say('Noirceur du ciel')}</h3>
+<ul class="facts">${factRow(say('Au centre'), capital(say(darkness(glow)[1])))}${!!near && factRow(say('Ciel sombre'), capital(about(near, nearTo as number)))}${!!far && factRow(say('Ciel très sombre'), capital(about(far, farTo as number)))}</ul>
+<p class="soft">${say('Le plus proche au Québec, à vol d’oiseau. Estimation d’après les lumières vues par satellite en {year}. Regarde l’onglet « Ciel noir » de la carte.', { year: String(YEAR) })}</p></section>`;
+  return html`${clouds}${planets}${aurora}${dark}`;
 }

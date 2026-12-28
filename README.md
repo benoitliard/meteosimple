@@ -11,13 +11,13 @@ En ligne : **[meteosimple.org](https://meteosimple.org)**
 - **Météo :** conditions actuelles, prochaines heures, prochains jours et avis d'Environnement Canada.
 - **Tendance sur 14 jours :** maximum, minimum, probabilité et quantité de pluie ou de neige, en graphique. Le bulletin officiel d'abord, puis le modèle d'ensemble d'Environnement Canada, avec une fourchette juste 8 fois sur 10.
 - **Accueil :** les mêmes sections que la page de la ville estimée.
-- **Ciel ce soir :** planètes visibles à l'œil nu, nuages prévus et chances d'aurores boréales.
+- **Ciel ce soir :** planètes visibles à l'œil nu, nuages prévus, chances d'aurores boréales et noirceur du ciel, avec le coin sombre le plus proche.
 - **Ski :** page `/ski` et section des lieux à moins de 120 km d'une montagne, de la mi-novembre à la fin d'avril. Neige à venir d'ici 3 et 7 jours, neige au sol mesurée à proximité, température et vent. Sur la carte, une boîte par montagne sépare la neige tombée en 24 h de la neige prévue. Pistes ouvertes de 26 des 66 montagnes, avec la neige tombée en 24 h et la couverture quand la station les donne, lues sur leur site une fois l'heure, de 5 h à 22 h. Ailleurs, le nom mène au site de la montagne.
 - **Derniers jours :** maximum, minimum, pluie, rafale et neige au sol des sept derniers jours complets, à la station la plus proche, si elle est à moins de 40 km.
 - **Pression :** flèche selon la tendance, et courbe des 48 dernières heures à la station la plus proche.
 - **Pour les curieux :** records du jour, neige au sol et accord entre quatre modèles, pour la température et les précipitations.
 - **Température ressentie :** celle d'Environnement Canada. Quand il ne la donne pas, le site la calcule avec le vent (jusqu'à 10 °C) ou l'humidité (à partir de 20 °C).
-- **Carte à onglets :** radar avec la prochaine heure, satellite et foudre, neige à venir jusqu'à 10 jours, montagnes de ski en saison, température, nuages et vent prévus, chances d'aurores dans l'heure qui vient, circulation (avec le prix de l'essence et les bornes de recharge, à cocher), pannes d'électricité, séismes, cours d'eau avec les courants du Saint-Laurent, feux et fumée, et oiseaux. Un bouton l'agrandit à toute la fenêtre. L'onglet « Feux et fumée » réunit la fumée prévue près du sol, les foyers vus par satellite et les interdictions du Québec.
+- **Carte à onglets :** radar avec la prochaine heure, satellite et foudre, neige à venir jusqu'à 10 jours, montagnes de ski en saison, température, nuages et vent prévus, chances d'aurores dans l'heure qui vient, ciel noir (pollution lumineuse), circulation (avec le prix de l'essence et les bornes de recharge, à cocher), pannes d'électricité, séismes, cours d'eau avec les courants du Saint-Laurent, feux et fumée, et oiseaux. Un bouton l'agrandit à toute la fenêtre. L'onglet « Feux et fumée » réunit la fumée prévue près du sol, les foyers vus par satellite et les interdictions du Québec.
 - **Oiseaux :** où et quand dix-neuf espèces passent au Québec, par demi-mois. La liste suit la période et l'endroit choisis : elle retire les espèces presque jamais notées. C'est une moyenne de 2021 à 2025, pas un suivi en direct.
 - **Langues autochtones, à l'essai :** `/atj` (atikamekw) et `/iu` (inuktitut) traduisent une trentaine de mots chacun, tirés de sources libres. Personne qui parle la langue ne les a encore relus : corrige-les dans `public/drafts.js` ou par une [issue](https://github.com/benoitliard/meteosimple/issues/new). Le cri et l'innu attendent des mots qu'on a le droit d'utiliser.
 - **Printemps :** du 15 mars au 30 juin, une section et un onglet de la carte disent quand treize fleurs et animaux paraissent près d'ici. C'est une moyenne de 2021 à 2026, par demi-mois et par case d'environ 55 km : aucun lieu précis.
@@ -77,6 +77,7 @@ Le site répond sur <http://localhost:8790>. Aucune clé d'API n'est nécessaire
 | `npm run check` | Génère les types du Worker, puis vérifie TypeScript |
 | `npm test` | Lance les tests, sans appel réseau |
 | `npm run spring` | Refait la moyenne des signes du printemps, `public/printemps.json`, une fois par an |
+| `python3 scripts/ciel.py lumieres.tif` | Refait la carte du ciel noir, `public/ciel.json` et `src/ciel-villes.json`, une fois par an |
 | `npm run birds` | Refait la moyenne des oiseaux, `public/oiseaux.json`, une fois par an |
 | `npm run places` | Refait la liste des lieux, `public/places.json` |
 | `npm run deploy` | Publie sur Cloudflare |
@@ -150,6 +151,7 @@ En local, remplace `--remote` par `--local`. Les mesures à l'heure restent un a
 | Position des montagnes de ski | [Wikidata](https://www.wikidata.org), Ressources naturelles Canada, © les contributeurs d'[OpenStreetMap](https://www.openstreetmap.org/copyright) | CC0, gouvernement ouvert, ODbL |
 | Pistes ouvertes, neige en 24 h, couverture | Site de chaque station, liste dans `src/runs.ts`. Une station est retirée sur demande, ou si ses conditions réservent son contenu | Le compte, les centimètres et le mot de la couverture |
 | Indice Kp et carte des aurores | [NOAA](https://www.swpc.noaa.gov) | Domaine public |
+| Ciel noir | Lumières : [Earth Observation Group](https://eogdata.mines.edu/products/vnl/), préparées par [T. Hengl](https://doi.org/10.5281/zenodo.17294744) ; modèle : [T. Hotham](https://doi.org/10.5281/zenodo.23757708) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr), code du modèle MIT |
 | Signes du printemps | [iNaturalist Research-grade Observations](https://doi.org/10.15468/ab3s5x), par GBIF, données simplifiées | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/deed.fr) |
 | Observations d'oiseaux | [EOD – eBird Observation Dataset](https://doi.org/10.15468/aomfnb), Cornell Lab of Ornithology, par GBIF, données simplifiées | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Fond de carte | [Natural Earth](https://www.naturalearthdata.com) | Domaine public |
