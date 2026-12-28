@@ -47,13 +47,20 @@ main, .side, #here { display: grid; grid-template-columns: minmax(0, 1fr); align
 .drop .icon { width: 20px; height: 20px; }
 .drop h2 { margin: 0; padding: 8px 12px 4px; font-size: 14px; font-weight: 400; color: var(--soft); }
 .drop ul + h2 { margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
+/* Menu : des groupes, sur deux colonnes. Un groupe vide disparaît. */
+#menu { width: min(380px, 100vw - 24px); }
+#menu a, .install summary { min-height: 42px; line-height: 1.2; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; }
+.group { margin-top: 6px; border-top: 1px solid var(--line); }
+.group:not(:has(li:not([hidden]))) { display: none; }
+.group h2 { padding-bottom: 0; }
+.install details { margin-inline-start: 12px; }
 .drop small { display: block; font-size: 14px; font-weight: 400; color: var(--soft); }
-.install { margin-top: 6px; padding-top: 4px; border-top: 1px solid var(--line); }
 .install summary { display: flex; justify-content: space-between; align-items: center; min-height: 46px; padding: 0 12px; border-radius: 10px; cursor: pointer; list-style: none; }
 .install summary:hover { background: var(--ground); }
 .install summary::-webkit-details-marker { display: none; }
 .install summary::after { content: "+"; font-size: 22px; color: var(--soft); }
-.install details[open] > summary::after { content: "–"; }
+.install[open] > summary::after, .install details[open] > summary::after { content: "–"; }
 .install ol { margin: 0; padding-block: 0 10px; padding-inline: 32px 12px; font-size: 16px; }
 .install li + li { margin-top: 6px; }
 @media (display-mode: standalone) { .install { display: none; } } /* déjà installée */
@@ -229,9 +236,12 @@ footer p + p { margin-top: 8px; }
   .week { display: block; }
   .week + .days { display: none; }
   .picks { display: flex; margin: 0 -12px; overflow-x: auto; scrollbar-width: none; }
-  .picks label { position: relative; flex: 1 0 40px; display: grid; justify-items: center; gap: 5px; padding: 10px 0; font-size: 15px; line-height: 1.2; border-radius: 12px; cursor: pointer; }
+  .picks label { position: relative; flex: 1 0 40px; display: grid; justify-items: center; gap: 5px; padding: 10px 0; font-size: 15px; line-height: 1.2; border-radius: 12px; cursor: pointer; align-content: start; }
   .picks small { display: block; text-align: center; font-size: 14px; }
   .picks b { font-size: 17px; }
+  .picks .fall { max-width: 100%; font-size: 14px; font-weight: 700; text-align: center; color: var(--water); }
+  .picks .fall small { display: inline; font-size: 12px; font-weight: 400; }
+  .picks .guess { font-weight: 400; }
   .picks label:has(:checked) { background: var(--ground); }
   .picks label:has(:focus-visible) { outline: 2px solid var(--water); outline-offset: -2px; }
   .chosen { padding-top: 12px; }

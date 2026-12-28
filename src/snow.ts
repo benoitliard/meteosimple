@@ -97,6 +97,6 @@ export function guessesOf({ day, night }: { day?: Part; night?: Part }, falls: F
   const at = falls?.ends.indexOf(end) ?? -1;
   return (['neige', 'pluie'] as const).flatMap((kind): Amount[] => {
     const v = falls?.[kind][at] ?? 0;
-    return roughly(v) && !said.includes(kind) ? [{ kind, size: kind === 'neige' ? roughSnow(v, day?.temp ?? null) : String(roughly(v)), unit: kind === 'neige' ? 'cm' : 'mm', about: true, spread: false }] : [];
+    return roughly(v) && !said.some((one) => one.startsWith(kind)) ? [{ kind, size: kind === 'neige' ? roughSnow(v, day?.temp ?? null) : String(roughly(v)), unit: kind === 'neige' ? 'cm' : 'mm', about: true, spread: false }] : [];
   });
 }

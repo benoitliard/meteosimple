@@ -46,7 +46,7 @@ function degrees(value: unknown): number | null {
   return size ? Number(size) * (/[SOW]/.test(side ?? '') ? -1 : 1) : null;
 }
 
-const AMOUNT = /^(?:Hauteur|Accumulation)(?: de (pluie|neige))?(?: prévue)? de (\d+(?:,\d+)?(?: à \d+(?:,\d+)?)?) (mm|cm)( par endroits)?\.$/;
+const AMOUNT = /^(?:Hauteur|Accumulation)(?: de (pluie|neige(?: et de grésil)?))?(?: prévue)? de (\d+(?:,\d+)?(?: à \d+(?:,\d+)?)?) (mm|cm)( par endroits)?\.$/;
 /**
  * Quantités du bulletin. La phrase officielle passe d'abord : elle donne la fourchette.
  * Une phrase plus nuancée (« sauf 40 mm sur le secteur sud ») n'est pas résumée : le texte complet la montre.
@@ -57,7 +57,7 @@ export function amountsOf(full: string, accumulation: Raw): Amount[] {
   if (matches.includes(null)) return [];
   const amounts = matches.flatMap((match): Amount[] => (match ? [{ kind: match[1] ?? (match[3] === 'mm' ? 'pluie' : 'neige'), size: match[2] as string, unit: match[3] as string, about: false, spread: Boolean(match[4]) }] : []));
   const [kind, value, unit] = [text(fr(accumulation?.name)), finite(fr(accumulation?.amount?.value)), text(fr(accumulation?.amount?.units))];
-  if (kind && value && unit && !amounts.some((amount) => amount.kind === kind)) amounts.unshift({ kind, size: String(value).replace('.', ','), unit, about: true, spread: false });
+  if (kind && value && unit && !amounts.some((amount) => amount.kind.startsWith(kind))) amounts.unshift({ kind, size: String(value).replace('.', ','), unit, about: true, spread: false });
   return amounts;
 }
 

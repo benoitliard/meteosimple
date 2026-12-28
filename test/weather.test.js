@@ -86,8 +86,20 @@ test('quantités : la fourchette officielle, et rien quand la phrase est nuancé
   assert.deepEqual(amounts('Pluie. Hauteur prévue de 10 à 20 mm. Maximum 4.', field('pluie', 15, 'mm')), ['10 à 20 mm de pluie']);
   assert.deepEqual(amounts('Neige. Accumulation de 2 cm par endroits.', field('neige', 2, 'cm')), ['2 cm de neige par endroits']);
   assert.deepEqual(amounts('Pluie. Accumulation de neige de 2 à 4 cm.', field('pluie', 5, 'mm')), ['environ 5 mm de pluie', '2 à 4 cm de neige']);
+  assert.deepEqual(amounts('Pluie se changeant en neige. Accumulation de neige et de grésil de 5 à 10 cm.', field('pluie', 2, 'mm')), ['environ 2 mm de pluie', '5 à 10 cm de neige et de grésil']);
+  assert.deepEqual(amounts('Accumulation de neige et de grésil de 5 cm.', field('neige', 5, 'cm')), ['5 cm de neige et de grésil']);
   assert.deepEqual(amounts('Hauteur prévue de 15 mm sauf 40 mm sur le secteur sud.', field('pluie', 15, 'mm')), []);
   assert.deepEqual(amounts('Ensoleillé.', undefined), []);
+});
+
+test('prochains jours : la quantité sous chaque jour, le jour et la nuit ensemble', () => {
+  const part = (name, ...amounts) => ({ name, amounts, uv: null, temp: 0, sky: 'snow', short: null, text: '' });
+  const snow = (size, kind = 'neige') => ({ kind, size, unit: 'cm', about: false, spread: false });
+  const said = { ...city, issued: now, days: [{ day: part('Aujourd’hui', snow('2 à 4')), night: part('Ce soir et cette nuit', snow('5 à 10', 'neige et de grésil')) }, { day: part('Mardi'), night: part('Mardi soir et nuit') }] };
+  const text = hereBlock(SAY.fr, placeOf('quebec'), { data: said, at: now, failing: false }, null, now).text;
+  assert.equal(text.match(/class="fall/g)?.length, 1); // rien n'est inventé pour mardi
+  assert.match(text, /class="fall snow" dir="ltr">7–14 <small>cm/);
+  assert.match(text, /2 à 4 cm de neige, 5 à 10 cm de neige et de grésil la nuit/);
 });
 
 test('prochaines heures : début, fin et changement de type', () => {

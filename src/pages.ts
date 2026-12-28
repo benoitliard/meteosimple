@@ -17,6 +17,7 @@ import { airRisk, iqaLevel, alertsAt, currentAt, isRecent, outlook } from './wea
 import type { Quality, Alert, City, Hour, Part } from './weather.ts';
 import { BUOYS_PAGE, BUOY_FRESH } from './sea.ts';
 import type { Buoy } from './sea.ts';
+import { summed } from './fortnight.ts';
 import { guessesOf } from './snow.ts';
 import type { Falls } from './snow.ts';
 import { isSpring } from '../public/spring.js';
@@ -41,6 +42,8 @@ export const INSTALL_PATH = '/installer'; // adresse à envoyer à quelqu'un
 /** Page de dons. Sans adresse, le site ne montre rien. */
 const SUPPORT: string | null = null;
 type Anchor = [id: string, title: string];
+/** Groupe du menu : [titre, sections]. */
+type Group = [title: string, anchors: Anchor[]];
 /** En tête d'un essai : ce qu'il vaut, tous ses mots, et où les corriger. */
 function draftBlock(say: Say, path: string): Html {
   const { french, hello, from, words, more } = DRAFTS[say.draft!];
@@ -49,13 +52,13 @@ function draftBlock(say: Say, path: string): Html {
 <details><summary>Les mots de cet essai</summary><dl>${Object.entries({ ...words, ...more }).map(([text, word]) => html`<div><dt>${text.toLowerCase()}</dt><dd lang="${say.draft}">${word}</dd></div>`)}</dl><p class="soft small">Sources : ${from}.${say.draft === 'iu' && ' Les jours suivent l’usage de la baie d’Hudson : ceux de l’Ungava diffèrent. Quelques mots viennent du Nunavut et peuvent différer au Nunavik.'}</p></details></div></aside>`;
 }
 
-interface Page { title: string; description: string; path: string; origin: string; body: Html; data?: object; index?: boolean; query?: string; parts?: Anchor[] }
+interface Page { title: string; description: string; path: string; origin: string; body: Html; data?: object; index?: boolean; query?: string; parts?: Group[] }
 /** Étapes d'installation : les mêmes dans le menu et dans la page à envoyer. */
 const IPHONE = (say: Say) => html`<ol><li>${say('Ouvre cette page dans Safari.')}</li><li>${say('Touche Partager. Sur un iPhone récent, ce bouton peut être dans le menu ⋯.')}</li><li>${say('Fais défiler la liste, choisis « Sur l’écran d’accueil », puis « Ajouter ».')}</li></ol>`;
 const ANDROID = (say: Say) => html`<ol><li>${say('Ouvre cette page dans Chrome.')}</li><li>${say('Touche le menu ⋮, en haut à droite.')}</li><li>${say('Choisis « Ajouter à l’écran d’accueil », puis « Installer ».')}</li></ol>`;
 function layout(say: Say, { title, description, path, origin, body, data, index = true, query = '', parts = [] }: Page): string {
   // Sans réponse d'une source, sa section manque : le menu ne mène qu'à ce qui est sur la page. À l'accueil, le lieu peut changer : public/app.js refait ce tri.
-  const shown = parts.map(([id, name]) => ({ id, name, here: body.text.includes(` id="${id}"`) })).filter(({ here }) => here || path === '/');
+  const shown = parts.map(([title, anchors]) => ({ title, links: anchors.map(([id, name]) => ({ id, name, here: body.text.includes(` id="${id}"`) })).filter(({ here }) => here || path === '/') })).filter(({ links }) => links.length > 0);
   return html`<!DOCTYPE html>
 <html lang="${say.lang === 'ar' ? 'ar' : say.locale}"${say.lang === 'ar' && html` dir="rtl"`}${say.draft && html` data-draft="${say.draft}"`}>
 <head>
@@ -95,9 +98,11 @@ ${data && facts(data)}
 <li><a class="soft" href="${reportUrl(say, path, 'Cri, innu ou autre langue : ')}" rel="noopener">${say('Aider pour le cri, l’innu ou une autre langue')}</a></li></ul>
 </nav>
 <nav id="menu" class="drop" popover aria-label="${say('Menu')}">
-<ul>${path !== '/' && html`<li><a href="${urlIn(say, '/')}">${say('Accueil')}</a></li>`}${path !== RIVER_PATH && html`<li><a href="${say.base}${RIVER_PATH}">${say('Le Saint-Laurent')}</a></li>`}${path !== SKI_PATH && isSkiSeason(Date.now() / 1000) && html`<li><a href="${say.base}${SKI_PATH}">${say('Montagnes de ski')}</a></li>`}${shown.map(({ id, name, here }) => html`<li${!here && ' hidden'}><a href="#${id}">${name}</a></li>`)}${path !== HELPERS_PATH && html`<li><a href="${say.base}${HELPERS_PATH}">${say('Dans Claude, ChatGPT ou Gemini')}</a></li>`}${SUPPORT && html`<li><a href="#soutien">${say('Aider à payer les serveurs')}</a></li>`}<li><a href="${reportUrl(say, path)}" rel="noopener">${say('Proposer une idée ou un correctif')}</a></li><li><a href="#sources">${say('Sources et vie privée')}</a></li></ul>
-<div class="install">
-<h2>${say('Installer l’app')}</h2>
+<ul class="pair">${path !== '/' && html`<li><a href="${urlIn(say, '/')}">${say('Accueil')}</a></li>`}${path !== RIVER_PATH && html`<li><a href="${say.base}${RIVER_PATH}">${say('Le Saint-Laurent')}</a></li>`}${path !== SKI_PATH && isSkiSeason(Date.now() / 1000) && html`<li><a href="${say.base}${SKI_PATH}">${say('Montagnes de ski')}</a></li>`}</ul>
+${shown.map(({ title, links }) => html`<div class="group"><h2>${title}</h2><ul class="pair" aria-label="${title}">${links.map(({ id, name, here }) => html`<li${!here && ' hidden'}><a href="#${id}">${name}</a></li>`)}</ul></div>
+`)}<div class="group"><h2>${SITE}</h2>
+<ul aria-label="${SITE}">${path !== HELPERS_PATH && html`<li><a href="${say.base}${HELPERS_PATH}">${say('Dans Claude, ChatGPT ou Gemini')}</a></li>`}${SUPPORT && html`<li><a href="#soutien">${say('Aider à payer les serveurs')}</a></li>`}<li><a href="${reportUrl(say, path)}" rel="noopener">${say('Proposer une idée ou un correctif')}</a></li><li><a href="#sources">${say('Sources et vie privée')}</a></li></ul>
+<details class="install"><summary>${say('Installer l’app')}</summary>
 <details>
   <summary>${say('Sur iPhone ou iPad')}</summary>
   ${IPHONE(say)}
@@ -107,7 +112,7 @@ ${data && facts(data)}
   ${ANDROID(say)}
 </details>
 <a href="${say.base}${INSTALL_PATH}">${say('Page à envoyer à quelqu’un')}</a>
-</div>
+</details></div>
 </nav>
 ${say.draft && draftBlock(say, path)}
 ${body}
@@ -159,7 +164,7 @@ ${alertBlock(say, place, alerts, now, time)}</div>
 ${sides(say, place, city, now, time, quality, roads, water, observed, falls)}`;
 }
 
-const PARTS = (say: Say): Anchor[] => [['heures', say('Prochaines heures')], ['jours', say('Prochains jours')], ['quatorze', say('Tendance sur 14 jours')], ['derniers', say('Derniers jours')], ['soir', say('Ciel ce soir')], ['printemps', say('Signes du printemps')], ['carte', say('Carte')], ['ski', say('Ski')], ['pannes', say('Pannes d’électricité')], ['routes', say('Routes')], ['maree', say('Marée')], ['eau', say('Cours d’eau')], ['curieux', say('Pour les curieux')]];
+const PARTS = (say: Say): Group[] => [[say('Prévisions'), [['heures', say('Prochaines heures')], ['jours', say('Prochains jours')], ['quatorze', say('Tendance sur 14 jours')], ['derniers', say('Derniers jours')]]], [say('Dehors, en ce moment'), [['carte', say('Carte')], ['ski', say('Ski')], ['pannes', say('Pannes d’électricité')], ['routes', say('Routes')], ['maree', say('Marée')], ['eau', say('Cours d’eau')]]], [say('Ciel et nature'), [['soir', say('Ciel ce soir')], ['printemps', say('Signes du printemps')], ['curieux', say('Pour les curieux')]]]];
 /** Une donnée imprévue fait échouer sa section, jamais la page. `instead` : ce que la page dit à la place. */
 export function safe<T>(draw: () => T, instead: () => T): T {
   try { return draw(); } catch (error) {
@@ -390,7 +395,7 @@ function forecastBlock(say: Say, place: Place, city: City, now: number, time: Cl
   const hours = city.hours.filter(({ t }) => t > now);
   const temps = city.days.flatMap(({ day, night }) => [day?.temp ?? null, night?.temp ?? null]).filter((v) => v !== null);
   const [low, high] = [Math.min(...temps), Math.max(...temps)];
-  const amountsOf = ({ day, night }: { day?: Part; night?: Part }) => ((day ?? night) as Part).amounts.length ? ((day ?? night) as Part).amounts.map(say.amount) : (night?.amounts ?? []).map((amount) => say('{v} la nuit', { v: say.amount(amount) }));
+  const amountsOf = ({ day, night }: { day?: Part; night?: Part }) => [...((day ?? night) as Part).amounts.map(say.amount), ...(day && night ? night.amounts : []).map((amount) => say('{v} la nuit', { v: say.amount(amount) }))];
   const textOf = ({ day, night }: { day?: Part; night?: Part }) => html`<p${say.foreign}>${((day ?? night) as Part).text}</p>${day && night && html`<p${say.foreign}><strong>${capital(night.name)}${say.official === 'fr' ? '\u00a0' : ''}:</strong> ${night.text}</p>`}`;
   // Un jour du bulletin va de 12 h UTC à 12 h UTC, environ de 7 h à 7 h. Émis la nuit, il commence la veille.
   const startOf = (i: number) => (Math.floor((city.issued - 9 * 3600) / 86400) + i) * 86400 + 12 * 3600;
@@ -401,6 +406,9 @@ function forecastBlock(say: Say, place: Place, city: City, now: number, time: Cl
     const guesses = guessesOf(one, falls, startOf(i + 1)).map(say.amount);
     return html`${official.length > 0 && html`<span class="amount">${capital(official.join(say(', ')))}</span>`}${guesses.length > 0 && html` <span class="amount guess">${capital(guesses.join(say(', ')))}</span>`}`;
   };
+  /** Les mêmes, en très court : « 5–10 cm ». Le jour et la nuit s'additionnent. */
+  const fallsOf = (one: { day?: Part; night?: Part }, i: number) => [[one.day, one.night].flatMap((part) => part?.amounts ?? []), guessesOf(one, falls, startOf(i + 1))].flatMap((amounts, guess) =>
+    summed(amounts).map(({ low, high, unit, snow }) => html`<span class="fall${snow && ' snow'}${guess > 0 && ' guess'}" dir="ltr">${low === high ? '' : `${say.number(low, low % 1 ? 1 : 0)}–`}${say.number(high, high % 1 ? 1 : 0)} <small>${unit}</small><span class="sr"> ${say(snow ? 'neige' : 'pluie')}</span></span>`));
   const row = ({ day, night }: { day?: Part; night?: Part }, i: number) => {
     const main = (day ?? night) as Part;
     const [a, b] = [day?.temp ?? null, night?.temp ?? null];
@@ -410,7 +418,7 @@ ${textOf({ day, night })}</details>`;
   // Téléphone : tous les jours côte à côte, et le texte d'un seul. Grand écran : la liste.
   const pick = ({ day, night }: { day?: Part; night?: Part }, i: number) => {
     const main = (day ?? night) as Part;
-    return html`<label><input class="sr" type="radio" name="jour" value="${String(i)}"${i === 0 && ' checked'}><span class="sr">${capital(say.label(main.name))} ${dateOf(i)}${say(', ')}${main.short && say.label(main.short)}${say(', ')}</span><span aria-hidden="true">${shortName(say, main, Boolean(day))}<small class="soft">${dateOf(i).replace(/\D/g, '')}</small></span>${icon(main.sky)}<b>${say.degrees(main.temp)}</b><span class="soft">${day && night ? html`<span class="sr">${say('nuit')} </span>${say.degrees(night.temp)}` : '\u00a0'}</span></label>`;
+    return html`<label><input class="sr" type="radio" name="jour" value="${String(i)}"${i === 0 && ' checked'}><span class="sr">${capital(say.label(main.name))} ${dateOf(i)}${say(', ')}${main.short && say.label(main.short)}${say(', ')}</span><span aria-hidden="true">${shortName(say, main, Boolean(day))}<small class="soft">${dateOf(i).replace(/\D/g, '')}</small></span>${icon(main.sky)}<b>${say.degrees(main.temp)}</b><span class="soft">${day && night ? html`<span class="sr">${say('nuit')} </span>${say.degrees(night.temp)}` : '\u00a0'}</span>${fallsOf({ day, night }, i)}</label>`;
   };
   const chosen = ({ day, night }: { day?: Part; night?: Part }, i: number) => {
     const main = (day ?? night) as Part;
@@ -593,7 +601,7 @@ ${laterBlock(say, zone)}</li>`;
   return layout(say, {
     origin, path: RIVER_PATH, title: `${say('Fleuve Saint-Laurent : météo maritime, vagues, glaces et marées')} – ${SITE}`,
     description: say('Vent, vagues, courants, glaces, marées et bouées du Saint-Laurent, de Montréal au golfe. Bulletins maritimes officiels.'),
-    parts: [['carte', say('Carte')], ['maree', say('Marée')], ['bouees', say('Bouées de l’Observatoire')], ['bulletins', say('Météo maritime')]],
+    parts: [[say('Le Saint-Laurent'), [['carte', say('Carte')], ['maree', say('Marée')], ['bouees', say('Bouées de l’Observatoire')], ['bulletins', say('Météo maritime')]]]],
     body: html`<main class="place river">
 <div class="whole">${search(say)}
 <div class="title"><div><h1>${say('Le Saint-Laurent')}</h1><p class="soft">${say('De Montréal au golfe')}</p></div></div></div>

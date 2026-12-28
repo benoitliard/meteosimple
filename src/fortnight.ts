@@ -61,7 +61,7 @@ export function readTrend(buffer: ArrayBuffer, layer: Layer, points: Point[]): n
 export interface Trend { run: number; values: Record<Layer, (number | null)[]> }
 export interface TrendDay { t: number; official: boolean; high: number | null; low: number | null; highs: [number, number] | null; lows: [number, number] | null; wet: number | null; snow: boolean; amounts: Amount[]; fallen: Fallen[] }
 /** Quantités d'un jour, une par sorte : le jour et la nuit s'additionnent. */
-function summed(amounts: Amount[]): Fallen[] {
+export function summed(amounts: Amount[]): Fallen[] {
   const sizes = (size: string) => { const parts = size.split(' à ').map((one) => Number(one.replace(',', '.'))); return [parts[0] as number, parts.at(-1) as number] as const; };
   return ['cm', 'mm'].flatMap((unit) => {
     const same = amounts.filter((one) => one.unit === unit);
