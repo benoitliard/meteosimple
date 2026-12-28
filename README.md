@@ -26,7 +26,7 @@ En ligne : **[meteosimple.org](https://meteosimple.org)**
 - **Routes :** état des routes, fermetures, travaux et caméras de Québec 511.
 - **Mesures :** humidité, pression, visibilité, plafond des nuages et extrêmes de la veille, si une station les mesure à moins de 25 km.
 - **Eau :** niveau et débit des cours d'eau, météo maritime et marées estimées, là où elles ont du sens.
-- **Fleuve :** page `/fleuve`. Carte des vagues, des courants, des glaces, de la température de l'eau et du vent, bulletins maritimes d'amont en aval, marées par port et bouées de l'Observatoire global du Saint-Laurent. Le navigateur lit la liste des bouées directement à la source, car elle refuse notre serveur.
+- **Fleuve :** page `/fleuve`. Carte des vagues, des courants, des glaces, de la température de l'eau, du vent et des profondeurs, bulletins maritimes d'amont en aval, marées par port et bouées de l'Observatoire global du Saint-Laurent. Le navigateur lit la liste des bouées directement à la source, car elle refuse notre serveur.
 - **Lune :** phase, lever, coucher et prochaines nouvelle et pleine lunes.
 - **Favoris :** la liste des lieux gardés passe en haut de l'accueil.
 - **Quatre langues :** français, anglais (`/en`), espagnol (`/es`) et arabe (`/ar`, de droite à gauche).
@@ -78,6 +78,7 @@ Le site répond sur <http://localhost:8790>. Aucune clé d'API n'est nécessaire
 | `npm test` | Lance les tests, sans appel réseau |
 | `npm run spring` | Refait la moyenne des signes du printemps, `public/printemps.json`, une fois par an |
 | `python3 scripts/ciel.py lumieres.tif` | Refait la carte du ciel noir, `public/ciel.json` et `src/ciel-villes.json`, une fois par an |
+| `python3 scripts/depth.py` | Refait la carte des profondeurs du fleuve, `public/profondeur.json`, une fois par an |
 | `npm run birds` | Refait la moyenne des oiseaux, `public/oiseaux.json`, une fois par an |
 | `npm run places` | Refait la liste des lieux, `public/places.json` |
 | `npm run deploy` | Publie sur Cloudflare |
@@ -129,6 +130,7 @@ En local, remplace `--remote` par `--local`. Les mesures à l'heure restent un a
 - L'espagnol et l'arabe attendent la relecture d'une personne qui parle la langue.
 - Les heures de marée sont estimées à environ 30 minutes près, d'après un modèle d'Environnement Canada. **Elles ne servent pas à la navigation.**
 - À Québec, à Neuville, à Portneuf et au Saguenay, le modèle s'arrête avant la ville. L'heure vient du point le plus proche, plus un retard mesuré sur 30 jours. En amont de Portneuf et au Nunavik, la marée n'est pas montrée. Aux Îles-de-la-Madeleine non plus : l'estimation se trompe jusqu'à une heure. La page y donne les vagues, l'eau, la glace et l'onde de tempête.
+- Les profondeurs du fleuve sont approximatives : une case mesure environ 460 m sur 310 m. Elles commencent au port de Montréal, car la grille se trompe plus en amont. **Elles ne servent pas à la navigation.**
 - La carte couvre le Nunavik, mais aucun radar ne voit au nord du 51e parallèle : elle s'ouvre là-bas sur le satellite. Aux Îles-de-la-Madeleine, le radar ne porte pas non plus : le site le dit.
 - Les foyers viennent de satellites : les nuages en cachent, et un point chaud est parfois un brûlage agricole ou une usine. La liste officielle des feux est celle de la [SOPFEU](https://sopfeu.qc.ca/).
 - Pour une décision de sécurité, consulte la source officielle : [meteo.gc.ca](https://meteo.gc.ca), [Québec 511](https://www.quebec511.info/fr/) ou les autorités locales.
@@ -152,6 +154,7 @@ En local, remplace `--remote` par `--local`. Les mesures à l'heure restent un a
 | Pistes ouvertes, neige en 24 h, couverture | Site de chaque station, liste dans `src/runs.ts`. Une station est retirée sur demande, ou si ses conditions réservent son contenu | Le compte, les centimètres et le mot de la couverture |
 | Indice Kp et carte des aurores | [NOAA](https://www.swpc.noaa.gov) | Domaine public |
 | Ciel noir | Lumières : [Earth Observation Group](https://eogdata.mines.edu/products/vnl/), préparées par [T. Hengl](https://doi.org/10.5281/zenodo.17294744) ; modèle : [T. Hotham](https://doi.org/10.5281/zenodo.23757708) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr), code du modèle MIT |
+| Profondeur du fleuve | [GEBCO Bathymetric Compilation Group 2026, grille GEBCO 2026](https://doi.org/10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa), données simplifiées | Domaine public |
 | Signes du printemps | [iNaturalist Research-grade Observations](https://doi.org/10.15468/ab3s5x), par GBIF, données simplifiées | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/deed.fr) |
 | Observations d'oiseaux | [EOD – eBird Observation Dataset](https://doi.org/10.15468/aomfnb), Cornell Lab of Ornithology, par GBIF, données simplifiées | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Fond de carte | [Natural Earth](https://www.naturalearthdata.com) | Domaine public |

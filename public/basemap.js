@@ -206,9 +206,9 @@ export async function createMap(container, { places, box, limits, bounds, label,
       if (key) map.getSource('air').updateImage({ image: image(), coordinates: cornersOf(box) });
       map.setLayoutProperty('air', 'visibility', key ? 'visible' : 'none');
     },
-    setSea(key, image) {
+    setSea(key, image, box = SEA.box) {
       if (!fresh('water', key)) return;
-      if (key) map.getSource('water').updateImage({ image: image(), coordinates: cornersOf(SEA.box) });
+      if (key) map.getSource('water').updateImage({ image: image(), coordinates: cornersOf(box) });
       map.setLayoutProperty('water', 'visibility', key ? 'visible' : 'none');
     },
     /** `fade` : durée en ms du passage de l'ancienne image à la nouvelle. */

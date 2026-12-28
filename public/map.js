@@ -4,6 +4,7 @@ import { AURORA_SCALE, DARK, auroraAt, auroraColors, sunAltitude } from './auror
 import { BIRDS, BIRD_BOX, BIRD_SCALE, PERIODS, bestMonths, birdColors, birdOf, daysOf, oneIn, parseBirds, periodOf, seasonOf, shareAt } from './birds.js';
 import { cameraPage, openCamera } from './camera.js';
 import { DARK_GRID, DARK_LEVELS, YEAR, darkAt, darkColors, levelOf, parseDark } from './dark.js';
+import { DEPTH_GRID, DEPTH_LEVELS, DEPTH_YEAR, depthAt, depthColors, parseDepth, roundDepth } from './depth.js';
 import { AROUND, cheapest, energyMarks, nearestFast, readEnergy, routeTo } from './energy.js';
 import { LAND, NO_RADAR, latOf, lonOf, xOf, yOf } from './geo.js';
 import { base, dayName, lang, locale, shown, tr } from './lang.js';
@@ -30,7 +31,7 @@ const FADE = 250;
 const PAUSE = 1500;
 const HOUR = 3600;
 const LAYERS = [['radar', 'Radar'], ['satellite', 'Satellite et foudre'], ['wind', 'Vent'], ['nuages', 'Nuages'], ['temperature', 'Température'], ['neige', 'Neige'], ['aurores', 'Aurores'], ['ciel', 'Ciel noir'], ['ski', 'Ski'], ['roads', 'Circulation'], ['pannes', 'Pannes'], ['seismes', 'Séismes'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée'], ['printemps', 'Printemps'], ['oiseaux', 'Oiseaux']];
-const RIVER_LAYERS = [['vagues', 'Vagues'], ['courants', 'Courants'], ['glaces', 'Glaces'], ['eau', 'Eau'], ['wind', 'Vent']];
+const RIVER_LAYERS = [['vagues', 'Vagues'], ['courants', 'Courants'], ['glaces', 'Glaces'], ['eau', 'Eau'], ['wind', 'Vent'], ['profondeur', 'Profondeur']];
 const RIVER_LIMITS = [-74.6, 45, SEA.box[2], 51.5];
 /** Du moins au plus : [à partir de (%), mots]. */
 const ICE_LEVELS = [[0, 'eau libre ou presque'], [10, 'un peu de glace'], [30, 'moitié eau, moitié glace'], [60, 'beaucoup de glace'], [90, 'presque tout couvert de glace']];
@@ -41,6 +42,8 @@ const SEA_LEGENDS = {
   glaces: { from: 0, to: 100, step: 25, unit: '%', note: 'Part de l’eau couverte de glace. Ne marche jamais sur la glace du fleuve d’après cette carte.' },
   eau: { from: -2, to: 22, step: 4, unit: '°C', note: 'Température de l’eau en surface.' },
 };
+/** Couches de l'eau du fleuve. */
+const inWater = (mode) => mode === 'profondeur' || Boolean(KINDS[mode]);
 /** Couches qui couvrent aussi la terre. */
 const AIR = { ...SKY, neige: SNOW, aurores: { scale: AURORA_SCALE }, ciel: {}, oiseaux: { scale: BIRD_SCALE }, printemps: { scale: BIRD_SCALE } };
 const AIR_LEGENDS = {
@@ -493,6 +496,31 @@ export function start(section) {
       return tr('Carte du ciel noir autour de {name}', { name });
     },
   };
+  /** Une seule grille : le fond ne change pas avec l'heure. */
+  const depthLine = {
+    at: 0, times: [], alone: true, failure: tr('La carte des profondeurs ne se charge pas.'),
+    async open() { this.times = [DEPTH_YEAR]; },
+    async read() {
+      const [grid] = await Promise.all([readDepth(), readLand().then((known) => { land = known; }).catch((error) => { console.warn('Rivage :', error); })]);
+      return grid;
+    },
+    label: () => tr('Profondeur de l’eau'),
+    show(t, grid) {
+      basemap.setSea(grid, () => airPicture((width, height) => depthColors(grid, width, height), [2600, 1390]), DEPTH_GRID.box);
+      particles.show(null);
+      if (chosen()) {
+        const dry = land && isInside(point, { type: 'MultiPolygon', coordinates: land }); // la grille déborde un peu sur la rive
+        const value = dry ? null : depthAt(grid, ...point);
+        const label = value === null ? '–' : tr('{v} m', { v: plain(roundDepth(value)) });
+        status.textContent = tr('Au point choisi : {text}.', { text: value === null ? tr('aucune donnée') : tr('environ {v}', { v: label }) });
+        setPin(label);
+      } else {
+        status.textContent = tr('Touche l’eau pour lire la profondeur.');
+        pin.remove();
+      }
+      return tr('Carte des profondeurs du Saint-Laurent');
+    },
+  };
   const snowLine = {
     at: null, times: [], key: null, grids: new Map(), failure: tr('La prévision de la neige ne se charge pas.'), list: lasting(() => get('/api/neige')), url: '/api/neige', bytes: SNOW_BYTES, form: Uint8Array, ...FORECAST,
     first: (times) => Math.max(0, times.findLastIndex((t) => t < seconds() + 48 * HOUR)), // les deux prochains jours, avant de regarder plus loin
@@ -691,6 +719,7 @@ export function start(section) {
     },
     aurores: auroraLine,
     ciel: darkLine,
+    profondeur: depthLine,
     neige: snowLine,
     oiseaux: birdLine,
     printemps: springLine,
@@ -699,6 +728,7 @@ export function start(section) {
   };
   const readSatellite = lasting(() => get('/api/satellite'));
   const readDark = once(async () => parseDark(await get('/ciel.json?v=1')));
+  const readDepth = once(async () => parseDepth(await get('/profondeur.json?v=1')));
   const readSpring = once(async () => parseSpring(await get('/printemps.json?v=1')));
   const readBirds = once(async () => parseBirds(await get('/oiseaux.json?v=4')));
   const readGas = lasting(async () => { const data = await get('/api/essence'); const known = readEnergy(data); return { date: data.date, ...known, marks: energyMarks(known, ENERGY_WORDS) }; });
@@ -771,9 +801,9 @@ export function start(section) {
     basemap.setPhoto(mode === 'satellite');
     if (mode !== 'wind') basemap.setWind(null);
     const flowing = flows && mode === 'water';
-    if (!KINDS[mode] && !flowing) basemap.setSea(null);
+    if (!inWater(mode) && !flowing) basemap.setSea(null);
     if (mode !== 'smoke' && !AIR[mode]) basemap.setAir(null);
-    if (mode !== 'wind' && mode !== 'smoke' && !AIR[mode] && !KINDS[mode] && !flowing) { particles.show(null); pin.remove(); }
+    if (mode !== 'wind' && mode !== 'smoke' && !AIR[mode] && !inWater(mode) && !flowing) { particles.show(null); pin.remove(); }
     if (line && mode !== 'smoke') basemap.setMarks(null);
     try {
       if (line) {
@@ -911,6 +941,15 @@ export function start(section) {
       legend.replaceChildren(bar, node('div', { class: 'ends' }, node('span', {}, tr('peu')), node('span', {}, tr('beaucoup'))), node('p', { class: 'soft small' }, mode === 'printemps' ? tr('Moyenne de 2021 à 2026, et non les observations d’aujourd’hui. La couleur montre la part de cette espèce parmi toutes les observations de la nature. Sans couleur : presque aucune, ou trop peu de gens pour le dire. Touche la carte pour lire un autre endroit. Source : iNaturalist, publié par GBIF, données simplifiées, licence CC BY-NC 4.0.') : `${tr('Moyenne de 2021 à 2025, et non les oiseaux d’aujourd’hui. La couleur montre la part de cette espèce parmi toutes les observations d’oiseaux. Sans couleur : presque aucune, ou trop peu de gens pour le dire. Touche la carte pour lire un autre endroit.')} ${tr('Source : eBird, publié par GBIF, données simplifiées, licence CC-BY 4.0.')}`));
       return;
     }
+    if (mode === 'profondeur') {
+      legend.replaceChildren(node('ul', { class: 'legend' }, ...DEPTH_LEVELS.map(([from, color], i) => {
+        const swatch = node('i', { class: 'sky' });
+        swatch.style.background = `rgb(${color})`;
+        const to = DEPTH_LEVELS[i + 1]?.[0];
+        return node('li', {}, swatch, shown(!from ? tr('moins de {v} m', { v: to }) : to ? tr('{from} à {to} m', { from, to }) : tr('plus de {v} m', { v: from })));
+      })), node('p', { class: 'soft small' }, `${tr('Profondeur approximative, par rapport au niveau moyen de l’eau. Elle ne suit pas la marée. Ne sert pas à la navigation.')} ${tr('Source : GEBCO {year}.', { year: DEPTH_YEAR })}`));
+      return;
+    }
     if (mode === 'ciel') {
       legend.replaceChildren(node('ul', { class: 'legend' }, ...DARK_LEVELS.map(([, text, color]) => {
         const swatch = node('i', { class: 'sky' });
@@ -1008,7 +1047,7 @@ export function start(section) {
       made.map.on('click', async ({ lngLat, point: spot }) => {
         if (lngLat.lng < limits[0] || lngLat.lat < limits[1] || lngLat.lng > limits[2] || lngLat.lat > limits[3]) return; // la marge, de très loin
         const read = () => { point = [lngLat.lng, lngLat.lat]; update(); };
-        if (mode === 'wind' || AIR[mode] || KINDS[mode]) { read(); return; }
+        if (mode === 'wind' || AIR[mode] || inWater(mode)) { read(); return; }
         if (mode === 'radar' || mode === 'satellite') return;
         const asked = mode;
         const marks = await made.marksAt(spot).catch((error) => { console.warn('Carte :', error); return []; }); // les groupes ont pu changer entre-temps
