@@ -102,6 +102,18 @@ test('pages : traduites, sans mot français hors des textes marqués', () => {
   }
 });
 
+test('menu : le même sur toutes les pages', () => {
+  const menuOf = (page) => page.match(/<nav id="menu".*?<\/nav>/s)[0];
+  for (const [say, home] of [[SAY.fr, '/'], [SAY.en, '/en']]) {
+    for (const page of [skiPage(say, 'https://x', null, 1.8e9), helpersPage(say, 'https://x'), installPage(say, 'https://x')]) {
+      const menu = menuOf(page);
+      for (const id of ['heures', 'jours', 'quatorze', 'carte', 'soir']) assert.match(menu, new RegExp(`<li><a data-part="${id}" href="${home}#${id}">`));
+      assert.match(menu, /<li hidden><a data-part="maree"/); // connue seulement avec le lieu
+    }
+    assert.match(menuOf(skiPage(say, 'https://x', null, 1.8e9)), /ski"? aria-current="page">/);
+  }
+});
+
 test('avis : jamais traduit, seulement marqué', () => {
   const raw = file('test', 'fixtures', 'alerts.json');
   const [alert] = parseAlerts(raw, 'en');

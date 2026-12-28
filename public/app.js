@@ -9,6 +9,24 @@ const CHOICE = 'langue';
 const saved = () => { try { return localStorage.getItem(CHOICE); } catch { return null; } };
 const choose = (name) => { try { localStorage.setItem(CHOICE, name); } catch { /* cet appareil refuse : l'adresse porte la langue */ } };
 const menu = document.getElementById('menu');
+// Le menu des autres pages ramène au dernier lieu vu, et à ses sections seulement.
+const SEEN = 'dernier-lieu';
+const HOME = document.querySelector('.brand').pathname.replace(/\/$/, '');
+if (document.querySelector('.place:not(.river)')) addEventListener('pagehide', () => {
+  const parts = [...menu.querySelectorAll('li:not([hidden]) > a[href^="#"]')].map((link) => link.hash.slice(1));
+  try { sessionStorage.setItem(SEEN, JSON.stringify({ path: location.pathname.slice(HOME.length) || '/', parts })); } catch { /* le menu ramène alors à l'accueil */ }
+});
+else try {
+  const { path, parts } = JSON.parse(sessionStorage.getItem(SEEN)) ?? {};
+  if (parts?.length) for (const link of menu.querySelectorAll('[data-part]')) {
+    link.pathname = `${HOME}${path}`;
+    link.parentElement.hidden = !parts.includes(link.dataset.part);
+  }
+} catch { /* rien de gardé */ }
+// Une section visée peut arriver après la page : on y retourne, sauf si la personne a déjà bougé.
+let aimed = decodeURIComponent(location.hash.slice(1));
+for (const move of ['wheel', 'touchmove', 'keydown', 'pointerdown']) addEventListener(move, () => { aimed = ''; }, { once: true, passive: true });
+const aim = () => { if (aimed) document.getElementById(aimed)?.scrollIntoView(); };
 for (const drop of document.querySelectorAll('.drop')) drop.addEventListener('click', ({ target }) => {
   const link = target.closest('a');
   if (link?.dataset.lang) choose(link.dataset.lang);
@@ -153,6 +171,7 @@ async function complete(read, boxes) {
       openCameras();
       slideHours();
       for (const link of menu.querySelectorAll('a[href^="#"]')) link.parentElement.hidden = !$(link.hash.slice(1));
+      aim();
       if (!late) break;
     } catch (error) { console.warn('Suite de la page :', error); }
   }
@@ -220,6 +239,7 @@ if (here) {
       openCameras();
       slideHours();
       for (const link of menu.querySelectorAll('a[href^="#"]')) link.parentElement.hidden = !$(link.hash.slice(1));
+      aim();
       if (response.headers.has('x-en-retard')) complete(async (round) => {
         const response = await fetch(`${base}/api/ici/${encodeURIComponent(slug)}`, patient(round));
         const next = await fragment(response);

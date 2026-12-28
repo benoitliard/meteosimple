@@ -52,13 +52,18 @@ function draftBlock(say: Say, path: string): Html {
 <details><summary>Les mots de cet essai</summary><dl>${Object.entries({ ...words, ...more }).map(([text, word]) => html`<div><dt>${text.toLowerCase()}</dt><dd lang="${say.draft}">${word}</dd></div>`)}</dl><p class="soft small">Sources : ${from}.${say.draft === 'iu' && ' Les jours suivent l’usage de la baie d’Hudson : ceux de l’Ungava diffèrent. Quelques mots viennent du Nunavut et peuvent différer au Nunavik.'}</p></details></div></aside>`;
 }
 
-interface Page { title: string; description: string; path: string; origin: string; body: Html; data?: object; index?: boolean; query?: string; parts?: Group[] }
+interface Page { title: string; description: string; path: string; origin: string; body: Html; data?: object; index?: boolean; query?: string; parts?: Group[]; town?: boolean }
 /** Étapes d'installation : les mêmes dans le menu et dans la page à envoyer. */
 const IPHONE = (say: Say) => html`<ol><li>${say('Ouvre cette page dans Safari.')}</li><li>${say('Touche Partager. Sur un iPhone récent, ce bouton peut être dans le menu ⋯.')}</li><li>${say('Fais défiler la liste, choisis « Sur l’écran d’accueil », puis « Ajouter ».')}</li></ol>`;
 const ANDROID = (say: Say) => html`<ol><li>${say('Ouvre cette page dans Chrome.')}</li><li>${say('Touche le menu ⋮, en haut à droite.')}</li><li>${say('Choisis « Ajouter à l’écran d’accueil », puis « Installer ».')}</li></ol>`;
-function layout(say: Say, { title, description, path, origin, body, data, index = true, query = '', parts = [] }: Page): string {
-  // Sans réponse d'une source, sa section manque : le menu ne mène qu'à ce qui est sur la page. À l'accueil, le lieu peut changer : public/app.js refait ce tri.
-  const shown = parts.map(([title, anchors]) => ({ title, links: anchors.map(([id, name]) => ({ id, name, here: body.text.includes(` id="${id}"`) })).filter(({ here }) => here || path === '/') })).filter(({ links }) => links.length > 0);
+function layout(say: Say, { title, description, path, origin, body, data, index = true, query = '', parts = [], town = false }: Page): string {
+  // Le menu est le même partout. Sur la page d'un lieu, il ne mène qu'aux sections présentes ; à l'accueil, le lieu peut changer : public/app.js refait ce tri.
+  // Ailleurs, il ramène à l'accueil, ou au dernier lieu vu (public/app.js). La marée attend de savoir si ce lieu en a une.
+  const today = new Date();
+  const absent = town ? [] : ['maree', ...(isSpring(today) ? [] : ['printemps']), ...(isSkiSeason(today.getTime() / 1000) ? [] : ['ski'])];
+  const sections = ([title, anchors]: Group, away: boolean) => ({ title, links: anchors.map(([id, name]) => ({ id, name, away, here: away ? !absent.includes(id) : body.text.includes(` id="${id}"`) })).filter(({ here }) => here || away || path === '/') });
+  const shown = [...parts.map((group) => sections(group, false)), ...PARTS(say).map((group) => sections(group, !town))].filter(({ links }) => links.length > 0);
+  const page = (to: string, name: string) => html`<li><a href="${urlIn(say, to)}"${index && to === path && html` aria-current="page"`}>${name}</a></li>`;
   return html`<!DOCTYPE html>
 <html lang="${say.lang === 'ar' ? 'ar' : say.locale}"${say.lang === 'ar' && html` dir="rtl"`}${say.draft && html` data-draft="${say.draft}"`}>
 <head>
@@ -97,10 +102,10 @@ ${data && facts(data)}
 <ul class="langs">${Object.values(TRIES).map((to) => html`<li><a data-lang="${to.tag}" href="${urlIn(to, path)}${query}" hreflang="${to.tag}"${to === say && html` aria-current="true"`}><span><span lang="${to.tag}">${DRAFTS[to.draft!].name}</span><small>${say('{name}, essai', { name: DRAFTS[to.draft!].french })}</small></span>${to === say && icon('check')}</a></li>`)}
 <li><a class="soft" href="${reportUrl(say, path, 'Cri, innu ou autre langue : ')}" rel="noopener">${say('Aider pour le cri, l’innu ou une autre langue')}</a></li></ul>
 </details>
-<ul class="first">${path !== '/' && html`<li><a href="${urlIn(say, '/')}">${say('Accueil')}</a></li>`}${path !== RIVER_PATH && html`<li><a href="${say.base}${RIVER_PATH}">${say('Saint-Laurent')}</a></li>`}${path !== SKI_PATH && isSkiSeason(Date.now() / 1000) && html`<li><a href="${say.base}${SKI_PATH}">${say('Montagnes')}</a></li>`}</ul>
-${shown.map(({ title, links }) => html`<div class="group"><h2>${title}</h2><ul class="pair" aria-label="${title}">${links.map(({ id, name, here }) => html`<li${!here && ' hidden'}><a href="#${id}">${name}</a></li>`)}</ul></div>
+<ul class="first">${page('/', say('Accueil'))}${page(RIVER_PATH, say('Saint-Laurent'))}${(path === SKI_PATH || isSkiSeason(Date.now() / 1000)) && page(SKI_PATH, say('Montagnes'))}</ul>
+${shown.map(({ title, links }) => html`<div class="group"><h2>${title}</h2><ul class="pair" aria-label="${title}">${links.map(({ id, name, here, away }) => html`<li${!here && ' hidden'}><a${away && html` data-part="${id}"`} href="${away && urlIn(say, '/')}#${id}">${name}</a></li>`)}</ul></div>
 `)}<div class="group"><h2>${SITE}</h2>
-<ul class="pair" aria-label="${SITE}">${path !== HELPERS_PATH && html`<li><a href="${say.base}${HELPERS_PATH}">${say('Assistants (MCP)')}</a></li>`}${SUPPORT && html`<li><a href="#soutien">${say('Soutenir')}</a></li>`}<li><a href="${reportUrl(say, path)}" rel="noopener">${say('Idée ou erreur')}</a></li><li><a href="#sources">${say('Sources, vie privée')}</a></li></ul>
+<ul class="pair" aria-label="${SITE}">${page(HELPERS_PATH, say('Assistants (MCP)'))}${SUPPORT && html`<li><a href="#soutien">${say('Soutenir')}</a></li>`}<li><a href="${reportUrl(say, path)}" rel="noopener">${say('Idée ou erreur')}</a></li><li><a href="#sources">${say('Sources, vie privée')}</a></li></ul>
 <details class="install fold"><summary>${say('Installer l’app')}</summary>
 <details>
   <summary>${say('Sur iPhone ou iPad')}</summary>
@@ -202,7 +207,7 @@ const unchecked = (say: Say, hidden: boolean) => html`<p class="warn unchecked"$
 export const homePage = (say: Say, origin: string, cities: Brief[], sure: boolean, here: { slug: string; block: Html } | null) => layout(say, {
   origin, path: '/', title: `${SITE} – ${say('la météo du Québec, sans détour')}`,
   description: say('Prévisions, avis officiels et radar pour toutes les municipalités du Québec. Sans compte.'), data: { '@type': 'WebSite', name: SITE, url: `${origin}/`, inLanguage: LANGS },
-  parts: PARTS(say),
+  town: true,
   body: html`<main>
 <h1 class="lead">${capital(say('la météo du Québec, sans détour'))}</h1>
 <section id="favourites" class="panel" hidden><div class="head"><h2>${say('Tes lieux')}</h2><button id="arrange" class="link" type="button" aria-pressed="false">${say('Modifier')}</button></div>${unchecked(say, true)}<ul class="cities"></ul></section>
@@ -279,7 +284,7 @@ export function cityPage(say: Say, origin: string, place: Place, city: Copy<City
     origin, path: `/${place.slug}`, title: `${say('Météo {name} : prévisions, avis et radar', { name: fullName(place) })} – ${SITE}`,
     description: say('La météo à {name} : température, prochaines heures, 7 jours, avis officiels et radar.', { name: fullName(place) }),
     data: { '@type': 'BreadcrumbList', itemListElement: [[SITE, '/'], [fullName(place), `/${place.slug}`]].map(([label, path], i) => ({ '@type': 'ListItem', position: i + 1, name: label, item: `${origin}${urlIn(say, path as string)}` })) },
-    parts: PARTS(say),
+    town: true,
     body: html`<main class="place" data-slug="${place.slug}" data-name="${name}">
 <div class="whole">${search(say)}
 <div class="title"><div><h1>${name}</h1>${place.region && html`<p class="soft">${place.region}</p>`}</div><button id="star" type="button" aria-pressed="false" hidden>${icon('star')}<span>${say('Garder')}</span></button></div>
