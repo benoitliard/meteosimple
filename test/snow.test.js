@@ -6,6 +6,7 @@ import { SMOKE } from '../public/smoke.js';
 import { SAY } from '../src/lang.ts';
 import { cityPage } from '../src/pages.ts';
 import { placeOf } from '../src/places.ts';
+import { momentsOf, pourAt, poursOf } from '../src/hourly.ts';
 import { checkSnow, daily, endsOf, isPlanned, keyOf, packSnow, partsOf, planFrom, planNow, roughSnow, roughly, smooth, stepsOf } from '../src/snow.ts';
 
 const HOUR = 3600;
@@ -73,4 +74,31 @@ test('prochains jours : le bulletin passe avant l’estimation, pour le bon jour
   assert.doesNotMatch(rows[1], /30/);
   assert.match(rows[2], /Environ 15 à 25 cm de neige/);
   assert.match(page, /estimation des modèles/);
+});
+
+test('quantité par heure : l’écart entre deux totaux, sans jamais montrer un trou comme un zéro', () => {
+  assert.deepEqual(momentsOf(RUN, NOW).slice(0, 2), [RUN + 8 * HOUR, RUN + 9 * HOUR]);
+  assert.equal(momentsOf(RUN, RUN + 40 * HOUR).at(-1), RUN + 48 * HOUR);
+  const times = Array.from({ length: 6 }, (_, i) => NOW - 0.5 * HOUR + i * HOUR);
+  // 1,4 cm de neige ; 1 cm avec 0,5 mm de pluie ; rien ; puis un total perdu.
+  const pours = poursOf(times, [0.3, 1.7, 3.2, 3.2, null, 5], [0.3, 1.7, 2.7, 2.7, 2.7, 3]);
+  assert.deepEqual(pourAt(pours, times[0]), { snow: 1.4, rain: 0 });
+  assert.deepEqual(pourAt(pours, times[1]), { snow: 1, rain: 0.5 });
+  assert.deepEqual(pourAt(pours, times[2]), { snow: 0, rain: 0 });
+  for (const t of [times[3], times[4], times[5], times[0] - HOUR]) assert.equal(pourAt(pours, t), null);
+  assert.equal(pourAt(null, times[0]), null);
+});
+
+test('prochaines heures : la quantité devant, la probabilité en petit, et l’ancien graphique sans le modèle', () => {
+  const at = Date.parse('2026-12-28T13:50:00Z') / 1000;
+  const hours = [0, 1, 2].map((i) => ({ t: at + 600 + i * HOUR, temp: -1, sky: 'snow', kind: 'neige', condition: 'Neige', chance: i ? 100 : 0, wind: 20, gust: null, feels: null, direction: 'NE' }));
+  const city = { data: { issued: at - HOUR, now: null, hours, days: [{ day: { name: 'Lundi', amounts: [], uv: null, temp: 1, sky: 'cloudy', short: 'Nuageux', text: 'Nuageux.' } }], sunrise: null, sunset: null, normals: null }, at, failing: false };
+  const page = (say, pours) => cityPage(say, 'https://x.ca', placeOf('baie-saint-paul'), city, null, at, null, null, null, null, null, pours);
+  const pours = { from: at + 600, snow: [0.3, 1.5, 12.4], rain: [0, 0.2, 0] };
+  const shown = page(SAY.fr, pours);
+  for (const text of ['>0,3 cm<', '>1,5 cm<', '>0,2 mm<', '>12 cm<', 'environ 1,5 cm de neige, environ 0,2 mm de pluie', 'modèle HRDPS']) assert.ok(shown.includes(text), text);
+  assert.match(page(SAY.en, pours), /about 1\.5 cm of snow/);
+  const without = page(SAY.fr, null);
+  assert.ok(!without.includes('modèle HRDPS d’Environnement Canada. Neige'));
+  assert.match(without, /Probabilité de précipitations\. L’heure du début est approximative/);
 });

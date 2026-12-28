@@ -67,9 +67,9 @@ function hillBox(head, rows) {
   for (const [color, top, tall] of bands) { context.fillStyle = color; context.fillRect(0, top, width, tall); }
   context.restore();
   const rtl = document.documentElement.dir === 'rtl';
-  Object.assign(context, { strokeStyle: '#1f5fa8', lineWidth: edge, textBaseline: 'middle', direction: rtl ? 'rtl' : 'ltr' });
+  Object.assign(context, { strokeStyle: '#1f5fa8', lineWidth: edge, textBaseline: 'middle' });
   context.stroke();
-  const write = (text, font, color, y, end) => { Object.assign(context, { font, fillStyle: color, textAlign: end === rtl ? 'left' : 'right' }); context.fillText(text, end === rtl ? pad : width - pad, y); };
+  const write = (text, font, color, y, end) => { Object.assign(context, { font, fillStyle: color, direction: /[\u0600-\u06ff]/.test(text) ? 'rtl' : 'ltr', textAlign: end === rtl ? 'left' : 'right' }); context.fillText(text, end === rtl ? pad : width - pad, y); };
   write(name, bold, '#ffffff', line / 2 + 2, false);
   rows.forEach(([label, value], i) => { const [y, color] = [line * (i + 1.5) + 2.5, i ? '#ffffff' : '#14202b']; write(label, plain, color, y, false); write(value, bold, color, y, true); });
   return context.getImageData(0, 0, width * scale, height * scale);
@@ -109,8 +109,9 @@ function style(places, box) {
     { id: 'outages', type: 'circle', source: 'marks', filter: only('outage'), layout: { 'circle-sort-key': ['-', ['get', 'clients']] },
       paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, ['interpolate', ['linear'], ['log10', ['max', 1, ['get', 'clients']]], 0, 2.5, 2, 4, 3, 7, 4.5, 14], 8, ['interpolate', ['linear'], ['log10', ['max', 1, ['get', 'clients']]], 0, 5, 2, 8, 3, 13, 4.5, 22], 11, ['interpolate', ['linear'], ['log10', ['max', 1, ['get', 'clients']]], 0, 8, 2, 12, 3, 17, 4.5, 28]], 'circle-color': css('--outage'), 'circle-opacity': 0.85, 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 5, 0.5, 9, 2], 'circle-stroke-color': '#ffffff' } },
     // Sous les villes : un nom d'île cède toujours sa place.
-    { id: 'islands', type: 'symbol', source: 'islands', filter: ['all', ['>=', ['zoom'], ['get', 'from']], ['any', ['<', ['zoom'], 9], ['!=', ['get', 'name'], 'Île aux Coudres']]], layout: {
-      'text-field': ['get', 'name'], 'text-font': ['Barlow'], 'text-size': 12.5, 'text-max-width': 7, 'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'], 'text-radial-offset': 0.5, 'text-justify': 'auto',
+    { id: 'islands', type: 'symbol', source: 'islands', filter: ['all', ['>=', ['zoom'], ['get', 'from']], ['<', ['zoom'], ['get', 'to']], ['any', ['<', ['zoom'], 9], ['!=', ['get', 'name'], 'Île aux Coudres']]], layout: {
+      'text-field': ['get', 'name'], 'text-font': ['Barlow'], 'text-size': 12.5, 'text-max-width': 7, 'text-justify': 'auto',
+      'text-variable-anchor-offset': ['center', [0, 0], 'top', [0, 0.5], 'bottom', [0, -0.5], 'left', [0.5, 0], 'right', [-0.5, 0], 'top-left', [1.5, 0.5], 'bottom-left', [1.5, -0.5], 'top-right', [-1.5, 0.5], 'bottom-right', [-1.5, -0.5]], // un peu plus loin en coin : deux îles voisines gardent leur nom
     }, paint: { 'text-halo-width': 1.5 } },
     { id: 'names', type: 'symbol', source: 'places', layout: {
       'text-field': ['get', 'name'], 'text-font': ['Barlow Bold', 'Barlow'], 'text-size': 15, 'symbol-sort-key': ['get', 'rank'],
@@ -138,7 +139,7 @@ function style(places, box) {
       land: { type: 'geojson', data: new URL('land.json?v=5', import.meta.url).href, tolerance: 0.3 },
       places: { type: 'geojson', data: { type: 'FeatureCollection', features: places.map(({ name, rank, at }) => ({ type: 'Feature', properties: { name, rank }, geometry: { type: 'Point', coordinates: at } })) } },
       outside: { type: 'geojson', data: { type: 'Polygon', coordinates: [cornersOf([-179, -60, 0, 84]), cornersOf([LAND.west, LAND.south, LAND.east, LAND.north]).reverse()].map((ring) => [...ring, ring[0]]) } },
-      islands: { type: 'geojson', data: { type: 'FeatureCollection', features: ISLANDS.map(([name, lon, lat, from]) => ({ type: 'Feature', properties: { name, from }, geometry: { type: 'Point', coordinates: [lon, lat] } })) } },
+      islands: { type: 'geojson', data: { type: 'FeatureCollection', features: ISLANDS.map(([name, lon, lat, from, to = 99]) => ({ type: 'Feature', properties: { name, from, to }, geometry: { type: 'Point', coordinates: [lon, lat] } })) } },
       marks: { type: 'geojson', data: EMPTY },
       cameras: { type: 'geojson', data: EMPTY, cluster: true, clusterRadius: 44 },
       air: { type: 'image', coordinates: cornersOf(SMOKE.box) },

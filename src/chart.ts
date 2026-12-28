@@ -1,4 +1,5 @@
 // Graphiques des prochaines heures, en SVG rendu par le serveur. Décoratifs : la liste des heures porte le même contenu en texte.
+import type { Pour } from './hourly.ts';
 import { Html, html } from './html.ts';
 
 export const COLUMN = 56; // px par heure, même valeur que .hours li dans style.css
@@ -19,7 +20,7 @@ function curve(values: Values, y: (v: number) => number): string {
   });
   return path;
 }
-const canvas = (kind: string, count: number, body: Html) => html`<svg class="chart of-${kind}" width="${count * COLUMN}" height="${HEIGHT}" viewBox="0 0 ${count * COLUMN} ${HEIGHT}" aria-hidden="true">${body}</svg>`;
+const canvas = (kind: string, count: number, body: Html, height = HEIGHT) => html`<svg class="chart of-${kind}" width="${count * COLUMN}" height="${height}" viewBox="0 0 ${count * COLUMN} ${height}" aria-hidden="true">${body}</svg>`;
 const label = (i: number, y: number, text: string, kind = '') => html`<text class="${kind}" x="${xAt(i)}" y="${at(y)}">${text}</text>`;
 
 /** Une mesure en trait plein ; une seconde en pointillé (ressenti, rafales), écrite du côté libre. */
@@ -42,6 +43,20 @@ export function bars(kind: string, values: Values, show: (v: number) => string):
     const height = Math.max(2, (v / 100) * (BOTTOM + 14 - TOP));
     return html`<rect class="${v < 40 && 'faint'}" x="${xAt(i) - 16}" y="${at(BOTTOM + 14 - height)}" width="32" height="${at(height)}" rx="3"/>${label(i, BOTTOM + 14 - height - 7, show(v))}`;
   })}`);
+}
+
+/** Quantité de chaque heure : la neige sur la pluie, à la même échelle (1 cm de neige vaut environ 1 mm d'eau). La probabilité reste en petit, sous la barre. */
+export function pours(kind: string, values: (Pour | null)[], chances: Values, show: (pour: Pour) => string[], percent: (v: number) => string): Html {
+  const [top, floor] = [36, 112];
+  const most = Math.max(2, ...values.map((one) => (one ? one.snow + one.rain : 0))); // une petite quantité garde une petite barre
+  const tall = (v: number) => (v ? Math.max(2, v / most * (floor - top)) : 0);
+  return canvas(kind, values.length, html`<path class="rail" d="M0 ${floor + 0.5}H${values.length * COLUMN}"/>${values.map((one, i) => {
+    const [rain, snow] = [tall(one?.rain ?? 0), tall(one?.snow ?? 0)];
+    const words = one ? show(one) : ['–'];
+    const chance = chances[i] ?? null;
+    const bar = (name: string, y: number, height: number) => height > 0 && html`<rect class="${name}" x="${xAt(i) - 16}" y="${at(y)}" width="32" height="${at(height)}" rx="3"/>`;
+    return html`${bar('rain', floor - rain, rain)}${bar('snow', floor - rain - snow, snow)}${words.map((text, row) => label(i, floor - rain - snow - 6 - (words.length - 1 - row) * 15, text))}${chance !== null && label(i, floor + 19, percent(chance), 'soft')}`;
+  })}`, 138);
 }
 
 /** Écart du jour, placé dans l'écart de toute la semaine. */

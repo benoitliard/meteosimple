@@ -34,6 +34,8 @@ import type { SkyKind } from '../public/sky.js';
 import { skyAt } from '../public/sky.js';
 import { MODELS, checkSnow, daily, endsOf, isPlanned, rainTotalUrl, keyOf, packSnow, parseSnowRun, partsOf, smooth, planFrom, planNow, snowTimesUrl, snowUrl, stepsOf } from './snow.ts';
 import type { Fall, Falls, Model, Plan } from './snow.ts';
+import { TOTALS, momentsOf, poursOf, totalUrl, totalsAt } from './hourly.ts';
+import type { Pours, Total } from './hourly.ts';
 import { snowAt } from '../public/snow.js';
 import { download, hurried, unhurried, kept, message, reuse, seconds, shared, visitorOf } from './source.ts';
 import type { Asker, Copy } from './source.ts';
@@ -205,14 +207,14 @@ async function briefs(ctx: Asker, say: Say, places: Place[]): Promise<{ list: Br
 }
 /** Tout ce que montre un lieu, à l'accueil comme sur sa page. */
 async function readPlace(ctx: Asker, say: Say, place: Place) {
-  const [city, alerts, quality, falls, roads, water, observed] = await Promise.all([orNull(readCity(ctx, place.station, say)), orNull(readAlerts(ctx, say)), orNull(readQuality(ctx, place, say)), orNull(readFalls(ctx, place)),
+  const [city, alerts, quality, falls, pours, roads, water, observed] = await Promise.all([orNull(readCity(ctx, place.station, say)), orNull(readAlerts(ctx, say)), orNull(readQuality(ctx, place, say)), orNull(readFalls(ctx, place)), orNull(readPours(ctx, place)),
     readRoads(ctx, say).then((roads) => roadsAt(roads, place.at, seconds())).catch(() => roadsAt({ segments: null, events: null, works: null, cameras: null }, place.at, seconds())),
     readWater(ctx, say, place).catch((): Water => ({ stations: null, zone: null, port: portNear(place.at), stationsAt: null, marine: false, marineAt: null })), orNull(readObserved(ctx, place))]);
-  return { city, alerts, quality, roads, water, observed, falls };
+  return { city, alerts, quality, roads, water, observed, falls, pours };
 }
 async function here(ctx: Asker, say: Say, place: Place) {
-  const { city, alerts, quality, roads, water, observed, falls } = await readPlace(ctx, say, place);
-  return hereBlock(say, place, city, alerts, seconds(), quality, roads, water, observed, falls);
+  const { city, alerts, quality, roads, water, observed, falls, pours } = await readPlace(ctx, say, place);
+  return hereBlock(say, place, city, alerts, seconds(), quality, roads, water, observed, falls, pours);
 }
 const lieux = (say: Say, { list, sure }: Awaited<ReturnType<typeof briefs>>) => json({ sure, rows: list.map((brief) => briefRow(say, brief).text) });
 const placesOf = (list: string[]) => list.slice(0, MOST).map(placeOf).filter((place) => place !== null);
@@ -332,6 +334,30 @@ async function readFalls(ctx: Asker, { slug }: Place): Promise<Falls> {
   const i = slugs().indexOf(slug);
   const here = (totals: ((number | null)[] | null)[] | null) => daily(data.ends.map((_, day) => { const v = totals?.[day]?.[i]; return typeof v === 'number' && Number.isFinite(v) ? v : null; }));
   return { from: data.from, ends: data.ends, neige: here(data.neige), pluie: here(data.pluie) };
+}
+
+/** Neige et pluie de chaque heure, lues une fois pour tous les lieux. Une heure perdue reste inconnue ; plus de six, et la lecture échoue. */
+async function readPours(ctx: Asker, { slug }: Place): Promise<Pours> {
+  const { data } = await reuse(ctx, 'heures', async () => {
+    const run = (await shared(unhurried(ctx), 'neige/fin', snowTimesUrl('fin'), 'xml', parseSnowRun, 10 * MINUTE)).data;
+    const points = slugs().map((one) => (placeOf(one) as Place).at);
+    const times = momentsOf(run, seconds());
+    if (times.length < 2) throw new Error('calcul trop ancien');
+    const totals: Record<Total, ((number | null)[] | null)[]> = { tout: [], neige: [] };
+    const tasks = times.flatMap((t, i) => TOTALS.map((total) => ({ total, t, i })));
+    let lost = 0;
+    const work = async () => { for (let task = tasks.shift(); task; task = tasks.shift()) {
+      const { total, t, i } = task;
+      const once = async () => (t === run ? points.map(() => 0) : await (await kept(ctx, `heure/${total}/${run}/${t}`, async () => json(totalsAt(await (await download(totalUrl(total, run, t), 'image/tiff')).arrayBuffer(), points), 200, 21600))).json() as (number | null)[]);
+      totals[total][i] = await once().catch(once).catch(() => { lost += 1; return null; });
+      if (lost > 6) throw new Error('quantités par heure incomplètes');
+    } };
+    await Promise.all(Array.from({ length: 6 }, work));
+    return { times, totals };
+  }, 60 * MINUTE);
+  const i = slugs().indexOf(slug);
+  const here = (total: Total) => data.times.map((_, hour) => data.totals[total][hour]?.[i] ?? null);
+  return poursOf(data.times, here('tout'), here('neige'));
 }
 
 /** Un modèle, lu une fois par calcul pour tous les lieux. */
@@ -582,8 +608,8 @@ async function route(request: Request, env: Env, ctx: Asker): Promise<Response> 
   }
   const place = placeOf(pathname.slice(1));
   if (!place) return page(messagePage(say, origin, say('Page introuvable'), say('Cherche ta ville ou ton village.')), 404);
-  const { city, alerts, quality, roads, water, observed, falls } = await readPlace(quick, say, place);
-  return pageOf(quick, cityPage(say, origin, place, city, alerts, seconds(), quality, roads, water, observed, falls), city ? 200 : 503);
+  const { city, alerts, quality, roads, water, observed, falls, pours } = await readPlace(quick, say, place);
+  return pageOf(quick, cityPage(say, origin, place, city, alerts, seconds(), quality, roads, water, observed, falls, pours), city ? 200 : 503);
 }
 
 const HOME = 'meteosimple.org';

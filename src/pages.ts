@@ -1,5 +1,5 @@
 // Pages rendues par le Worker : la météo est lisible dès la première réponse, même sans JavaScript.
-import { bars, lines, moonDisc, span } from './chart.ts';
+import { bars, lines, moonDisc, pours as drawPours, span } from './chart.ts';
 import { Html, html, icon, facts, missing } from './html.ts';
 import { moonAt, moonEvents, nextFull, nextNew } from './moon.ts';
 import { LANGS } from '../public/words.js';
@@ -20,6 +20,8 @@ import type { Buoy } from './sea.ts';
 import { summed } from './fortnight.ts';
 import { guessesOf } from './snow.ts';
 import type { Falls } from './snow.ts';
+import { pourAt } from './hourly.ts';
+import type { Pour, Pours } from './hourly.ts';
 import { isSpring } from '../public/spring.js';
 import { SKI_PATH, isSkiSeason, mountainsNear, skiList } from './ski.ts';
 import type { Ski } from './ski.ts';
@@ -160,12 +162,12 @@ const failing = (say: Say, city: Copy<City> | null, time: Clock) => city?.failin
 const noTemperature = (say: Say) => html`<p class="blind">${say('Température indisponible pour le moment.')}</p>`;
 
 /** Météo du lieu du visiteur, à l'accueil. public/app.js reçoit ce même fragment pour la position de l'appareil. */
-export function hereBlock(say: Say, place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number, quality: Quality | null = null, roads: Roads | null = null, water: Water | null = null, observed: Observed | null = null, falls: Falls | null = null): Html {
+export function hereBlock(say: Say, place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number, quality: Quality | null = null, roads: Roads | null = null, water: Water | null = null, observed: Observed | null = null, falls: Falls | null = null, pours: Pours | null = null): Html {
   const time = clock(say, zoneOf(place.at), now);
   return html`<div class="whole"><div class="intro"><h2><a href="${say.base}/${place.slug}">${place.name}</a></h2>
 <p class="soft"><span id="here-how">${say('Endroit estimé selon ta connexion Internet.')}</span> <button id="here-exact" type="button" hidden>${say('Utiliser ma position')}</button></p></div>
 ${alertBlock(say, place, alerts, now, time)}</div>
-${sides(say, place, city, now, time, quality, roads, water, observed, falls)}`;
+${sides(say, place, city, now, time, quality, roads, water, observed, falls, pours)}`;
 }
 
 const PARTS = (say: Say): Group[] => [[say('Prévisions'), [['heures', say('Heures')], ['jours', say('7 jours')], ['quatorze', say('14 jours')], ['derniers', say('Derniers jours')]]], [say('Dehors'), [['carte', say('Carte')], ['ski', say('Ski')], ['pannes', say('Pannes')], ['routes', say('Routes')], ['maree', say('Marée')], ['eau', say('Rivières')]]], [say('Ciel et nature'), [['soir', say('Ce soir')], ['printemps', say('Printemps')], ['curieux', say('Curiosités')]]]];
@@ -178,14 +180,14 @@ export function safe<T>(draw: () => T, instead: () => T): T {
 }
 const broken = (say: Say, id: string, title: string) => html`<section id="${id}" class="panel"><h2>${title}</h2>${missing(say('Cette section est indisponible pour le moment.'))}</section>`;
 /** Les sections d'un lieu, les mêmes à l'accueil et sur sa page. Deux colonnes sur grand écran ; au téléphone, public/style.css les met dans l'ordre d'intérêt. */
-function sides(say: Say, place: Place, city: Copy<City> | null, now: number, time: Clock, quality: Quality | null, roads: Roads | null, water: Water | null, observed: Observed | null, falls: Falls | null): Html {
+function sides(say: Say, place: Place, city: Copy<City> | null, now: number, time: Clock, quality: Quality | null, roads: Roads | null, water: Water | null, observed: Observed | null, falls: Falls | null, pours: Pours | null): Html {
   const today = () => {
     const current = city && currentAt(city.data, place.at, now);
     return city && current ? nowBlock(say, place, city.data, current, now, time, quality, observed) : noTemperature(say);
   };
   return html`<div class="side">${safe(today, () => noTemperature(say))}
 ${failing(say, city, time)}
-${safe(() => forecast(say, place, city, now, time, falls), () => forecast(say, place, null, now, time, null))}
+${safe(() => forecast(say, place, city, now, time, falls, pours), () => forecast(say, place, null, now, time, null, null))}
 <section id="quatorze" class="hourly panel"><h2>${say('Tendance sur 14 jours')}</h2><div id="fortnight" data-slug="${place.slug}"><p class="soft">${say('Lecture de la tendance…')}</p></div></section>
 <section id="derniers" class="panel"><h2>${say('Derniers jours')}</h2><div id="past" class="later" data-slug="${place.slug}"><p class="soft">${say('Lecture des mesures…')}</p></div></section>
 <section id="soir" class="panel"><h2>${say('Ciel ce soir')}</h2><div id="night" class="later" data-slug="${place.slug}"><p class="soft">${say('Calcul du ciel de cette nuit…')}</p></div></section>
@@ -277,7 +279,7 @@ const seeOfficial = (say: Say, place: Place) => officialPage(say, place, say('Vo
 
 /** Flèche selon la tendance donnée par Environnement Canada. */
 const TRENDS: Record<string, string> = { 'à la hausse': 'up', 'à la baisse': 'down', stable: 'level' };
-export function cityPage(say: Say, origin: string, place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number, quality: Quality | null = null, roads: Roads | null = null, water: Water | null = null, observed: Observed | null = null, falls: Falls | null = null): string {
+export function cityPage(say: Say, origin: string, place: Place, city: Copy<City> | null, alerts: Copy<Alert[]> | null, now: number, quality: Quality | null = null, roads: Roads | null = null, water: Water | null = null, observed: Observed | null = null, falls: Falls | null = null, pours: Pours | null = null): string {
   const time = clock(say, zoneOf(place.at), now);
   const { name } = place;
   return layout(say, {
@@ -289,7 +291,7 @@ export function cityPage(say: Say, origin: string, place: Place, city: Copy<City
 <div class="whole">${search(say)}
 <div class="title"><div><h1>${name}</h1>${place.region && html`<p class="soft">${place.region}</p>`}</div><button id="star" type="button" aria-pressed="false" hidden>${icon('star')}<span>${say('Garder')}</span></button></div>
 ${alertBlock(say, place, alerts, now, time)}</div>
-${sides(say, place, city, now, time, quality, roads, water, observed, falls)}
+${sides(say, place, city, now, time, quality, roads, water, observed, falls, pours)}
 </main>`,
   });
 }
@@ -365,27 +367,32 @@ function aheadText(say: Say, ahead: NonNullable<ReturnType<typeof outlook>>, tim
 
 const VIEWS = [['temp', 'Température'], ['rain', 'Précipitations'], ['wind', 'Vent']] as const;
 /** Une seule mesure à la fois. Le choix se fait en CSS : il marche sans JavaScript. Le temps va de gauche à droite dans toutes les langues. */
-function hoursBlock(say: Say, hours: Hour[], time: Clock): Html {
+function hoursBlock(say: Say, hours: Hour[], time: Clock, pours: Pours | null): Html {
   const plain = (v: number) => say.number(v);
   const feels = hours.some(({ feels: v }) => v !== null);
   const gusts = hours.some(({ gust }) => gust !== null);
-  const words = ({ condition, temp, feels: felt, chance, wind, gust, direction }: Hour) => [
-    condition && say.label(condition), say(Math.abs(temp) >= 2 ? '{v} degrés' : '{v} degré', { v: plain(temp) }), felt !== null && say('ressenti {v}', { v: plain(felt) }), chance !== null && say('{v} de probabilité de précipitations', { v: say.percent(chance) }),
+  const fallen = hours.map(({ t }) => pourAt(pours, t));
+  const known = fallen.some((one) => one !== null);
+  const size = (v: number) => say.number(v, v < 9.95 ? 1 : 0);
+  const sizes = ({ snow, rain }: Pour) => [snow >= 0.1 && `${size(snow)} cm`, rain >= 0.1 && `${size(rain)} mm`].filter((one) => one !== false);
+  const spoken = (one: Pour | null) => one && [one.snow >= 0.1 && say('{v} de neige', { v: say('environ {v}', { v: `${size(one.snow)} cm` }) }), one.rain >= 0.1 && say('{v} de pluie', { v: say('environ {v}', { v: `${size(one.rain)} mm` }) })].filter(Boolean).join(say(', '));
+  const words = ({ condition, temp, feels: felt, chance, wind, gust, direction }: Hour, i: number) => [
+    condition && say.label(condition), say(Math.abs(temp) >= 2 ? '{v} degrés' : '{v} degré', { v: plain(temp) }), felt !== null && say('ressenti {v}', { v: plain(felt) }), chance !== null && say('{v} de probabilité de précipitations', { v: say.percent(chance) }), spoken(fallen[i] ?? null),
     wind !== null && `${say('vent {v} km/h', { v: plain(wind) })} ${say.direction(direction)}`.trim(), gust !== null && say('rafales {v}', { v: plain(gust) }),
   ].filter(Boolean).join(say(', '));
   return html`<section id="heures" class="hourly panel"><h2>${say('Prochaines heures')}</h2>
 <div class="views" role="radiogroup" aria-label="${say('Mesure affichée')}">${VIEWS.map(([id, name], i) => html`<label><input class="sr" type="radio" name="mesure" value="${id}"${i === 0 && ' checked'}><span>${say(name)}</span></label>`)}</div>
-<div class="hours" dir="ltr" tabindex="0" role="region" aria-label="${say('Prochaines heures')}"><ul>${hours.map((hour) => html`<li><span class="soft">${time.hour(hour.t)}</span>${icon(hour.sky)}<span class="sr">${words(hour)}</span><span class="from" aria-hidden="true">${say.direction(hour.direction)}</span></li>`)}</ul>
+<div class="hours" dir="ltr" tabindex="0" role="region" aria-label="${say('Prochaines heures')}"><ul>${hours.map((hour, i) => html`<li><span class="soft">${time.hour(hour.t)}</span>${icon(hour.sky)}<span class="sr">${words(hour, i)}</span><span class="from" aria-hidden="true">${say.direction(hour.direction)}</span></li>`)}</ul>
 ${lines('temp', hours.map(({ temp }) => temp), hours.map((hour) => hour.feels), say.degrees)}
-${bars('rain', hours.map(({ chance }) => chance), say.percent)}
+${known ? drawPours('rain', fallen, hours.map(({ chance }) => chance), sizes, say.percent) : bars('rain', hours.map(({ chance }) => chance), say.percent)}
 ${lines('wind', hours.map(({ wind }) => wind), hours.map(({ gust }) => gust), plain, 0)}</div>
 <p class="key soft small of-temp">${say(feels ? 'En pointillé : température ressentie, calculée avec le vent quand Environnement Canada ne la donne pas.' : 'Température de l’air.')}</p>
-<p class="key soft small of-rain">${say('Probabilité de précipitations.')}</p>
+<p class="key soft small of-rain">${say(known ? 'Quantité tombée en une heure : estimation du modèle HRDPS d’Environnement Canada. Neige en cm ; pluie, verglas et grésil en mm. En petit : probabilité du bulletin officiel, où l’heure du début est approximative.' : 'Probabilité de précipitations. L’heure du début est approximative.')}</p>
 <p class="key soft small of-wind">${say(gusts ? 'Vent en km/h. En pointillé : rafales.' : 'Vent en km/h.')}</p></section>`;
 }
 
 /** Prévisions, ou l'aveu qu'il n'y en a pas de récentes. */
-const forecast = (say: Say, place: Place, city: Copy<City> | null, now: number, time: Clock, falls: Falls | null) => (city && isRecent(city.data, now) ? forecastBlock(say, place, city.data, now, time, falls)
+const forecast = (say: Say, place: Place, city: Copy<City> | null, now: number, time: Clock, falls: Falls | null, pours: Pours | null) => (city && isRecent(city.data, now) ? forecastBlock(say, place, city.data, now, time, falls, pours)
   : html`<section class="panel"><h2>${say('Prévisions')}</h2><p>${say('Aucune prévision récente.')} ${seeOfficial(say, place)}</p></section>`);
 
 const WEEK = [/^(dimanche|sunday)/i, /^(lundi|monday)/i, /^(mardi|tuesday)/i, /^(mercredi|wednesday)/i, /^(jeudi|thursday)/i, /^(vendredi|friday)/i, /^(samedi|saturday)/i];
@@ -395,7 +402,7 @@ function shortName(say: Say, part: Part, isDay: boolean): string {
   return i < 0 ? say(isDay ? 'auj.' : 'nuit') : new Intl.DateTimeFormat(say.locale, { timeZone: 'UTC', weekday: 'short' }).format(Date.UTC(2023, 0, 1 + i)); // le 1er janvier 2023 est un dimanche
 }
 
-function forecastBlock(say: Say, place: Place, city: City, now: number, time: Clock, falls: Falls | null): Html {
+function forecastBlock(say: Say, place: Place, city: City, now: number, time: Clock, falls: Falls | null, pours: Pours | null): Html {
   const hours = city.hours.filter(({ t }) => t > now);
   const temps = city.days.flatMap(({ day, night }) => [day?.temp ?? null, night?.temp ?? null]).filter((v) => v !== null);
   const [low, high] = [Math.min(...temps), Math.max(...temps)];
@@ -431,7 +438,7 @@ ${textOf({ day, night })}</details>`;
   const near = place.stationDistance < 5 && place.stationName === place.name;
   const issued = { name: place.stationName, km: say.number(place.stationDistance), when: time.when(city.issued) };
   const days = html`${city.days.map(row)}`;
-  return html`${hours.length > 0 && hoursBlock(say, hours, time)}
+  return html`${hours.length > 0 && hoursBlock(say, hours, time, pours)}
 <section id="jours" class="panel"><h2>${say('Prochains jours')}</h2>
 <div class="week"><div class="picks" role="radiogroup" aria-label="${say('Prochains jours')}">${city.days.map(pick)}</div><div class="chosen">${city.days.map(chosen)}</div></div>
 <div class="days">${days}</div>

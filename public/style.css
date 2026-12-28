@@ -198,10 +198,12 @@ footer p + p { margin-top: 8px; }
 .chart rect { fill: var(--water); }
 .chart .faint { opacity: .4; }
 .chart.of-rain text { font-size: 14px; font-weight: 400; }
+.chart.of-rain .rail { stroke: var(--soft); stroke-width: 1; opacity: .35; }
+.chart.of-rain .snow { fill: var(--shore); }
 .hourly:has([value=temp]:checked) :is(.chart, .key, .from):not(.of-temp),
 .hourly:has([value=rain]:checked) :is(.chart, .key, .from):not(.of-rain),
 .hourly:has([value=wind]:checked) :is(.chart, .key):not(.of-wind) { display: none; }
-.hourly:not(:has([value=wind]:checked)) .hours li { height: 190px; }
+.hourly:has([value=temp]:checked) .hours li { height: 190px; }
 .pressure { margin: 8px 0; font-size: 13px; }
 .pressure svg { display: block; width: 100%; height: 90px; margin: 2px 0; }
 .pressure path { fill: none; stroke: var(--water); stroke-width: 2.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
