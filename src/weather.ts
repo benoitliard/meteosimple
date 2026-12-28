@@ -92,7 +92,7 @@ export function parseCity(body: string, official: Official = 'fr'): City {
     if (t === null || temp === null) return [];
     return [{
       t, temp, sky: skyOf(hour.iconCode?.value), condition: said(hour.condition), kind: kindOf(text(fr(hour.condition))), chance: finite(fr(hour.lop?.value)),
-      wind: finite(fr(hour.wind?.speed?.value)), gust: finite(fr(hour.wind?.gust?.value)),
+      wind: fr(hour.wind?.speed?.value) === 'Calme' ? 0 : finite(fr(hour.wind?.speed?.value)), gust: finite(fr(hour.wind?.gust?.value)),
       feels: finite(fr(hour.windChill?.value)) ?? finite(fr(hour.humidex?.value)) ?? feltAt(temp, finite(fr(hour.wind?.speed?.value)), null), direction: said(hour.wind?.direction?.value),
     }];
   });

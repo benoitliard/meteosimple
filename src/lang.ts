@@ -52,7 +52,7 @@ function speak(lang: Lang, draft: Draft | null = null): Say {
     french: (text: string) => mark(text, 'fr'),
     number, percent: (v: number) => `${number(v)}${lang === 'fr' || lang === 'es' ? '\u00a0' : ''}%`,
     degrees: (v: number | null | undefined) => (v === null || v === undefined ? '–' : show(`${number(v)}°`)),
-    direction: (text: string | null) => (!text ? '' : !/^[NSEW]+$/.test(text) || lang === 'en' || lang === 'fr' ? text : lang === 'es' ? text.replaceAll('W', 'O') : [...text].map((letter) => ARROWS[letter]).join(' ')),
+    direction: (text: string | null) => (!text || text === 'VR' ? '' : !/^[NSEW]+$/.test(text) || lang === 'en' || lang === 'fr' ? text : lang === 'es' ? text.replaceAll('W', 'O') : [...text].map((letter) => ARROWS[letter]).join(' ')),
     amount: ({ kind, size, unit, about, spread }: Amount) => {
       const v = `${size.split(' à ').map((one) => number(Number(one.replace(',', '.')), one.includes(',') ? 1 : 0)).join(say(' à '))} ${unit}`;
       const text = say(`{v} de ${kind}`, { v: about ? say('environ {v}', { v }) : v });

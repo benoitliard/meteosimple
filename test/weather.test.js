@@ -171,3 +171,12 @@ test('température ressentie calculée quand la source se tait', () => {
   assert.equal(feltAt(30, 10, 70), 41); // humidex
   for (const [temp, wind, humidity] of [[15, 40, 90], [1, 2, 80], [1, null, null], [25, 10, null], [22, 10, 20]]) assert.equal(feltAt(temp, wind, humidity), null);
 });
+
+test('vent variable ou calme : jamais le code « VR », et zéro plutôt que rien', () => {
+  assert.deepEqual([SAY.fr.direction('VR'), SAY.ar.direction('VR'), SAY.fr.direction('NE')], ['', '', 'NE']);
+  const raw = JSON.parse(read('city.json'));
+  const [first] = (raw.properties ?? raw.features[0].properties).hourlyForecastGroup.hourlyForecasts;
+  first.wind = { speed: { value: { en: 'Calm', fr: 'Calme' } } };
+  const [hour] = parseCity(JSON.stringify(raw)).hours;
+  assert.deepEqual([hour.wind, hour.gust], [0, null]);
+});
