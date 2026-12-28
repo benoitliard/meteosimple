@@ -110,6 +110,10 @@ test('prochaines heures : une seule vue, avec la température, les quantités et
   const page = (pours) => cityPage(SAY.fr, 'https://x.ca', placeOf('baie-saint-paul'), city, null, at, null, null, null, null, null, pours);
   const wet = page({ from: at + 600, snow: [0, 1.5], rain: [0, 0] });
   for (const text of ['of-temp', '>−9°<', '>1,5 cm<', '<b>20</b> <small>km/h</small>', '>NE<', '>raf. 40<']) assert.ok(wet.includes(text), text);
+  assert.ok(!wet.includes('panel marked') && !wet.includes('class="hazard"'));
+  Object.assign(hours[1], { hazard: 'Verglas ?', sky: 'freezing' });
+  const icy = page(null);
+  for (const text of ['panel dry marked', '>Verglas ?</b>', 'pluie ou bruine verglaçante']) assert.ok(icy.includes(text), text);
   assert.ok(!wet.includes('name="mesure"') && !wet.includes('panel dry'));
   for (const pours of [null, { from: at + 600, snow: [0, 0], rain: [0, 0] }]) assert.ok(page(pours).includes('panel dry'));
 });

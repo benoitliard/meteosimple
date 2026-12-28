@@ -12,7 +12,7 @@ const HOUR = 3600;
 
 export interface Now { t: number; temp: number; feels: number | null; sky: string | null; condition: string | null; wind: number | null; gust: number | null; direction: string | null; humidity: number | null; pressure: number | null; tendency: string | null; station: string; at: Point | null }
 /** `kind` : précipitation, lue dans la version française. */
-export interface Hour { kind: string; t: number; temp: number; sky: string | null; condition: string | null; chance: number | null; wind: number | null; gust: number | null; feels: number | null; direction: string | null }
+export interface Hour { kind: string; t: number; temp: number; sky: string | null; condition: string | null; chance: number | null; wind: number | null; gust: number | null; feels: number | null; direction: string | null; hazard?: string | null }
 /** `size` : « 10 à 20 ». `about` : quantité calculée. `spread` : par endroits. */
 export interface Amount { kind: string; size: string; unit: string; about: boolean; spread: boolean }
 export interface Part { name: string; amounts: Amount[]; uv: string | null; temp: number | null; sky: string | null; short: string | null; text: string }
@@ -34,11 +34,37 @@ const seconds = (value: unknown): number | null => finite(Date.parse(String(valu
 const array = (value: unknown): NonNullable<Raw>[] => (Array.isArray(value) ? value.filter(Boolean) : []);
 
 const SKY = Object.entries({
-  sunny: [0, 1], partly: [2, 3, 4, 5, 22], cloudy: [10], rain: [6, 11, 12, 13, 28, 36], mix: [7, 15, 37],
-  snow: [8, 14, 16, 17, 18, 25, 26, 27, 38, 40], storm: [9, 19, 39, 41, 42, 46, 47, 48], fog: [23, 24, 44, 45],
+  sunny: [0, 1], partly: [2, 3, 4, 5, 22], cloudy: [10], rain: [6, 11, 12, 13, 36], mix: [7, 15, 37],
+  snow: [8, 16, 17, 18, 25, 26, 38, 40], freezing: [14], pellets: [27], storm: [9, 19, 39, 46, 47], tornado: [41, 42, 48], drizzle: [28], fog: [23, 24, 44, 45],
   night: [30, 31], partlyNight: [32, 33, 34, 35], windy: [43],
 });
-const skyOf = (code: unknown): string | null => SKY.find(([, codes]) => codes.includes(Number(code)) && code != null)?.[0] ?? null;
+/** Ce que l'icône ne dit pas seule, du plus au moins dangereux : le premier trouvé est écrit. `true` : un simple risque est écrit aussi, avec « ? ». */
+const HAZARDS: [string, RegExp, boolean?][] = [
+  ['Tornade', /tornade/i], ['Trombe', /trombe|entonnoir/i], ['Blizzard', /^(?!quasi).*blizzard/i], ['Verglas', /(?:pluie|bruine) verglaç/i, true],
+  ['Grêle', /grêle/i, true], ['Orage', /orage/i, true], ['Poudrerie', /poudrerie|quasi.blizzard/i], ['Grésil', /grésil/i, true],
+  ['Brouillard', /brouillard/i], ['Fumée', /fumée/i], ['Poussière', /poussière|sable/i], ['Brume', /brume(?! sèche)/i],
+  ['Cristaux', /cristaux/i], ['Fondante', /fondante/i], ['Bruine', /^(?:possibilité de |faible |forte )*bruine/i],
+];
+const MILD = ['Fondante', 'Bruine']; // un genre de neige ou de pluie, pas un danger : la probabilité suffit
+/** Icônes que le code officiel confond avec une autre. Le reste suit le code. */
+const DRAWN: [string, RegExp][] = [
+  ['tornado', /tornade|trombe|entonnoir/i], ['storm', /orage/i], ['freezing', /(?:pluie|bruine) verglaç/i], ['snowPellets', /neige.*grésil/i], ['pellets', /grésil|grêle/i],
+  ['blowing', /poudrerie|blizzard/i], ['snow', /neige en grains/i],
+];
+/** Icône et mot d'une heure, lus dans le texte français du bulletin. « ? » : possible, sans être la prévision principale. */
+export function hazardOf(condition: string | null): { icon: string | null; word: string | null } {
+  const [main = '', ...others] = (condition ?? '').split('. ');
+  const maybe = /^(?:possibilité|risque)/i.test(main);
+  const [first = '', ...choices] = main.split(' ou '); // « neige ou grésil » : le second n'est pas sûr
+  const wordOf = ([word, kind, risky]: [string, RegExp, boolean?]) => {
+    if (kind.test(first) && (!maybe || MILD.includes(word))) return word === 'Grésil' && /mêlée?s? de grésil/i.test(first) ? '+ grésil' : word;
+    if (word === 'Fondante' && kind.test(main)) return word;
+    return risky && [first, ...choices, ...others].some((text) => kind.test(text)) ? `${word} ?` : null;
+  };
+  return { icon: DRAWN.find(([, kind]) => kind.test(main))?.[0] ?? null, word: HAZARDS.map(wordOf).find(Boolean) ?? null };
+}
+/** L'icône du bulletin ; le texte précise ce que le code confond. */
+const skyOf = (code: unknown, said: unknown = null): string | null => hazardOf(text(fr(said))).icon ?? SKY.find(([, codes]) => codes.includes(Number(code)) && code != null)?.[0] ?? null;
 
 /** « 46.79N » -> 46.79 ; « 71.39O » -> -71.39 */
 function degrees(value: unknown): number | null {
@@ -76,7 +102,7 @@ export function parseCity(body: string, official: Official = 'fr'): City {
       name, text: full, amounts: amountsOf(text(fr(forecast.textSummary)) ?? '', forecast.precipitation?.accumulation),
       uv: text(fr(forecast.uv?.index)) && [text(fr(forecast.uv?.index)), said(forecast.uv?.category)].filter(Boolean).join(', '),
       temp: finite(fr(array(forecast.temperatures?.temperature)[0]?.value)),
-      sky: skyOf(forecast.abbreviatedForecast?.icon?.value),
+      sky: skyOf(forecast.abbreviatedForecast?.icon?.value, forecast.abbreviatedForecast?.textSummary),
       short: said(forecast.abbreviatedForecast?.textSummary),
     };
     const last = days.at(-1);
@@ -91,7 +117,7 @@ export function parseCity(body: string, official: Official = 'fr'): City {
     const temp = finite(fr(hour.temperature?.value));
     if (t === null || temp === null) return [];
     return [{
-      t, temp, sky: skyOf(hour.iconCode?.value), condition: said(hour.condition), kind: kindOf(text(fr(hour.condition))), chance: finite(fr(hour.lop?.value)),
+      t, temp, sky: skyOf(hour.iconCode?.value, hour.condition), condition: said(hour.condition), hazard: hazardOf(text(fr(hour.condition))).word, kind: kindOf(text(fr(hour.condition))), chance: finite(fr(hour.lop?.value)),
       wind: fr(hour.wind?.speed?.value) === 'Calme' ? 0 : finite(fr(hour.wind?.speed?.value)), gust: finite(fr(hour.wind?.gust?.value)),
       feels: finite(fr(hour.windChill?.value)) ?? finite(fr(hour.humidex?.value)) ?? feltAt(temp, finite(fr(hour.wind?.speed?.value)), null), direction: said(hour.wind?.direction?.value),
     }];
@@ -128,7 +154,7 @@ function parseNow(c: Raw, said: ReturnType<typeof saidIn>): Now | null {
   return {
     t, temp, station, at: lat === null || lon === null ? null : [lon, lat],
     feels: finite(fr(c.windChill?.value)) ?? finite(fr(c.humidex?.value)) ?? feltAt(temp, finite(fr(c.wind?.speed?.value)), finite(fr(c.relativeHumidity?.value))),
-    sky: skyOf(c.iconCode?.value), condition: said(c.condition),
+    sky: skyOf(c.iconCode?.value, c.condition), condition: said(c.condition),
     wind: finite(fr(c.wind?.speed?.value)), gust: finite(fr(c.wind?.gust?.value)), direction: said(c.wind?.direction?.value),
     humidity: finite(fr(c.relativeHumidity?.value)), pressure: finite(fr(c.pressure?.value)), tendency: said(c.pressure?.tendency),
   };

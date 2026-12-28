@@ -10,7 +10,7 @@ import { cityPage, hereBlock } from '../src/pages.ts';
 import { moonAt } from '../src/moon.ts';
 import { placeOf, slugs, zoneOf } from '../src/places.ts';
 import { isOffered, nextTimes, parseRun, parseTimes, tileUrl } from '../src/radar.ts';
-import { feltAt, airAt, airStation, alertsAt, amountsOf, currentAt, kindOf, outlook, parseAir, iqaAt, iqaLevel, parseIqa, parseAlerts, parseCity } from '../src/weather.ts';
+import { feltAt, airAt, airStation, alertsAt, amountsOf, currentAt, hazardOf, kindOf, outlook, parseAir, iqaAt, iqaLevel, parseIqa, parseAlerts, parseCity } from '../src/weather.ts';
 
 const read = (name) => readFileSync(join(import.meta.dirname, 'fixtures', name), 'utf8');
 const city = parseCity(read('city.json'));
@@ -179,4 +179,22 @@ test('vent variable ou calme : jamais le code « VR », et zéro plutôt que rie
   first.wind = { speed: { value: { en: 'Calm', fr: 'Calme' } } };
   const [hour] = parseCity(JSON.stringify(raw)).hours;
   assert.deepEqual([hour.wind, hour.gust], [0, null]);
+});
+
+test('grésil et verglas : l’icône et le mot viennent du texte, et un risque reste un risque', () => {
+  for (const [condition, icon, word] of [
+    ['Neige mêlée de grésil', 'snowPellets', '+ grésil'], ['Grésil', 'pellets', 'Grésil'], ['Grésil mêlé de neige', 'pellets', 'Grésil'],
+    ['Grésil mêlé de pluie verglaçante', 'freezing', 'Verglas'], ['Pluie verglaçante', 'freezing', 'Verglas'],
+    ['Neige mêlée de grésil. Risque de pluie verglaçante ', 'snowPellets', 'Verglas ?'],
+    ['Possibilité d\'averses de neige. Risque de bruine verglaçante', null, 'Verglas ?'],
+    ['Possibilité de pluie verglaçante', 'freezing', 'Verglas ?'], ['Neige. Risque de grésil', null, 'Grésil ?'],
+    ['Neige parfois forte et poudrerie', 'blowing', 'Poudrerie'], ['Poudrerie basse', 'blowing', 'Poudrerie'], ['Neige mêlée de grésil et poudrerie', 'snowPellets', 'Poudrerie'],
+    ['Neige et poudrerie. Risque de bruine verglaçante', 'blowing', 'Verglas ?'],
+    ['Neige ou grésil', 'snowPellets', 'Grésil ?'], ['Pluie verglaçante intermittente ou pluie', 'freezing', 'Verglas'], ['Pluie parfois forte. Risque d\'orages', null, 'Orage ?'],
+    ['Orage avec grêle', 'storm', 'Grêle'], ['Orage avec pluie', 'storm', 'Orage'], ['Tornade', 'tornado', 'Tornade'], ['Nuage en entonnoir', 'tornado', 'Trombe'],
+    ['Blizzard', 'blowing', 'Blizzard'], ['Quasi blizzard', 'blowing', 'Poudrerie'], ['Bancs de brouillard', null, 'Brouillard'], ['Brume', null, 'Brume'], ['Brume sèche', null, null],
+    ['Fumée', null, 'Fumée'], ['Tempête de poussière', null, 'Poussière'], ['Cristaux de glace', null, 'Cristaux'], ['Bruine intermittente mêlée de pluie', null, 'Bruine'],
+    ['Possibilité d\'averses ou bruine', null, null], ['Possibilité d\'averses de pluie ou de neige fondante', null, 'Fondante'], ['Pluie', null, null],
+    ['Brouillard verglaçant', null, 'Brouillard'], ['Neige', null, null], [null, null, null],
+  ]) assert.deepEqual(hazardOf(condition), { icon, word }, String(condition));
 });

@@ -141,10 +141,10 @@ footer p + p { margin-top: 8px; }
 .now { --sky: #465b6e; color: #fff; background: var(--sky); }
 .now[data-sky=sunny], .now[data-sky=windy] { --sky: #1c65a6; }
 .now[data-sky=partly] { --sky: #34699a; }
-.now[data-sky=rain], .now[data-sky=mix] { --sky: #365a78; }
-.now[data-sky=snow] { --sky: #4b6a85; }
+.now[data-sky=rain], .now[data-sky=mix], .now[data-sky=freezing], .now[data-sky=drizzle] { --sky: #365a78; }
+.now[data-sky=snow], .now[data-sky=pellets], .now[data-sky=snowPellets], .now[data-sky=blowing] { --sky: #4b6a85; }
 .now[data-sky=fog] { --sky: #586672; }
-.now[data-sky=storm] { --sky: #373f5c; }
+.now[data-sky=storm], .now[data-sky=tornado] { --sky: #373f5c; }
 .now[data-sky=night] { --sky: #162a48; }
 .now[data-sky=partlyNight] { --sky: #243a55; }
 .now :is(.soft, .say span) { color: #e3ebf2; }
@@ -200,11 +200,15 @@ footer p + p { margin-top: 8px; }
 .chart.of-rain .rail { stroke: var(--soft); stroke-width: 1; opacity: .35; }
 .chart.of-rain .snow { fill: var(--shore); }
 /* Une seule bande : température, puis précipitations, puis vent. */
-#heures .hours li { height: 356px; }
-#heures.dry .hours li { height: 276px; }
-#heures .of-rain { top: 184px; }
-.hours .blow { position: absolute; top: 300px; display: grid; justify-items: center; font-size: 13px; line-height: 18px; white-space: nowrap; color: var(--soft); }
-.dry .hours .blow { top: 220px; }
+#heures { --extra: 0px; }
+#heures.marked { --extra: 18px; } /* la ligne du grésil, du verglas et de la poudrerie */
+.hours .hazard { font-size: 12px; line-height: 13px; white-space: nowrap; }
+#heures .of-temp { top: calc(72px + var(--extra)); }
+#heures .hours li { height: calc(356px + var(--extra)); }
+#heures.dry .hours li { height: calc(276px + var(--extra)); }
+#heures .of-rain { top: calc(184px + var(--extra)); }
+.hours .blow { position: absolute; top: calc(300px + var(--extra)); display: grid; justify-items: center; font-size: 13px; line-height: 18px; white-space: nowrap; color: var(--soft); }
+.dry .hours .blow { top: calc(220px + var(--extra)); }
 .hours .blow b { font-size: 16px; color: var(--ink); }
 .hours .blow small { font-size: 11px; }
 .pressure { margin: 8px 0; font-size: 13px; }
