@@ -90,19 +90,18 @@ ${data && facts(data)}
 <script type="module" src="/app.js"></script>
 </head>
 <body>
-<header class="top"><a class="brand" href="${urlIn(say, '/')}">${SITE}</a><button class="tongue" type="button" popovertarget="langues" aria-label="${say('Langue')} : ${say.draft ? DRAFTS[say.draft].name : NAMES[say.lang]}">${icon('globe')}${say.draft ? DRAFTS[say.draft].french : NAMES[say.lang]}</button><button class="burger" type="button" popovertarget="menu" aria-label="${say('Menu')}">${icon('menu')}</button></header>
-<nav id="langues" class="drop" popover aria-label="${say('Langue')}">
-<ul class="langs" aria-label="${say('Langue')}">${LANGS.map((lang) => html`<li><a data-lang="${lang}" href="${urlIn(SAY[lang], path)}${query}" lang="${lang}" hreflang="${lang}"${lang === say.tag && html` aria-current="true"`}>${NAMES[lang]}${lang === say.tag && icon('check')}</a></li>`)}</ul>
-<h2 id="premieres">${say('Langues autochtones')}</h2>
-<ul class="langs" aria-labelledby="premieres">${Object.values(TRIES).map((to) => html`<li><a data-lang="${to.tag}" href="${urlIn(to, path)}${query}" hreflang="${to.tag}"${to === say && html` aria-current="true"`}><span><span lang="${to.tag}">${DRAFTS[to.draft!].name}</span><small>${say('{name}, essai', { name: DRAFTS[to.draft!].french })}</small></span>${to === say && icon('check')}</a></li>`)}
-<li><a class="soft" href="${reportUrl(say, path, 'Cri, innu ou autre langue : ')}" rel="noopener">${say('Aider pour le cri, l’innu ou une autre langue')}</a></li></ul>
-</nav>
+<header class="top"><a class="brand" href="${urlIn(say, '/')}">${SITE}</a><button class="burger" type="button" popovertarget="menu" aria-label="${say('Menu')}, ${say('Langue')}">${icon('menu')}</button></header>
 <nav id="menu" class="drop" popover aria-label="${say('Menu')}">
-<ul class="pair">${path !== '/' && html`<li><a href="${urlIn(say, '/')}">${say('Accueil')}</a></li>`}${path !== RIVER_PATH && html`<li><a href="${say.base}${RIVER_PATH}">${say('Le Saint-Laurent')}</a></li>`}${path !== SKI_PATH && isSkiSeason(Date.now() / 1000) && html`<li><a href="${say.base}${SKI_PATH}">${say('Montagnes de ski')}</a></li>`}</ul>
+<div class="tongue">${icon('globe')}<ul class="langs" aria-label="${say('Langue')}">${LANGS.map((lang) => html`<li><a data-lang="${lang}" href="${urlIn(SAY[lang], path)}${query}" lang="${lang}" hreflang="${lang}"${lang === say.tag && html` aria-current="true"`}>${NAMES[lang]}</a></li>`)}</ul></div>
+<details class="fold"${say.draft && ' open'}><summary>${say('Langues autochtones')}</summary>
+<ul class="langs">${Object.values(TRIES).map((to) => html`<li><a data-lang="${to.tag}" href="${urlIn(to, path)}${query}" hreflang="${to.tag}"${to === say && html` aria-current="true"`}><span><span lang="${to.tag}">${DRAFTS[to.draft!].name}</span><small>${say('{name}, essai', { name: DRAFTS[to.draft!].french })}</small></span>${to === say && icon('check')}</a></li>`)}
+<li><a class="soft" href="${reportUrl(say, path, 'Cri, innu ou autre langue : ')}" rel="noopener">${say('Aider pour le cri, l’innu ou une autre langue')}</a></li></ul>
+</details>
+<ul class="first">${path !== '/' && html`<li><a href="${urlIn(say, '/')}">${say('Accueil')}</a></li>`}${path !== RIVER_PATH && html`<li><a href="${say.base}${RIVER_PATH}">${say('Saint-Laurent')}</a></li>`}${path !== SKI_PATH && isSkiSeason(Date.now() / 1000) && html`<li><a href="${say.base}${SKI_PATH}">${say('Montagnes')}</a></li>`}</ul>
 ${shown.map(({ title, links }) => html`<div class="group"><h2>${title}</h2><ul class="pair" aria-label="${title}">${links.map(({ id, name, here }) => html`<li${!here && ' hidden'}><a href="#${id}">${name}</a></li>`)}</ul></div>
 `)}<div class="group"><h2>${SITE}</h2>
-<ul aria-label="${SITE}">${path !== HELPERS_PATH && html`<li><a href="${say.base}${HELPERS_PATH}">${say('Dans Claude, ChatGPT ou Gemini')}</a></li>`}${SUPPORT && html`<li><a href="#soutien">${say('Aider à payer les serveurs')}</a></li>`}<li><a href="${reportUrl(say, path)}" rel="noopener">${say('Proposer une idée ou un correctif')}</a></li><li><a href="#sources">${say('Sources et vie privée')}</a></li></ul>
-<details class="install"><summary>${say('Installer l’app')}</summary>
+<ul class="pair" aria-label="${SITE}">${path !== HELPERS_PATH && html`<li><a href="${say.base}${HELPERS_PATH}">${say('Assistants (MCP)')}</a></li>`}${SUPPORT && html`<li><a href="#soutien">${say('Soutenir')}</a></li>`}<li><a href="${reportUrl(say, path)}" rel="noopener">${say('Idée ou erreur')}</a></li><li><a href="#sources">${say('Sources, vie privée')}</a></li></ul>
+<details class="install fold"><summary>${say('Installer l’app')}</summary>
 <details>
   <summary>${say('Sur iPhone ou iPad')}</summary>
   ${IPHONE(say)}
@@ -164,7 +163,7 @@ ${alertBlock(say, place, alerts, now, time)}</div>
 ${sides(say, place, city, now, time, quality, roads, water, observed, falls)}`;
 }
 
-const PARTS = (say: Say): Group[] => [[say('Prévisions'), [['heures', say('Prochaines heures')], ['jours', say('Prochains jours')], ['quatorze', say('Tendance sur 14 jours')], ['derniers', say('Derniers jours')]]], [say('Dehors, en ce moment'), [['carte', say('Carte')], ['ski', say('Ski')], ['pannes', say('Pannes d’électricité')], ['routes', say('Routes')], ['maree', say('Marée')], ['eau', say('Cours d’eau')]]], [say('Ciel et nature'), [['soir', say('Ciel ce soir')], ['printemps', say('Signes du printemps')], ['curieux', say('Pour les curieux')]]]];
+const PARTS = (say: Say): Group[] => [[say('Prévisions'), [['heures', say('Heures')], ['jours', say('7 jours')], ['quatorze', say('14 jours')], ['derniers', say('Derniers jours')]]], [say('Dehors'), [['carte', say('Carte')], ['ski', say('Ski')], ['pannes', say('Pannes')], ['routes', say('Routes')], ['maree', say('Marée')], ['eau', say('Rivières')]]], [say('Ciel et nature'), [['soir', say('Ce soir')], ['printemps', say('Printemps')], ['curieux', say('Curiosités')]]]];
 /** Une donnée imprévue fait échouer sa section, jamais la page. `instead` : ce que la page dit à la place. */
 export function safe<T>(draw: () => T, instead: () => T): T {
   try { return draw(); } catch (error) {
@@ -601,7 +600,7 @@ ${laterBlock(say, zone)}</li>`;
   return layout(say, {
     origin, path: RIVER_PATH, title: `${say('Fleuve Saint-Laurent : météo maritime, vagues, glaces et marées')} – ${SITE}`,
     description: say('Vent, vagues, courants, glaces, marées et bouées du Saint-Laurent, de Montréal au golfe. Bulletins maritimes officiels.'),
-    parts: [[say('Le Saint-Laurent'), [['carte', say('Carte')], ['maree', say('Marée')], ['bouees', say('Bouées de l’Observatoire')], ['bulletins', say('Météo maritime')]]]],
+    parts: [[say('Saint-Laurent'), [['carte', say('Carte')], ['maree', say('Marée')], ['bouees', say('Bouées')], ['bulletins', say('Météo maritime')]]]],
     body: html`<main class="place river">
 <div class="whole">${search(say)}
 <div class="title"><div><h1>${say('Le Saint-Laurent')}</h1><p class="soft">${say('De Montréal au golfe')}</p></div></div></div>

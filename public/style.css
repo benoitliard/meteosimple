@@ -29,8 +29,9 @@ button:disabled { opacity: .5; cursor: default; }
 .icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .top, main, footer, .try, #soutien { max-width: 680px; margin: 0 auto; padding: 0 16px; }
 .top { display: flex; justify-content: space-between; align-items: center; padding-top: env(safe-area-inset-top); }
-.tongue { display: flex; align-items: center; gap: 6px; height: 44px; margin-inline-start: auto; padding: 0 10px; font-size: 16px; white-space: nowrap; }
-.tongue .icon { width: 20px; height: 20px; }
+/* La barre reste en haut. Son fond couvre toute la largeur, et une section visée s'arrête dessous. */
+.top { position: sticky; z-index: 3; top: 0; border-image: linear-gradient(var(--ground), var(--ground)) fill 0 / 0 / 0 100vmax; }
+html { scroll-padding-top: calc(48px + env(safe-area-inset-top)); }
 .burger { display: grid; place-items: center; width: 44px; height: 44px; margin-inline-end: -10px; }
 .brand { display: inline-flex; align-items: center; min-height: 48px; font-weight: 700; text-decoration: none; }
 h2 { margin: 0 0 10px; font-size: 22px; line-height: 1.2; }
@@ -46,21 +47,26 @@ main, .side, #here { display: grid; grid-template-columns: minmax(0, 1fr); align
 .drop [aria-current] { font-weight: 700; }
 .drop .icon { width: 20px; height: 20px; }
 .drop h2 { margin: 0; padding: 8px 12px 4px; font-size: 14px; font-weight: 400; color: var(--soft); }
-.drop ul + h2 { margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
 /* Menu : des groupes, sur deux colonnes. Un groupe vide disparaît. */
-#menu { width: min(380px, 100vw - 24px); }
-#menu a, .install summary { min-height: 42px; line-height: 1.2; }
+#menu { width: min(380px, 100vw - 24px); max-height: calc(100dvh - 58px - env(safe-area-inset-top)); }
+#menu a, .fold summary { min-height: 42px; line-height: 1.2; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; }
 .group { margin-top: 6px; border-top: 1px solid var(--line); }
+.first { display: grid; grid-template-columns: repeat(3, auto); margin-top: 6px; border-top: 1px solid var(--line); }
+/* La langue en premier : une personne qui ne lit pas le français la voit tout de suite. */
+.tongue { display: flex; align-items: center; gap: 4px; padding-inline-start: 12px; }
+.tongue .icon { color: var(--soft); }
+.tongue .langs { display: flex; flex-wrap: wrap; }
+#menu .tongue a { padding: 0 8px; }
 .group:not(:has(li:not([hidden]))) { display: none; }
 .group h2 { padding-bottom: 0; }
 .install details { margin-inline-start: 12px; }
 .drop small { display: block; font-size: 14px; font-weight: 400; color: var(--soft); }
-.install summary { display: flex; justify-content: space-between; align-items: center; min-height: 46px; padding: 0 12px; border-radius: 10px; cursor: pointer; list-style: none; }
-.install summary:hover { background: var(--ground); }
-.install summary::-webkit-details-marker { display: none; }
-.install summary::after { content: "+"; font-size: 22px; color: var(--soft); }
-.install[open] > summary::after, .install details[open] > summary::after { content: "–"; }
+.fold summary { display: flex; justify-content: space-between; align-items: center; min-height: 46px; padding: 0 12px; border-radius: 10px; cursor: pointer; list-style: none; }
+.fold summary:hover { background: var(--ground); }
+.fold summary::-webkit-details-marker { display: none; }
+.fold summary::after { content: "+"; font-size: 22px; color: var(--soft); }
+.fold[open] > summary::after, .fold details[open] > summary::after { content: "–"; }
 .install ol { margin: 0; padding-block: 0 10px; padding-inline: 32px 12px; font-size: 16px; }
 .install li + li { margin-top: 6px; }
 @media (display-mode: standalone) { .install { display: none; } } /* déjà installée */
@@ -261,8 +267,8 @@ footer p + p { margin-top: 8px; }
 
 /* Carte */
 /* La place de la carte est gardée : rien ne saute à son arrivée. Sans carte, un simple message suffit. */
-#carte { scroll-margin-top: 60px; }
 @media (scripting: enabled) { #carte:has(*) { min-height: calc(min(100vw, 680px) + 260px); } }
+#carte { scroll-margin-top: 60px; } /* le titre du bloc reste visible */
 #carte .here { padding-bottom: 8px; font-size: 20px; }
 .map-time { min-height: 1.3em; padding-top: 12px; font-size: 22px; line-height: 1.3; font-weight: 700; }
 .map-time + .soft { min-height: 1.4em; }
@@ -451,11 +457,11 @@ select.bird { min-height: 44px; margin: 12px 0 0; font-weight: 700; }
   #locate span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 
-/* Téléphone : une seule colonne, dans l'ordre d'intérêt : la météo, ce soir, la carte, le ski, la route, l'eau. */
+/* Téléphone : une seule colonne, dans l'ordre d'intérêt : la météo, la carte, ce soir, le ski, la route, l'eau. */
 @media (max-width: 999px) {
   .place:not(.river) > .side { display: contents; }
-  .place:not(.river) :is(#soir, #printemps) { order: 1; }
-  .place:not(.river) #cartes { order: 2; }
+  .place:not(.river) #cartes { order: 1; }
+  .place:not(.river) :is(#soir, #printemps) { order: 2; }
   .place:not(.river) #ski { order: 3; }
   .place:not(.river) :is(#pannes, #routes) { order: 4; }
   .place:not(.river) :is(#maree, #eau) { order: 5; }
