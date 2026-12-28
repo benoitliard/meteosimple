@@ -102,3 +102,14 @@ test('prochaines heures : la quantité devant, la probabilité en petit, et l’
   assert.ok(!without.includes('modèle HRDPS d’Environnement Canada. Neige'));
   assert.match(without, /Probabilité de précipitations\. L’heure du début est approximative/);
 });
+
+test('prochaines heures : une seule vue, avec la température, les quantités et le vent ; sans grand vide quand rien ne tombe', () => {
+  const at = Date.parse('2026-12-28T13:50:00Z') / 1000;
+  const hours = [0, 1].map((i) => ({ t: at + 600 + i * HOUR, temp: -3, sky: 'cloudy', kind: null, condition: 'Nuageux', chance: 0, wind: 20, gust: i ? 40 : null, feels: -9, direction: 'NE' }));
+  const city = { data: { issued: at - HOUR, now: null, hours, days: [{ day: { name: 'Lundi', amounts: [], uv: null, temp: 1, sky: 'cloudy', short: 'Nuageux', text: 'Nuageux.' } }], sunrise: null, sunset: null, normals: null }, at, failing: false };
+  const page = (pours) => cityPage(SAY.fr, 'https://x.ca', placeOf('baie-saint-paul'), city, null, at, null, null, null, null, null, pours);
+  const wet = page({ from: at + 600, snow: [0, 1.5], rain: [0, 0] });
+  for (const text of ['of-temp', '>−9°<', '>1,5 cm<', '<b>20</b> <small>km/h</small>', '>NE<', '>raf. 40<']) assert.ok(wet.includes(text), text);
+  assert.ok(!wet.includes('name="mesure"') && !wet.includes('panel dry'));
+  for (const pours of [null, { from: at + 600, snow: [0, 0], rain: [0, 0] }]) assert.ok(page(pours).includes('panel dry'));
+});

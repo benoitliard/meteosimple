@@ -23,10 +23,10 @@ function curve(values: Values, y: (v: number) => number): string {
 const canvas = (kind: string, count: number, body: Html, height = HEIGHT) => html`<svg class="chart of-${kind}" width="${count * COLUMN}" height="${height}" viewBox="0 0 ${count * COLUMN} ${height}" aria-hidden="true">${body}</svg>`;
 const label = (i: number, y: number, text: string, kind = '') => html`<text class="${kind}" x="${xAt(i)}" y="${at(y)}">${text}</text>`;
 
-/** Une mesure en trait plein ; une seconde en pointillé (ressenti, rafales), écrite du côté libre. */
-export function lines(kind: string, main: Values, second: Values, show: (v: number) => string, floor?: number): Html {
+/** Une mesure en trait plein ; une seconde en pointillé (ressenti), écrite du côté libre. */
+export function lines(kind: string, main: Values, second: Values, show: (v: number) => string): Html {
   const all = [...main, ...second].filter((v) => v !== null);
-  const low = Math.min(...all, floor ?? Infinity);
+  const low = Math.min(...all);
   const range = Math.max(Math.max(...all) - low, 6); // une variation de 1 degré ne doit pas ressembler à une falaise
   const y = (v: number) => BOTTOM - ((v - low) / range) * (BOTTOM - TOP);
   const write = (values: Values, others: Values, soft: string) => values.map((v, i) => {
@@ -37,26 +37,30 @@ export function lines(kind: string, main: Values, second: Values, show: (v: numb
   return canvas(kind, main.length, html`<path class="second" d="${curve(second, y)}"/><path d="${curve(main, y)}"/>${write(second, main, 'soft')}${write(main, second, '')}`);
 }
 
-export function bars(kind: string, values: Values, show: (v: number) => string): Html {
-  return canvas(kind, values.length, html`${values.map((v, i) => {
+/** Zone des barres, sous la courbe : deux lignes de chiffres, puis la barre. Sans rien à dessiner, seule la probabilité reste. */
+const zone = (dry: boolean) => (dry ? [4, 4] as const : [36, 84] as const);
+
+export function bars(kind: string, values: Values, show: (v: number) => string, dry: boolean): Html {
+  const [top, floor] = zone(dry);
+  return canvas(kind, values.length, html`<path class="rail" d="M0 ${floor + 0.5}H${values.length * COLUMN}"/>${values.map((v, i) => {
     if (v === null) return null;
-    const height = Math.max(2, (v / 100) * (BOTTOM + 14 - TOP));
-    return html`<rect class="${v < 40 && 'faint'}" x="${xAt(i) - 16}" y="${at(BOTTOM + 14 - height)}" width="32" height="${at(height)}" rx="3"/>${label(i, BOTTOM + 14 - height - 7, show(v))}`;
-  })}`);
+    const height = (v / 100) * (floor - top);
+    return html`${height > 0 && html`<rect class="${v < 40 && 'faint'}" x="${xAt(i) - 16}" y="${at(floor - height)}" width="32" height="${at(height)}" rx="3"/>`}${label(i, floor + 19, show(v), 'soft')}`;
+  })}`, floor + 26);
 }
 
 /** Quantité de chaque heure : la neige sur la pluie, à la même échelle (1 cm de neige vaut environ 1 mm d'eau). La probabilité reste en petit, sous la barre. */
-export function pours(kind: string, values: (Pour | null)[], chances: Values, show: (pour: Pour) => string[], percent: (v: number) => string): Html {
-  const [top, floor] = [36, 112];
+export function pours(kind: string, values: (Pour | null)[], chances: Values, show: (pour: Pour) => string[], percent: (v: number) => string, dry: boolean): Html {
+  const [top, floor] = zone(dry);
   const most = Math.max(2, ...values.map((one) => (one ? one.snow + one.rain : 0))); // une petite quantité garde une petite barre
-  const tall = (v: number) => (v ? Math.max(2, v / most * (floor - top)) : 0);
+  const tall = (v: number) => (v && !dry ? Math.max(2, v / most * (floor - top)) : 0);
   return canvas(kind, values.length, html`<path class="rail" d="M0 ${floor + 0.5}H${values.length * COLUMN}"/>${values.map((one, i) => {
     const [rain, snow] = [tall(one?.rain ?? 0), tall(one?.snow ?? 0)];
-    const words = one ? show(one) : ['–'];
+    const words = one ? show(one) : dry ? [] : ['–'];
     const chance = chances[i] ?? null;
     const bar = (name: string, y: number, height: number) => height > 0 && html`<rect class="${name}" x="${xAt(i) - 16}" y="${at(y)}" width="32" height="${at(height)}" rx="3"/>`;
     return html`${bar('rain', floor - rain, rain)}${bar('snow', floor - rain - snow, snow)}${words.map((text, row) => label(i, floor - rain - snow - 6 - (words.length - 1 - row) * 15, text))}${chance !== null && label(i, floor + 19, percent(chance), 'soft')}`;
-  })}`, 138);
+  })}`, floor + 26);
 }
 
 /** Écart du jour, placé dans l'écart de toute la semaine. */

@@ -365,12 +365,10 @@ function aheadText(say: Say, ahead: NonNullable<ReturnType<typeof outlook>>, tim
   return then ? say('{start}, puis {then} {around}.', { start, then: say(then), around: time.around(change) }) : say('{start}, {until}.', { start, until: time.until(change) });
 }
 
-const VIEWS = [['temp', 'Température'], ['rain', 'Précipitations'], ['wind', 'Vent']] as const;
 /** Une seule mesure à la fois. Le choix se fait en CSS : il marche sans JavaScript. Le temps va de gauche à droite dans toutes les langues. */
 function hoursBlock(say: Say, hours: Hour[], time: Clock, pours: Pours | null): Html {
   const plain = (v: number) => say.number(v);
   const feels = hours.some(({ feels: v }) => v !== null);
-  const gusts = hours.some(({ gust }) => gust !== null);
   const fallen = hours.map(({ t }) => pourAt(pours, t));
   const known = fallen.some((one) => one !== null);
   const size = (v: number) => say.number(v, v < 9.95 ? 1 : 0);
@@ -380,15 +378,15 @@ function hoursBlock(say: Say, hours: Hour[], time: Clock, pours: Pours | null): 
     condition && say.label(condition), say(Math.abs(temp) >= 2 ? '{v} degrés' : '{v} degré', { v: plain(temp) }), felt !== null && say('ressenti {v}', { v: plain(felt) }), chance !== null && say('{v} de probabilité de précipitations', { v: say.percent(chance) }), spoken(fallen[i] ?? null),
     wind !== null && `${say('vent {v} km/h', { v: plain(wind) })} ${say.direction(direction)}`.trim(), gust !== null && say('rafales {v}', { v: plain(gust) }),
   ].filter(Boolean).join(say(', '));
-  return html`<section id="heures" class="hourly panel"><h2>${say('Prochaines heures')}</h2>
-<div class="views" role="radiogroup" aria-label="${say('Mesure affichée')}">${VIEWS.map(([id, name], i) => html`<label><input class="sr" type="radio" name="mesure" value="${id}"${i === 0 && ' checked'}><span>${say(name)}</span></label>`)}</div>
-<div class="hours" dir="ltr" tabindex="0" role="region" aria-label="${say('Prochaines heures')}"><ul>${hours.map((hour, i) => html`<li><span class="soft">${time.hour(hour.t)}</span>${icon(hour.sky)}<span class="sr">${words(hour, i)}</span><span class="from" aria-hidden="true">${say.direction(hour.direction)}</span></li>`)}</ul>
+  const chances = hours.map(({ chance }) => chance);
+  const dry = known ? !fallen.some((one) => one && sizes(one).length) : !chances.some(Boolean); // rien à dessiner : pas de grand vide
+  const blowing = ({ wind, gust, direction }: Hour) => wind !== null && html`<span class="blow" aria-hidden="true"><span><b>${plain(wind)}</b> <small>${say('{v} km/h', { v: '' }).trim()}</small></span><span>${say.direction(direction)}</span>${gust !== null && html`<span dir="auto">${say('raf. {v}', { v: plain(gust) })}</span>`}</span>`;
+  return html`<section id="heures" class="hourly panel${dry && ' dry'}"><h2>${say('Prochaines heures')}</h2>
+<div class="hours" dir="ltr" tabindex="0" role="region" aria-label="${say('Prochaines heures')}"><ul>${hours.map((hour, i) => html`<li><span class="soft">${time.hour(hour.t)}</span>${icon(hour.sky)}<span class="sr">${words(hour, i)}</span>${blowing(hour)}</li>`)}</ul>
 ${lines('temp', hours.map(({ temp }) => temp), hours.map((hour) => hour.feels), say.degrees)}
-${known ? drawPours('rain', fallen, hours.map(({ chance }) => chance), sizes, say.percent) : bars('rain', hours.map(({ chance }) => chance), say.percent)}
-${lines('wind', hours.map(({ wind }) => wind), hours.map(({ gust }) => gust), plain, 0)}</div>
-<p class="key soft small of-temp">${say(feels ? 'En pointillé : température ressentie, calculée avec le vent quand Environnement Canada ne la donne pas.' : 'Température de l’air.')}</p>
-<p class="key soft small of-rain">${say(known ? 'Quantité tombée en une heure : estimation du modèle HRDPS d’Environnement Canada. Neige en cm ; pluie, verglas et grésil en mm. En petit : probabilité du bulletin officiel, où l’heure du début est approximative.' : 'Probabilité de précipitations. L’heure du début est approximative.')}</p>
-<p class="key soft small of-wind">${say(gusts ? 'Vent en km/h. En pointillé : rafales.' : 'Vent en km/h.')}</p></section>`;
+${known ? drawPours('rain', fallen, chances, sizes, say.percent, dry) : bars('rain', chances, say.percent, dry)}</div>
+<p class="key soft small">${say(feels ? 'En pointillé : température ressentie, calculée avec le vent quand Environnement Canada ne la donne pas.' : 'Température de l’air.')}</p>
+<p class="key soft small">${say(known ? 'Quantité tombée en une heure : estimation du modèle HRDPS d’Environnement Canada. Neige en cm ; pluie, verglas et grésil en mm. En petit : probabilité du bulletin officiel, où l’heure du début est approximative.' : 'Probabilité de précipitations. L’heure du début est approximative.')}</p></section>`;
 }
 
 /** Prévisions, ou l'aveu qu'il n'y en a pas de récentes. */

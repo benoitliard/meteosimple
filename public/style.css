@@ -169,11 +169,11 @@ footer p + p { margin-top: 8px; }
 
 /* Prochaines heures : une mesure à la fois */
 /* Des div, pas des fieldset : un fieldset prend la largeur de tout son contenu et ses derniers onglets sont coupés. */
-.views, .layers { display: flex; gap: 2px; margin-inline: -4px; padding: 3px; background: var(--ground); border: 0; border-radius: 13px; overflow-x: auto; scrollbar-width: none; }
-:is(.views, .layers) label { position: relative; flex: 1 0 auto; }
-:is(.views, .layers) span { display: flex; justify-content: center; align-items: center; min-height: 40px; padding: 0 10px; color: var(--soft); border-radius: 10px; cursor: pointer; }
-:is(.views, .layers) :checked + span { color: var(--ink); font-weight: 700; background: var(--page); }
-:is(.views, .layers) :focus-visible + span { outline: 2px solid var(--water); outline-offset: -2px; }
+.layers { display: flex; gap: 2px; margin-inline: -4px; padding: 3px; background: var(--ground); border: 0; border-radius: 13px; overflow-x: auto; scrollbar-width: none; }
+.layers label { position: relative; flex: 1 0 auto; }
+.layers span { display: flex; justify-content: center; align-items: center; min-height: 40px; padding: 0 10px; color: var(--soft); border-radius: 10px; cursor: pointer; }
+.layers :checked + span { color: var(--ink); font-weight: 700; background: var(--page); }
+.layers :focus-visible + span { outline: 2px solid var(--water); outline-offset: -2px; }
 .hours { position: relative; margin: 0 -20px; padding: 14px 20px 8px; overflow-x: auto; scrollbar-width: thin; }
 /* Le bord estompé dit que la bande continue. */
 .hourly { position: relative; }
@@ -189,7 +189,6 @@ footer p + p { margin-top: 8px; }
 @media (hover: none) { .slide { display: none; } }
 .hours ul { display: flex; }
 .hours li { position: relative; flex: 0 0 56px; display: grid; justify-items: center; align-content: start; gap: 5px; height: 212px; }
-.hours .from { position: absolute; bottom: 4px; font-size: 14px; color: var(--soft); }
 .chart { position: absolute; top: 72px; left: 20px; }
 .chart path { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
 .chart .second { stroke: var(--soft); stroke-width: 1.5; stroke-dasharray: 2 5; }
@@ -200,10 +199,14 @@ footer p + p { margin-top: 8px; }
 .chart.of-rain text { font-size: 14px; font-weight: 400; }
 .chart.of-rain .rail { stroke: var(--soft); stroke-width: 1; opacity: .35; }
 .chart.of-rain .snow { fill: var(--shore); }
-.hourly:has([value=temp]:checked) :is(.chart, .key, .from):not(.of-temp),
-.hourly:has([value=rain]:checked) :is(.chart, .key, .from):not(.of-rain),
-.hourly:has([value=wind]:checked) :is(.chart, .key):not(.of-wind) { display: none; }
-.hourly:has([value=temp]:checked) .hours li { height: 190px; }
+/* Une seule bande : température, puis précipitations, puis vent. */
+#heures .hours li { height: 356px; }
+#heures.dry .hours li { height: 276px; }
+#heures .of-rain { top: 184px; }
+.hours .blow { position: absolute; top: 300px; display: grid; justify-items: center; font-size: 13px; line-height: 18px; white-space: nowrap; color: var(--soft); }
+.dry .hours .blow { top: 220px; }
+.hours .blow b { font-size: 16px; color: var(--ink); }
+.hours .blow small { font-size: 11px; }
 .pressure { margin: 8px 0; font-size: 13px; }
 .pressure svg { display: block; width: 100%; height: 90px; margin: 2px 0; }
 .pressure path { fill: none; stroke: var(--water); stroke-width: 2.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
@@ -454,7 +457,7 @@ select.bird { min-height: 44px; margin: 12px 0 0; font-weight: 700; }
   .hours, .map-box { margin-inline: -16px; }
   .hours { padding-inline: 16px; }
   .chart { left: 16px; }
-  :is(.views, .layers) span { padding: 0 8px; font-size: 16px; }
+  .layers span { padding: 0 8px; font-size: 16px; }
   .days summary { grid-template-columns: 82px 24px 1fr 36px 36px; gap: 8px; }
   #locate span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
