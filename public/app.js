@@ -129,7 +129,7 @@ if (locate && navigator.geolocation) {
 const ROUNDS = [2_500, 6_000, 30_000]; // ms d'attente au serveur
 const patient = (round) => ({ headers: { 'x-attendre': String(ROUNDS[round]) }, cache: 'reload', signal: AbortSignal.timeout(ROUNDS[round] + 10_000) });
 // Ces éléments ne dépendent d'aucune source, ou se remplissent seuls : ils restent en place.
-const STAY = '.search, .title, .intro, .whole, h1, h2, #quatorze, #derniers, #soir, #printemps, #curieux, #cartes, #ski, #pannes, #maree, #bouees, #autour, :has(> #carte)';
+const STAY = '.search, .title, .intro, .whole, h1, h2, #quatorze, #derniers, #soir, #coulee, #printemps, #curieux, #cartes, #ski, #pannes, #maree, #bouees, #autour, :has(> #carte)';
 /** Remplace les enfants de `live` par ceux de `next`, sauf STAY, sans changer l'ordre. Un élément pareil reste en place, ouvert s'il l'était. */
 function merge(live, next) {
   const stay = [...live.children].filter((child) => child.matches(STAY));
@@ -438,6 +438,7 @@ function watchSections() {
   if (fortnight) nearScreen(fortnight, () => fill(fortnight, `quatorze/${fortnight.dataset.slug}`, tr('La tendance est indisponible pour le moment.')).then(slideHours));
   later('past', 'derniers', tr('Les derniers jours sont indisponibles pour le moment.'));
   later('night', 'soir', tr('Le ciel de cette nuit est indisponible pour le moment.'));
+  later('sap', 'coulee', tr('L’estimation de la coulée est indisponible pour le moment.'));
   later('outages', 'pannes', tr('Impossible de vérifier les pannes pour le moment.'));
   later('slopes', 'ski', tr('La météo des montagnes est indisponible pour le moment.'));
   const signs = $('signs');

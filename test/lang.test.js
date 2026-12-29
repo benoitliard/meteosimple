@@ -52,7 +52,7 @@ test('dictionnaires : trois traductions par texte, avec les mêmes trous', () =>
 });
 
 test('dictionnaires : aucun texte du code n’y manque', () => {
-  const server = ['pages.ts', 'index.ts', 'map.ts', 'lang.ts', 'curious.ts', 'night.ts', 'ski.ts'].flatMap((name) => ['say', 'say\\.rich', 'fold'].flatMap((call) => textsOf(file('src', name), call)));
+  const server = ['pages.ts', 'index.ts', 'map.ts', 'lang.ts', 'curious.ts', 'night.ts', 'ski.ts', 'fortnight.ts'].flatMap((name) => ['say', 'say\\.rich', 'fold'].flatMap((call) => textsOf(file('src', name), call)));
   const browser = ['app.js', 'map.js', 'basemap.js', 'camera.js'].flatMap((name) => textsOf(file('public', name), 'tr'));
   assert.ok(server.length > 150 && browser.length > 70, `${server.length} et ${browser.length}`);
   assert.deepEqual(server.filter((text) => text && !Object.hasOwn(SERVER, text)), []);

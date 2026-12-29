@@ -12,7 +12,7 @@ import type { NightSky } from './night.ts';
 import { collectRuns, runsOf } from './runs.ts';
 import { MOUNTAINS, SKI_PATH, skiBlock, skiHour, skiMarks, skiSteps } from './ski.ts';
 import type { Ski } from './ski.ts';
-import { NAMES as TRENDS, RUNS_URL, daysOf, fortnightBlock, parseMidnight, readTrend, trendUrl } from './fortnight.ts';
+import { NAMES as TRENDS, RUNS_URL, daysOf, fortnightBlock, parseMidnight, readTrend, sapBlock, trendUrl } from './fortnight.ts';
 import type { Layer, Trend } from './fortnight.ts';
 import { windAt } from '../public/wind.js';
 import { CHARGERS_URL, gasUrl, parseChargers, parseGas } from './energy.ts';
@@ -507,6 +507,13 @@ async function route(request: Request, env: Env, ctx: Asker): Promise<Response> 
     const [city, trend, falls] = await Promise.all([orNull(readCity(ctx, place.station, say)), readFortnight(ctx, place), orNull(readFalls(soon, place))]);
     const block = fortnightBlock(say, place, city?.data ?? null, trend, seconds(), falls);
     return block ? partial(json(block.text, 200, 600), soon) : json({ error: 'Tendance absente.' }, 503);
+  }
+  if (pathname.startsWith('/api/coulee/')) {
+    const place = placeOf(pathname.slice('/api/coulee/'.length));
+    if (!place) return json({ error: 'Lieu inconnu.' }, 404);
+    const [city, trend] = await Promise.all([orNull(readCity(ctx, place.station, say)), orNull(readFortnight(ctx, place))]); // l'un des deux suffit
+    const block = sapBlock(say, place, city?.data ?? null, trend, seconds());
+    return block ? json(block.text, 200, 600) : json({ error: 'Prévision absente.' }, 503);
   }
   if (pathname.startsWith('/api/curieux/')) {
     const place = placeOf(pathname.slice('/api/curieux/'.length));

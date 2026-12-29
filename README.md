@@ -20,6 +20,8 @@ En ligne : **[meteosimple.org](https://meteosimple.org)**
 - **Carte à onglets :** radar avec la prochaine heure, satellite et foudre, neige à venir jusqu'à 10 jours, montagnes de ski en saison, température, nuages et vent prévus, chances d'aurores dans l'heure qui vient, ciel noir (pollution lumineuse), circulation (avec le prix de l'essence et les bornes de recharge, à cocher), pannes d'électricité, séismes, cours d'eau avec les courants du Saint-Laurent, feux et fumée, et oiseaux. Un bouton l'agrandit à toute la fenêtre. L'onglet « Feux et fumée » réunit la fumée prévue près du sol, les foyers vus par satellite et les interdictions du Québec.
 - **Oiseaux :** où et quand dix-neuf espèces passent au Québec, par demi-mois. La liste suit la période et l'endroit choisis : elle retire les espèces presque jamais notées. C'est une moyenne de 2021 à 2025, pas un suivi en direct.
 - **Langues autochtones, à l'essai :** `/atj` (atikamekw) et `/iu` (inuktitut) traduisent une trentaine de mots chacun, tirés de sources libres. Personne qui parle la langue ne les a encore relus : corrige-les dans `public/drafts.js` ou par une [issue](https://github.com/benoitliard/meteosimple/issues/new). Le cri et l'innu attendent des mots qu'on a le droit d'utiliser.
+- **Motoneige :** du 1er décembre au 15 avril, un onglet de la carte montre les sentiers Trans-Québec, régionaux et locaux, avec leur numéro et leur club. Le site ne sait pas s'ils sont ouverts : un lien mène à la carte de la FCMQ.
+- **Coulée des érables :** du 15 février au 30 avril, une section estime les jours de coulée d'ici 7 jours, selon le gel de la nuit et la chaleur du jour. C'est notre estimation, pas une mesure.
 - **Printemps :** du 15 mars au 30 juin, une section et un onglet de la carte disent quand treize fleurs et animaux paraissent près d'ici. C'est une moyenne de 2021 à 2026, par demi-mois et par case d'environ 55 km : aucun lieu précis.
 - **Séismes :** onglet « Séismes » de la carte, 30 derniers jours au Québec et autour, selon Séismes Canada. Les dynamitages et les événements miniers y ont leur couleur. Le navigateur lit la liste directement à la source, seulement à l'ouverture de l'onglet.
 - **Pannes d'électricité :** pannes en cours à moins de 15 km et onglet « Pannes » de la carte : clients touchés, début, retour prévu et cause, selon Hydro-Québec. Un avertissement paraît dans les villes qui ont leur propre réseau. Une liste de plus d'une heure n'est pas montrée.
@@ -78,6 +80,7 @@ Le site répond sur <http://localhost:8790>. Aucune clé d'API n'est nécessaire
 | `npm test` | Lance les tests, sans appel réseau |
 | `npm run spring` | Refait la moyenne des signes du printemps, `public/printemps.json`, une fois par an |
 | `python3 scripts/ciel.py lumieres.tif` | Refait la carte du ciel noir, `public/ciel.json` et `src/ciel-villes.json`, une fois par an |
+| `node scripts/trails.js public/motoneige.json` | Refait les sentiers de motoneige, une fois par an, en novembre. Copier ensuite le fichier dans Météo BSP |
 | `python3 scripts/depth.py` | Refait la carte des profondeurs du fleuve, `public/profondeur.json`, une fois par an |
 | `npm run birds` | Refait la moyenne des oiseaux, `public/oiseaux.json`, une fois par an |
 | `npm run places` | Refait la liste des lieux, `public/places.json` |
@@ -98,7 +101,8 @@ Un Worker Cloudflare lit les sources, en garde une copie partagée et rend les p
 | `src/lang.ts`, `texts.ts`, `labels.ts` | Langues : heures et nombres, phrases, libellés du ciel et des routes |
 | `public/app.js` | Recherche, position, favoris |
 | `public/map.js`, `basemap.js` | Carte à onglets |
-| `public/birds.js`, `quakes.js`, `buoys.js` | Oiseaux, séismes et bouées, lus par le navigateur |
+| `public/birds.js`, `quakes.js`, `buoys.js`, `trails.js` | Oiseaux, séismes, bouées et sentiers de motoneige, lus par le navigateur |
+| `public/sap.js` | Seuils et saison de la coulée des érables |
 | `public/lang.js`, `texts.js`, `words.js` | Langues dans le navigateur |
 | `test/` | Tests |
 
@@ -158,6 +162,8 @@ En local, remplace `--remote` par `--local`. Les mesures à l'heure restent un a
 | Signes du printemps | [iNaturalist Research-grade Observations](https://doi.org/10.15468/ab3s5x), par GBIF, données simplifiées | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/deed.fr) |
 | Observations d'oiseaux | [EOD – eBird Observation Dataset](https://doi.org/10.15468/aomfnb), Cornell Lab of Ornithology, par GBIF, données simplifiées | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Fond de carte | [Natural Earth](https://www.naturalearthdata.com) | Domaine public |
+| Sentiers de motoneige | [AQréseau+](https://www.donneesquebec.ca/recherche/dataset/adresses-quebec), gouvernement du Québec, licence CC-BY 4.0, tracés simplifiés par `scripts/trails.js` |
+| Coulée des érables | Seuils d'après Skinner, Chabot et DeGaetano, 2010 |
 | Rivage du Québec | Adapté de Statistique Canada, [Limites des provinces, 2021](https://www12.statcan.gc.ca/census-recensement/2021/geo/sip-pis/boundary-limites/index2021-fra.cfm?year=21), par `scripts/land.py`. Ce n'est pas une approbation de sa part | [Licence ouverte de Statistique Canada](https://www.statcan.gc.ca/fr/reference/licence) |
 | Carte interactive | [MapLibre GL JS](https://maplibre.org) | [BSD-3-Clause](public/maplibre-LICENSE.txt) |
 | Serveur MCP | [@modelcontextprotocol/server](https://github.com/modelcontextprotocol/typescript-sdk) et [Zod](https://zod.dev) | Apache-2.0 et MIT |

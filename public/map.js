@@ -15,6 +15,7 @@ import { SNOW, SNOW_BYTES, SOME, snowAt, snowColors } from './snow.js';
 import { CLOUD_LEVELS, SKY, SKY_BYTES, skyAt, skyColors } from './sky.js';
 import { SMOKE_BYTES, SMOKE_LEVELS, SMOKE_SCALE, isInside, kmBetween, smokeAt, smokeColors } from './smoke.js';
 import { SIGNS, WEEKS, bestDays, isSpring, oneIn as signIn, parseSpring, signAt, signsAt } from './spring.js';
+import { TRAIL_STATE, isSledSeason, nearestTrail, parseTrails, trailMarks } from './trails.js';
 import { GRID_BYTES, SCALE, fromOf, windAt, windColors } from './wind.js';
 
 const GRID = { west: -9_000_000, north: 7_100_000, size: 700_000, columns: 4, rows: 3 }; // mêmes valeurs dans src/radar.ts
@@ -30,7 +31,7 @@ const STEP = 500; // ms par image
 const FADE = 250;
 const PAUSE = 1500;
 const HOUR = 3600;
-const LAYERS = [['radar', 'Radar'], ['satellite', 'Satellite et foudre'], ['wind', 'Vent'], ['nuages', 'Nuages'], ['temperature', 'Température'], ['neige', 'Neige'], ['aurores', 'Aurores'], ['ciel', 'Ciel noir'], ['ski', 'Ski'], ['roads', 'Circulation'], ['pannes', 'Pannes'], ['seismes', 'Séismes'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée'], ['printemps', 'Printemps'], ['oiseaux', 'Oiseaux']];
+const LAYERS = [['radar', 'Radar'], ['satellite', 'Satellite et foudre'], ['wind', 'Vent'], ['nuages', 'Nuages'], ['temperature', 'Température'], ['neige', 'Neige'], ['aurores', 'Aurores'], ['ciel', 'Ciel noir'], ['ski', 'Ski'], ['motoneige', 'Motoneige'], ['roads', 'Circulation'], ['pannes', 'Pannes'], ['seismes', 'Séismes'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée'], ['printemps', 'Printemps'], ['oiseaux', 'Oiseaux']];
 const RIVER_LAYERS = [['vagues', 'Vagues'], ['courants', 'Courants'], ['glaces', 'Glaces'], ['eau', 'Eau'], ['wind', 'Vent'], ['profondeur', 'Profondeur']];
 const RIVER_LIMITS = [-74.6, 45, SEA.box[2], 51.5];
 /** Du moins au plus : [à partir de (%), mots]. */
@@ -58,6 +59,7 @@ const LEGENDS = {
   smoke: [['foyer vu par satellite', 'fire'], ['feux à ciel ouvert interdits', 'ban-open'], ['accès à la forêt interdit', 'ban-access']],
   satellite: [['éclairs des 10 dernières minutes', 'flash']],
   ski: [],
+  motoneige: [['sentier Trans-Québec', 'trail-tq'], ['sentier régional', 'trail-regional'], ['sentier local', 'trail-local']],
   seismes: [['séisme : plus le point est gros, plus il est fort', 'quake'], ['dynamitage ou mine', 'blast']],
   pannes: [['panne : plus le point est gros, plus elle touche de clients', 'outage']],
   charger: [['borne rapide', 'plug-fast'], ['borne de niveau 2', 'plug-slow']],
@@ -226,7 +228,7 @@ function openSheet(marks) {
     }
     if (more) row.append(node('p', { class: 'soft' }, more));
     if (kind === 'gas' || kind === 'charger' || kind === 'hill') row.append(node('p', {}, node('a', { class: 'go', href: routeTo([east, north]), target: '_blank', rel: 'noopener', 'aria-label': `${tr('Itinéraire')} – ${head}` }, tr('Itinéraire'))));
-    const link = kind === 'camera' ? [cameraPage(id), tr('Voir chez Québec 511')] : url ? [url, kind === 'hill' ? tr('Pistes et remontées : site de la montagne') : tr('Voir sur Vigilance')] : null;
+    const link = kind === 'camera' ? [cameraPage(id), tr('Voir chez Québec 511')] : url ? [url, kind === 'hill' ? tr('Pistes et remontées : site de la montagne') : kind === 'trail' ? tr('Ouvert ou fermé ? Carte de la FCMQ') : tr('Voir sur Vigilance')] : null;
     if (link && !(crowd && kind === 'camera')) row.append(node('p', {}, node('a', { href: link[0], rel: 'noopener' }, link[1])));
     return row;
   });
@@ -251,7 +253,7 @@ export function start(section) {
   const radar = createRadar(x, y, slug);
   const river = section.dataset.view === 'river'; // page du fleuve : d'autres couches, et une vue plus large
   const north = lat > NO_RADAR; // ni radar, ni routes, ni montagnes de ski : ces onglets seraient toujours vides
-  const layers = river ? RIVER_LAYERS : LAYERS.filter(([key]) => (key !== 'ski' || 'ski' in section.dataset) && (key !== 'printemps' || isSpring(new Date())) && !(north && ['radar', 'roads', 'ski'].includes(key))); // le ski a sa saison
+  const layers = river ? RIVER_LAYERS : LAYERS.filter(([key]) => (key !== 'ski' || 'ski' in section.dataset) && (key !== 'printemps' || isSpring(new Date())) && (key !== 'motoneige' || isSledSeason(new Date())) && !(north && ['radar', 'roads', 'ski', 'motoneige'].includes(key))); // le ski a sa saison
   const first = river ? RIVER : WIDE;
   const limits = river ? RIVER_LIMITS : [LAND.west, LAND.south, LAND.east, LAND.north];
   /** Vue de `size` m autour du lieu, glissée au besoin pour rester dans les limites. */
@@ -745,6 +747,11 @@ export function start(section) {
     text: km === null ? town : shown(tr('À {km} km de : {town}', { km, town })),
     more: shown([tr('{date} à {time}.', { date: quakeDay(t), time: clockOf(t) }), !human && depth > 0 && tr('Profondeur : {km} km.', { km: Math.max(1, Math.round(depth)) }), felt && tr('Des gens l’ont ressenti.')].filter(Boolean).join(' ')),
   } });
+  const trailName = ({ kind, number }) => (kind === 'tq' ? tr('Sentier Trans-Québec {n}', { n: number }) : kind === 'regional' ? tr('Sentier régional {n}', { n: number }) : tr('Sentier local'));
+  const readTrails = once(async () => {
+    const { trails } = parseTrails(await get('/motoneige.json?v=1'));
+    return { nearest: nearestTrail(trails, [lon, lat]), marks: trailMarks(trails, (trail) => ({ head: trailName(trail), ...(trail.club && { text: trail.club, of: 'fr' }), url: TRAIL_STATE })) };
+  });
   const readOutages = lasting(() => get(`${base}/api/pannes`));
   const readRoads = lasting(() => get(`${base}/api/routes`));
   const readWater = lasting(() => get(`${base}/api/eau`));
@@ -830,6 +837,15 @@ export function start(section) {
         basemap.map.getCanvas().setAttribute('aria-label', tr('Carte des montagnes de ski autour de {name}', { name }));
         return true;
       }
+      if (mode === 'motoneige') {
+        const { nearest: { km }, marks } = await wait(readTrails());
+        if (mine !== turn || ended) return false;
+        basemap.setMarks(marks);
+        time.textContent = tr('Tracé des sentiers, ouverts ou non');
+        status.textContent = shown(`${km < 1 ? tr('Un sentier passe à moins de 1 km.') : tr('Le sentier le plus proche est à {km} km.', { km: Math.round(km).toLocaleString(locale) })} ${tr('Touche un sentier pour voir son club.')}`);
+        basemap.map.getCanvas().setAttribute('aria-label', tr('Carte des sentiers de motoneige autour de {name}', { name }));
+        return true;
+      }
       if (mode === 'seismes') {
         const { t, list } = await wait(readQuakes());
         if (mine !== turn || ended) return false;
@@ -878,7 +894,7 @@ export function start(section) {
       basemap.map.getCanvas().setAttribute('aria-label', tr(mode === 'roads' ? 'Carte des routes autour de {name}' : 'Carte des cours d’eau autour de {name}', { name }));
       return true;
     } catch (error) {
-      if (mine === turn && !ended) failed(error, line?.failure ?? (mode === 'ski' ? tr('La météo des montagnes est indisponible pour le moment.') : mode === 'seismes' ? tr('Les séismes ne se chargent pas.') : mode === 'pannes' ? tr('Impossible de vérifier les pannes pour le moment.') : mode === 'roads' ? tr('L’état des routes ne se charge pas.') : tr('Les cours d’eau ne se chargent pas.')));
+      if (mine === turn && !ended) failed(error, line?.failure ?? (mode === 'ski' ? tr('La météo des montagnes est indisponible pour le moment.') : mode === 'motoneige' ? tr('Les sentiers de motoneige ne se chargent pas.') : mode === 'seismes' ? tr('Les séismes ne se chargent pas.') : mode === 'pannes' ? tr('Impossible de vérifier les pannes pour le moment.') : mode === 'roads' ? tr('L’état des routes ne se charge pas.') : tr('Les cours d’eau ne se chargent pas.')));
       return false;
     }
   }
@@ -919,7 +935,7 @@ export function start(section) {
 
   /** Seulement sur demande : changer d'onglet garde la place et le zoom. Le radar se lit de loin, une route de près. */
   function fit() {
-    const reach = { roads: CLOSE, water: WATER, ski: WATER, pannes: WATER, seismes: WATER, smoke: SMOKY, oiseaux: SMOKY, printemps: SMOKY, aurores: SMOKY }[mode] ?? first;
+    const reach = { roads: CLOSE, water: WATER, ski: WATER, motoneige: WATER, pannes: WATER, seismes: WATER, smoke: SMOKY, oiseaux: SMOKY, printemps: SMOKY, aurores: SMOKY }[mode] ?? first;
     basemap?.map.fitBounds(around(reach), { duration: still.matches ? 0 : 600 });
   }
   /** Barre de couleurs et ses repères. */
@@ -970,6 +986,7 @@ export function start(section) {
       smoke: [`${tr('Fumée des feux de forêt près du sol, prévue par Environnement Canada. Touche la carte pour lire un autre endroit. Les foyers datent de deux jours au plus, et les nuages en cachent.')} ${tr('Ta municipalité peut avoir ses propres règles. Avant de faire un feu, vérifie :')} `, node('a', { href: 'https://sopfeu.qc.ca/', rel: 'noopener' }, 'SOPFEU'), '. ', `${tr('Selon la SOPFEU :')} `, node('a', { href: 'https://sopfeu.qc.ca/prevention/danger-incendie/', rel: 'noopener' }, tr('danger d’incendie')), tr(', '), node('a', { href: 'https://sopfeu.qc.ca/carte/', rel: 'noopener' }, tr('feux en cours')), '.'],
       satellite: [tr('Nuages vus par le satellite GOES-Est. Bleu, puis jaune : des sommets très froids, donc très hauts. La nuit, l’image vient de la chaleur des nuages. Foudre : réseau canadien de détection.')],
       ski: [`${tr('Ligne blanche : la neige tombée en 24 h, selon la station. Un tiret : la station ne le dit pas. Lignes bleues : le total prévu par Environnement Canada, à partir de maintenant. Un point bleu est une montagne : approche la carte pour voir sa boîte.')} ${tr('Nous prenons les pistes ouvertes, la neige tombée et la couverture sur le site des stations qui permettent la lecture automatique.')} `, node('a', { href: `${base}/ski` }, tr('Toutes les montagnes de ski')), '.'],
+      motoneige: [`${tr('La carte ne dit pas si un sentier est ouvert, ni s’il est entretenu. Avant de partir, vérifie auprès du club ou de la fédération :')} `, node('a', { href: TRAIL_STATE, rel: 'noopener' }, tr('carte de la FCMQ')), `. ${tr('Sur un téléphone, elle mène à une application payante.')} ${tr('Source : AQréseau+, gouvernement du Québec, tracés simplifiés, licence CC-BY 4.0.')}`],
       radar: [tr('Sans couleur, le radar ne détecte rien, ou la zone est hors de sa portée.')],
       roads: [`${tr('Données de Québec 511. Un nombre réunit des caméras voisines : touche-le. Avant de partir, vérifie sur le site officiel :')} `, node('a', { href: `https://www.quebec511.info/${lang === 'fr' ? 'fr' : 'en'}/`, rel: 'noopener' }, 'Québec 511'), '.',
         ...(over.gas ? [' ', `${tr('Ordinaire, en cents le litre, dans chaque station à 7 h ce matin-là : le prix a pu changer. Touche un prix pour les détails.')} ${tr('Source : Régie de l’énergie, données simplifiées, licence CC-BY 4.0.')}`] : []), ...(over.charger ? [' ', `${tr('Bornes du Circuit électrique seulement. La carte ne dit pas si elles sont libres. Touche une borne pour les détails.')} ${tr('Source : Circuit électrique, données simplifiées, licence CC-BY 4.0.')}`] : [])],

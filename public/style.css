@@ -7,6 +7,7 @@
   --ground: #edf1f4; --page: #fff; --ink: #14202b; --soft: #526070; --line: #dde3e8; --water: #1b6aa8; --round: 18px; --lift: #e6edf3; --rim: #b9c5cf;
   --sea: #dcebf6; --land: #fff; --shore: #8a97a3;
   --road-clear: #18a295; --road-partly: #f3ca49; --road-covered: #f07f2e; --road-closed: #d3222a; --road-unknown: #8a97a2;
+  --trail-tq: #7a3fd0; --trail-regional: #1f78c8; --trail-local: #6f7f8a;
   --water-normal: #18a295; --water-watch: #f3ca49; --water-minor: #f07f2e; --water-medium: #d3222a; --water-major: #7a1fa2;
   --fire: #c2281d; --outage: #e8590c; --quake: #b02a7c; --blast: #d99a00; --ban-open: #3b62d6; --ban-access: #8a34c4;
 }
@@ -327,6 +328,10 @@ footer p + p { margin-top: 8px; }
 .legend i[class^=road-] { width: 24px; height: 8px; border-radius: 4px; vertical-align: 1px; }
 i[class^=water-] { display: inline-block; width: 14px; height: 14px; margin-inline-end: 8px; border-radius: 50%; vertical-align: -1px; }
 .sheet i[class^=road-] { display: inline-block; width: 24px; height: 8px; margin-inline-end: 8px; border-radius: 4px; vertical-align: 2px; }
+.legend i[class^=trail-] { width: 24px; height: 6px; border-radius: 3px; vertical-align: 2px; }
+.trail-tq { background: var(--trail-tq); }
+.trail-regional { background: var(--trail-regional); }
+.trail-local { background: var(--trail-local); }
 .road-clear { background: var(--road-clear); }
 .road-partly { background: var(--road-partly); }
 .road-covered { background: var(--road-covered); }
@@ -470,7 +475,7 @@ select.bird { min-height: 44px; margin: 12px 0 0; font-weight: 700; }
 @media (max-width: 999px) {
   .place:not(.river) > .side { display: contents; }
   .place:not(.river) #cartes { order: 1; }
-  .place:not(.river) :is(#soir, #printemps) { order: 2; }
+  .place:not(.river) :is(#soir, #coulee, #printemps) { order: 2; }
   .place:not(.river) #ski { order: 3; }
   .place:not(.river) :is(#pannes, #routes) { order: 4; }
   .place:not(.river) :is(#maree, #eau) { order: 5; }
@@ -486,6 +491,7 @@ select.bird { min-height: 44px; margin: 12px 0 0; font-weight: 700; }
 .outages li p + p { margin-top: 2px; }
 
 /* Ski */
+.sap li { justify-content: space-between; }
 .ski li { padding: 10px 0; border-top: 1px solid var(--line); line-height: 1.35; }
 .ski li:first-child { padding-top: 0; border-top: 0; }
 .ski .hill { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }

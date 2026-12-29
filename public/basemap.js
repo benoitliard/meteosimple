@@ -23,7 +23,7 @@ const COLORS = [
   ['river', 'line-color', '--shore'], ['border', 'line-color', '--shore'], ['shore', 'line-color', '--shore'],
   ['outside', 'fill-color', '--page'],
   ['places', 'circle-color', '--ink'], ['places', 'circle-stroke-color', '--page'],
-  ['road-case', 'line-color', '--page'], ['road-dim', 'line-color', '--ink'], ['stations', 'circle-stroke-color', '--page'],
+  ['road-case', 'line-color', '--page'], ['trail-case', 'line-color', '--page'], ['road-dim', 'line-color', '--ink'], ['stations', 'circle-stroke-color', '--page'],
   ['islands', 'text-color', '--soft'], ['islands', 'text-halo-color', '--page'],
   ['names', 'text-color', '--ink'], ['names', 'text-halo-color', '--page'],
   ['here', 'text-color', '--ink'], ['here', 'text-halo-color', '--page'],
@@ -95,6 +95,10 @@ function style(places, box) {
     { id: 'road', type: 'line', source: 'marks', filter: only('road'), layout: round, paint: { 'line-width': 5.5, 'line-color': pick('state', 'road', ['clear', 'partly', 'covered'], '--road-unknown') } },
     { id: 'road-dim', type: 'line', source: 'marks', filter: ['all', only('road'), ['get', 'dim']], paint: { 'line-width': 2, 'line-dasharray': [2, 3] } },
     { id: 'road-closed', type: 'line', source: 'marks', filter: only('closed'), layout: round, paint: { 'line-width': 5.5, 'line-color': css('--road-closed') } },
+    // Aucune de ces couleurs ne veut dire ouvert ou fermé.
+    { id: 'trail-case', type: 'line', source: 'marks', filter: only('trail'), layout: round, paint: { 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0, 8, 4, 11, 8] } },
+    { id: 'trail', type: 'line', source: 'marks', filter: only('trail'), layout: { ...round, 'line-sort-key': ['match', ['get', 'class'], 'tq', 2, 'regional', 1, 0] },
+      paint: { 'line-width': ['interpolate', ['linear'], ['zoom'], 5, ['match', ['get', 'class'], 'tq', 1.6, 0.7], 8, ['match', ['get', 'class'], 'tq', 3, 1.8], 11, ['match', ['get', 'class'], 'tq', 5, 3.5]], 'line-color': pick('class', 'trail', ['tq', 'regional'], '--trail-local') } },
     { id: 'places', type: 'circle', source: 'places', filter: ['any', ['<', ['get', 'rank'], 13], ['all', ['<', ['get', 'rank'], 100], ['>=', ['zoom'], 5.5]], ['>=', ['zoom'], 8.5]],
       paint: { 'circle-radius': ['case', ['==', ['get', 'rank'], 0], 5, 3], 'circle-stroke-width': 1.5 } },
     { id: 'stations', type: 'circle', source: 'marks', filter: only('station'), layout: { 'circle-sort-key': ['match', ['get', 'state'], 'unknown', 0, 'normal', 1, 2] },
@@ -125,6 +129,9 @@ function style(places, box) {
     // Deux repères ne se recouvrent jamais : le prix le plus bas passe d'abord.
     { id: 'gas', type: 'symbol', source: 'marks', filter: only('gas'), layout: { 'icon-image': 'price', 'icon-size': 0.9, 'icon-padding': 1, 'symbol-sort-key': ['get', 'order'], 'text-field': ['get', 'price'], 'text-font': ['Barlow Bold', 'Barlow'], 'text-size': 14 }, paint: { 'text-color': '#ffffff' } },
     { id: 'hills', type: 'symbol', source: 'marks', filter: only('hill'), layout: { 'text-field': ['format', ['image', ['get', 'icon']], {}], 'text-font': ['Barlow Bold', 'Barlow'], 'text-size': 14, 'text-variable-anchor': ['bottom', 'top', 'left', 'right', 'bottom-left', 'bottom-right', 'top-left', 'top-right'], 'text-radial-offset': 0.6, 'text-padding': 2, 'symbol-sort-key': ['get', 'order'] } },
+    { id: 'trail-numbers', type: 'symbol', source: 'marks', filter: ['all', only('trail'), ['!=', ['get', 'number'], '']], minzoom: 6.5, layout: {
+      'symbol-placement': 'line', 'symbol-spacing': 220, 'text-max-angle': 180, 'text-field': ['get', 'number'], 'text-font': ['Barlow Bold', 'Barlow'], 'text-size': 13, 'text-rotation-alignment': 'viewport', 'text-padding': 6, 'symbol-sort-key': ['match', ['get', 'class'], 'tq', 0, 1],
+    }, paint: { 'text-color': '#ffffff', 'text-halo-color': pick('class', 'trail', ['tq', 'regional'], '--trail-local'), 'text-halo-width': 4 } },
     { id: 'fires', type: 'symbol', source: 'marks', filter: only('fire'), layout: { 'icon-image': 'fire', 'icon-size': 0.72, 'icon-allow-overlap': true } },
     { id: 'pins', type: 'symbol', source: 'marks', filter: only('note'), layout: { 'icon-image': 'note', 'icon-size': 0.72, 'icon-padding': 0 } },
   ];
@@ -185,7 +192,7 @@ export async function createMap(container, { places, box, limits, bounds, label,
   const dark = matchMedia('(prefers-color-scheme: dark)');
   const repaint = () => { for (const [id, property, name] of COLORS) if (!(drawn.photo && ['shore', 'border'].includes(id))) map.setPaintProperty(id, property, css(name)); };
   dark.addEventListener('change', repaint);
-  const TOUCH = ['road', 'road-closed', 'pins', 'stations', 'cameras', 'groups', 'fires', 'gas', 'chargers', 'hills', 'hill-dots', 'outages', 'quakes'];
+  const TOUCH = ['road', 'road-closed', 'pins', 'stations', 'cameras', 'groups', 'fires', 'gas', 'chargers', 'hills', 'hill-dots', 'outages', 'quakes', 'trail'];
   for (const id of TOUCH) {
     map.on('mousemove', id, () => { map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', id, () => { map.getCanvas().style.cursor = ''; });
@@ -257,7 +264,7 @@ export async function createMap(container, { places, box, limits, bounds, label,
         }
         return (await source.getClusterLeaves(id, count, 0)).map(({ properties }) => properties);
       }
-      return pins.length ? pins : under(14, ['road', 'road-closed']);
+      return pins.length ? pins : under(14, ['road', 'road-closed', 'trail']);
     },
     remove() { dark.removeEventListener('change', repaint); map.remove(); },
   };

@@ -1,4 +1,6 @@
 // Graphique de 14 jours : le bulletin officiel d'abord, puis la tendance du modèle d'ensemble d'Environnement Canada (GEPS, 21 calculs, environ 39 km par case).
+import { SAP_WORDS, sapOf } from '../public/sap.js';
+import type { Sap } from '../public/sap.js';
 import { fortnight as draw } from './chart.ts';
 import type { Fallen } from './chart.ts';
 import { html } from './html.ts';
@@ -107,4 +109,26 @@ export function fortnightBlock(say: Say, place: Place, city: City | null, trend:
 ${draw(days, say.degrees, say.percent, say.number)}</div>
 <p class="keys soft small"><span><i class="high"></i>${say('Maximum')}</span> <span><i class="low"></i>${say('Minimum')}</span> <span><i class="snow"></i>${say('Neige probable')}</span> <span><i class="rain"></i>${say('Pluie probable')}</span></p>
 <p class="soft small">${say('Chiffres gras : bulletin officiel. Chiffres minces : tendance d’Environnement Canada, bien moins sûre. La zone pâle contient la température 8 fois sur 10. En bas : probabilité d’au moins 1 mm de pluie ou de neige fondue, d’un matin à l’autre.')} ${say('Puis la quantité, en cm de neige ou en mm de pluie : une estimation des modèles pour les jours du bulletin, puis une fourchette qui la contient 8 fois sur 10. Sans chiffre : moins de 1 cm ou de 1 mm, ou quantité inconnue.')}</p>`;
+}
+
+/** Coulée des érables : chaque jour avec la nuit qui le précède. Sans tendance, le bulletin suffit pour une semaine. */
+export function sapDays(city: City | null, trend: Trend | null, now: number, zone: string): { t: number; low: number | null; high: number | null; sap: Sap | null }[] {
+  const days = joined(city && isRecent(city, now) ? city : null, trend, now, zone);
+  return days.map(({ t, high }, i) => {
+    // La nuit d'aujourd'hui est passée : le bulletin ne la dit plus, le calcul la garde.
+    const low = i ? (days[i - 1] as TrendDay).low : trend?.values.low[(t - DAY / 2 - trend.run) / DAY + 1] ?? null;
+    return { t, low, high, sap: sapOf(low, high) };
+  });
+}
+export function sapBlock(say: Say, place: Place, city: City | null, trend: Trend | null, now: number): Html | null {
+  const days = sapDays(city, trend, now, zoneOf(place.at));
+  const week = days.slice(0, 7).filter(({ sap }) => sap);
+  if (week.length < 3) return null;
+  const name = (t: number, month?: 'long') => (t === days[0]?.t ? say('aujourd’hui') : new Intl.DateTimeFormat(say.locale, { timeZone: 'UTC', weekday: 'long', day: 'numeric', month }).format(t * 1000));
+  const next = week.find(({ sap }) => sap === 'likely');
+  const later = days.slice(7).filter(({ sap }) => sap === 'likely').length;
+  return html`<p><strong>${!next ? say('Aucune coulée probable d’ici 7 jours.') : say('Prochaine coulée probable : {day}.', { day: name(next.t, 'long') })}</strong></p>
+<ul class="facts sap">${week.map(({ t, low, high, sap }) => html`<li><span>${name(t)}</span> ${sap === 'likely' ? html`<b>${say(SAP_WORDS[sap])}</b>` : html`<span>${say(SAP_WORDS[sap as Sap])}</span>`} <span class="soft">${say('nuit {low}, jour {high}', { low: say.degrees(low), high: say.degrees(high) })}</span></li>`)}</ul>
+${later > 0 && html`<p>${say(later > 1 ? 'La semaine suivante : {n} jours favorables, selon une tendance bien moins sûre.' : 'La semaine suivante : {n} jour favorable, selon une tendance bien moins sûre.', { n: say.number(later) })}</p>`}
+<p class="soft small">${say('Notre estimation, et non une mesure : une nuit à −1 °C ou moins, puis un jour à 2 °C ou plus. La nuit est celle qui précède le jour. La neige au sol, le vent, le soleil et l’état des arbres comptent aussi.').replaceAll(' °C', '\u00a0°C')} ${say('Seuils d’après {study}.', { study: 'Skinner et al., 2010' })} ${say('Températures : Environnement Canada.')}</p>`;
 }
