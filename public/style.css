@@ -59,6 +59,8 @@ main, .side, #here { display: grid; grid-template-columns: minmax(0, 1fr); align
 .tongue .icon { color: var(--soft); }
 .tongue .langs { display: flex; flex-wrap: wrap; }
 #menu .tongue a { padding: 0 8px; }
+#share { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 42px; padding: 0 12px; text-align: start; border-radius: 10px; }
+#share:hover { background: var(--ground); }
 .group:not(:has(li:not([hidden]))) { display: none; }
 .group h2 { padding-bottom: 0; }
 .install details { margin-inline-start: 12px; }

@@ -540,6 +540,7 @@ export const TEXTS: Table = {
   'Idée ou erreur': ['Idea or error', 'Idea o error', 'فكرة أو خطأ'],
   'Sources, vie privée': ['Sources, privacy', 'Fuentes, privacidad', 'المصادر والخصوصية'],
   'Ciel et nature': ['Sky and nature', 'Cielo y naturaleza', 'السماء والطبيعة'],
+  Partager: ['Share', 'Compartir', 'مشاركة'],
   'Installer l’app': ['Install the app', 'Instalar la app', 'تثبيت التطبيق'],
   'Sur iPhone ou iPad': ['On iPhone or iPad', 'En iPhone o iPad', 'على iPhone أو iPad'],
   'Sur Android': ['On Android', 'En Android', 'على Android'],

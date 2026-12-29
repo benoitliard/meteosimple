@@ -38,6 +38,21 @@ for (const drop of document.querySelectorAll('.drop')) drop.addEventListener('cl
 }
 
 const $ = (id) => document.getElementById(id);
+// Installée, l'app n'a pas de barre d'adresse : ce bouton envoie la page lue. L'adresse part sans ses paramètres.
+if (navigator.share || navigator.clipboard) {
+  const button = $('share');
+  const label = button.lastElementChild;
+  button.hidden = false;
+  button.addEventListener('click', async () => {
+    const url = location.origin + location.pathname;
+    try {
+      if (navigator.share) return await navigator.share({ title: document.title, url });
+      await navigator.clipboard.writeText(url);
+      label.textContent = tr('Lien copié');
+      setTimeout(() => { label.textContent = tr('Partager'); }, 5000);
+    } catch (error) { if (error.name !== 'AbortError') console.warn('Partage :', error); } // AbortError : fermé sans choisir
+  });
+}
 const [input, results, state, locate] = ['q', 'results', 'search-state', 'locate'].map($);
 let places = null;
 let choice = -1;

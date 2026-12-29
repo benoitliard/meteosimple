@@ -229,6 +229,8 @@ export const TEXTS = {
   Nuages: ['Clouds', 'Nubes', 'الغيوم'],
   'ciel dégagé': ['clear sky', 'cielo despejado', 'سماء صافية'],
   'quelques nuages': ['a few clouds', 'algunas nubes', 'بعض الغيوم'],
+  Partager: ['Share', 'Compartir', 'مشاركة'],
+  'Lien copié': ['Link copied', 'Enlace copiado', 'تم نسخ الرابط'],
   'ciel partagé': ['partly cloudy', 'parcialmente nublado', 'غائم جزئيًا'],
   'ciel nuageux': ['mostly cloudy', 'mayormente nublado', 'غائم في الغالب'],
   'ciel couvert': ['overcast', 'cielo cubierto', 'سماء ملبدة بالغيوم'],

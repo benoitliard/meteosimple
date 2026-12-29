@@ -107,6 +107,7 @@ ${data && facts(data)}
 <ul class="langs">${Object.values(TRIES).map((to) => html`<li><a data-lang="${to.tag}" href="${urlIn(to, path)}${query}" hreflang="${to.tag}"${to === say && html` aria-current="true"`}><span><span lang="${to.tag}">${DRAFTS[to.draft!].name}</span><small>${say('{name}, essai', { name: DRAFTS[to.draft!].french })}</small></span>${to === say && icon('check')}</a></li>`)}
 <li><a class="soft" href="${reportUrl(say, path, 'Cri, innu ou autre langue : ')}" rel="noopener">${say('Aider pour le cri, l’innu ou une autre langue')}</a></li></ul>
 </details>
+<button id="share" type="button" hidden>${icon('share')}<span role="status">${say('Partager')}</span></button>
 <ul class="first">${page('/', say('Accueil'))}${page(RIVER_PATH, say('Saint-Laurent'))}${(path === SKI_PATH || isSkiSeason(Date.now() / 1000)) && page(SKI_PATH, say('Montagnes'))}</ul>
 ${shown.map(({ title, links }) => html`<div class="group"><h2>${title}</h2><ul class="pair" aria-label="${title}">${links.map(({ id, name, here, away }) => html`<li${!here && ' hidden'}><a${away && html` data-part="${id}"`} href="${away && urlIn(say, '/')}#${id}">${name}</a></li>`)}</ul></div>
 `)}<div class="group"><h2>${SITE}</h2>
