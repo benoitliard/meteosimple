@@ -1,7 +1,8 @@
 // Pages rendues par le Worker : la météo est lisible dès la première réponse, même sans JavaScript.
 import { hasTransit } from './transit.ts';
 import { bars, lines, moonDisc, pours as drawPours, span } from './chart.ts';
-import { Html, html, icon, facts, missing } from './html.ts';
+import { Html, html, icon, facts, missing, verdict } from './html.ts';
+import type { Tone } from './html.ts';
 import { moonAt, moonEvents, nextFull, nextNew } from './moon.ts';
 import { LANGS } from '../public/words.js';
 import type { Lang } from '../public/words.js';
@@ -11,7 +12,7 @@ import type { Clock, Say } from './lang.ts';
 import { distance, placeOf, slugs, zoneOf, fullName, nearby } from './places.ts';
 import type { Observed } from './observed.ts';
 import type { Place } from './places.ts';
-import { NEAR, isGood } from './roads.ts';
+import { NEAR, isGood, surfaceOf } from './roads.ts';
 import type { RoadEvent, Roads, Segment, Work } from './roads.ts';
 import type { Copy } from './source.ts';
 import { airRisk, iqaLevel, alertsAt, currentAt, isRecent, outlook } from './weather.ts';
@@ -467,6 +468,14 @@ function roadsText(say: Say, { segments, events, season }: Roads): string {
   return bad === segments.length ? say('Prudence sur toutes les routes suivies.') : care;
 }
 
+/** Rouge : une fermeture. Orange : au moins la moitié des tronçons couverts ou glacés. Un état incomplet n'est jamais vert. */
+function roadsTone({ segments, events, sure }: Roads): Tone | null {
+  if (events?.some(({ closed }) => closed)) return 'red';
+  if (!segments?.length) return null;
+  if (segments.every(isGood)) return events && sure ? 'green' : null;
+  return segments.filter((one) => surfaceOf(one) === 'covered').length * 2 >= segments.length ? 'orange' : 'yellow';
+}
+
 /** `of` et `headOf` : langue du texte et du titre, quand ce n'est pas celle de la page. */
 export interface Text { head: string; text: string; more: string; of?: string | undefined; headOf?: string | undefined }
 const KNOWN = ['Fermeture', 'Circulation en alternance', 'Circulation interdite aux véhicules lourds', 'Circulation à contresens'];
@@ -509,7 +518,7 @@ function roadsBlock(say: Say, roads: Roads, now: number, time: Clock): Html {
   const good = (segments ?? []).filter(isGood).map(segment);
   const fold = (title: string, rows: Html[]) => rows.length > 0 && html`<details><summary>${say(title)} <span class="soft">${rows.length}</span></summary><ul>${rows}</ul></details>`;
   return html`<section id="routes" class="roads panel"><h2>${say('Routes')}</h2>
-<p class="ahead">${roadsText(say, roads)}</p>
+${verdict(roadsTone(roads), roadsText(say, roads))}
 ${!roads.sure && html`<p class="warn">${say('Certaines fermetures ou certains travaux manquent peut-être pour le moment.')}</p>`}
 ${first.length > 0 && html`<ul>${first.slice(0, MOST_ROADS)}</ul>`}
 ${fold('Autres tronçons à surveiller', first.slice(MOST_ROADS))}

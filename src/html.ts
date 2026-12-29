@@ -49,6 +49,7 @@ const ICONS: Record<string, string> = {
   level: 'M4 12h16M14 6l6 6-6 6',
   globe: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M2 12h20M12 2a15.3 15.3 0 0 1 0 20M12 2a15.3 15.3 0 0 0 0 20',
   menu: 'M4 7h16M4 12h16M4 17h16',
+  alert: 'M21.73 18l-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   out: 'M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6',
   search: 'M21 21l-4.34-4.34M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
@@ -57,3 +58,8 @@ const ICONS: Record<string, string> = {
 };
 /** Icône décorative : le texte voisin porte toujours l'information. */
 export const icon = (name: string | null): Html => new Html(`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name ?? ''] ?? ''}"/></svg>`);
+
+/** Gravité d'une situation : rouge, interrompu ou fermé ; orange, sérieux ; jaune, à surveiller ; vert, rien à signaler. */
+export type Tone = 'red' | 'orange' | 'yellow' | 'green';
+/** Résumé coloré en tête d'une section, visible en faisant défiler. Le texte dit tout : la couleur ne porte rien seule. */
+export const verdict = (tone: Tone | null, text: Html | string): Html => html`<p class="verdict${tone && ` ${tone}`}">${tone && icon(tone === 'green' ? 'check' : 'alert')}<span>${text}</span></p>`;

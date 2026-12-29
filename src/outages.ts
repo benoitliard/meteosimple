@@ -1,7 +1,7 @@
 // Pannes d'électricité en cours : Hydro-Québec, données ouvertes, licence CC BY-NC 4.0 (aucun usage commercial).
 // Description des champs : https://donnees.hydroquebec.com/explore/dataset/pannes-interruptions/
-import { html, icon, missing } from './html.ts';
-import type { Html } from './html.ts';
+import { html, icon, missing, verdict } from './html.ts';
+import type { Html, Tone } from './html.ts';
 import { clock } from './lang.ts';
 import type { Say } from './lang.ts';
 import { distance } from './places.ts';
@@ -75,6 +75,8 @@ function textsOf(say: Say, { clients, since, until, state, cause }: Outage, now:
   };
 }
 
+/** Gravité selon les clients sans courant autour du lieu. Ces seuils sont les nôtres. */
+const toneOf = (clients: number): Tone => (clients >= 5000 ? 'red' : clients >= 500 ? 'orange' : clients > 0 ? 'yellow' : 'green');
 const NEAR = 15; // km
 const MOST = 3;
 /** Fragment d'une page de lieu, lu par public/app.js. */
@@ -85,7 +87,7 @@ export function outagesBlock(say: Say, { slug, at }: Place, known: Outages | nul
   const near = known.list.map((one) => ({ one, away: distance(at, one.at) })).filter(({ away }) => away <= NEAR).sort((a, b) => a.away - b.away);
   const values = { n: say.number(near.length), km: say.number(NEAR), clients: customers(say, total(near.map(({ one }) => one))) };
   const all = known.list.length;
-  return html`<p><strong>${near.length ? say(near.length > 1 ? '{n} pannes à moins de {km} km : {clients}.' : '{n} panne à moins de {km} km : {clients}.', values) : say('Hydro-Québec ne signale aucune panne à moins de {km} km.', values)}</strong></p>
+  return html`${verdict(toneOf(Math.max(near.length, total(near.map(({ one }) => one)))), near.length ? say(near.length > 1 ? '{n} pannes à moins de {km} km : {clients}.' : '{n} panne à moins de {km} km : {clients}.', values) : say('Hydro-Québec ne signale aucune panne à moins de {km} km.', values))}
 ${all > 0 && html`<p>${say(all > 1 ? 'Dans tout le Québec : {n} pannes, {clients}.' : 'Dans tout le Québec : {n} panne, {clients}.', { n: say.number(all), clients: customers(say, total(known.list)) })}</p>`}
 ${own}
 ${near.length > 0 && html`<ul>${near.slice(0, MOST).map(({ one, away }) => { const { head, text, more } = textsOf(say, one, now); return html`<li><p><strong>${head}</strong> <span class="soft">${say('à {km} km', { km: say.number(Math.max(1, away)) })}</span></p><p>${text}</p>${more && html`<p class="soft">${more}</p>`}</li>`; })}</ul>`}

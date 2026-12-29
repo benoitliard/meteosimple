@@ -38,6 +38,7 @@ test('pannes : une liste illisible ou vieille ne devient jamais « aucune panne 
 test('pannes : la phrase d’une ville compte celles à moins de 15 km', () => {
   const { text } = outagesBlock(SAY.fr, QUEBEC, read(ROWS), NOW);
   assert.match(text, /1 panne à moins de 15 km : 35 clients sans courant\./);
+  assert.match(text, /class="verdict yellow"/);
   assert.match(text, /Dans tout le Québec : 3 pannes, 41 clients sans courant\./);
   assert.match(text, /Retour prévu demain à 0\sh\s00\./);
   assert.match(outagesBlock(SAY.fr, QUEBEC, read([]), NOW).text, /ne signale aucune panne à moins de 15 km/);

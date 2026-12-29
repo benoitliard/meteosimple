@@ -88,7 +88,7 @@ const readOutages = (ctx: Asker) => reuse(ctx, 'pannes', async () => {
   const { version, t } = parseVersion(await (await download(OUTAGE_VERSION_URL, 'json')).text());
   return parseOutages(await (await download(outagesUrl(version), 'json')).text(), t);
 }, 5 * MINUTE);
-const readRem = (ctx: Asker) => reuse(ctx, 'rem', async () => parseRem(new Uint8Array(await (await download(REM_URL, 'protobuf')).arrayBuffer())), 1 * MINUTE);
+const readRem = (ctx: Asker) => reuse(ctx, 'rem2', async () => parseRem(new Uint8Array(await (await download(REM_URL, 'protobuf')).arrayBuffer())), 1 * MINUTE);
 const readBuoys = (ctx: Asker) => reuse(ctx, 'bouees', async () => parseBuoys(await (await download(buoysUrl(seconds()), 'json')).text()), 60 * MINUTE);
 const readStations = (ctx: Asker) => shared(ctx, 'eau', STATIONS_URL, 'json', parseStations, 15 * MINUTE);
 const readMarine = (ctx: Asker, { official }: Say) => shared(ctx, `maritime/${official}`, MARINE_URL, 'json', (body) => parseMarine(body, official), 15 * MINUTE);

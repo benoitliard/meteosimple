@@ -14,7 +14,9 @@ test('REM : l’interruption en cours est montrée dans la langue officielle', (
   assert.match(text, /Interruption de service/);
   assert.match(text, /Conditions météo/);
   assert.match(text, /Début : /);
-  assert.match(transitBlock(SAY.es, known, NOW, NOW).text, /lang="en" dir="ltr"><strong>Service interruption/);
+  assert.match(text, /class="verdict red"/); // effet « aucun service »
+  assert.doesNotMatch(text, /verdict green/);
+  assert.match(transitBlock(SAY.es, known, NOW, NOW).text, /lang="en" dir="ltr">Service interruption/);
 });
 test('REM : une liste vieille, absente ou coupée ne devient jamais « aucune perturbation »', () => {
   for (const [list, now] of [[known, NOW + 3600], [null, NOW]]) {

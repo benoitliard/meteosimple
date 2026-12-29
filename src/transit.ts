@@ -1,7 +1,7 @@
 // État du REM : alertes publiques GTFS-Realtime du Réseau express métropolitain, licence CC-BY 4.0. Format : https://gtfs.org/documentation/realtime/proto/
 // Le métro demande une clé de la STM : ici, un lien mène à son état du service.
-import { html, icon, missing } from './html.ts';
-import type { Html } from './html.ts';
+import { html, icon, missing, verdict } from './html.ts';
+import type { Html, Tone } from './html.ts';
 import { clock } from './lang.ts';
 import type { Say } from './lang.ts';
 import { distance } from './places.ts';
@@ -20,7 +20,9 @@ const NEAR = 25; // km : la région métropolitaine, d'où l'on rejoint une stat
 export const hasTransit = (at: Point): boolean => STATIONS.some((station) => distance(at, station) <= NEAR);
 
 type Words = Record<string, string>; // langue -> texte
-export interface Trouble { from: number | null; until: number | null; head: Words; text: Words }
+export interface Trouble { from: number | null; until: number | null; tone: Tone; head: Words; text: Words }
+/** Effet annoncé (Alert.Effect) -> gravité. Un effet inconnu reste à surveiller. */
+const TONES: Record<number, Tone> = { 1: 'red', 2: 'orange', 3: 'orange', 4: 'orange', 6: 'orange' }; // interrompu ; réduit, retards importants, détour, modifié
 /** `t` : heure où le REM a changé la liste. Elle peut rester la même longtemps : seule l'heure de notre lecture dit si elle est à jour. */
 export interface Rem { t: number; list: Trouble[] }
 
@@ -64,8 +66,9 @@ export function parseRem(bytes: Uint8Array): Rem {
   if (t === null) throw new Error('heure des alertes absente');
   const list = inside(bytes, 2).flatMap((entity) => inside(entity, 5)).flatMap((alert) => {
     const [head, text] = [words(alert, 10), words(alert, 11)];
+    const tone = TONES[time(alert, 7) ?? 0] ?? 'yellow';
     const periods = inside(alert, 1);
-    return (periods.length ? periods : [undefined]).map((period) => ({ from: time(period, 1), until: time(period, 2), head, text }));
+    return (periods.length ? periods : [undefined]).map((period) => ({ from: time(period, 1), until: time(period, 2), tone, head, text }));
   });
   if (list.some(({ head, text }) => !Object.values(head).some(Boolean) && !Object.values(text).some(Boolean))) throw new Error('alerte sans texte');
   return { t, list };
@@ -83,8 +86,8 @@ export function transitBlock(say: Say, known: Rem | null, read: number, now: num
   const pick = (all: Words) => all[say.official] ?? all.fr ?? Object.values(all)[0] ?? '';
   const list = known.list.filter(({ until }) => until === null || until > now);
   const active = list.filter(({ from }) => from === null || from <= now);
-  const row = ({ from, head, text }: Trouble) => html`<li><p lang="${say.official}" dir="ltr"><strong>${pick(head).replace(/^REM \| /, '')}</strong></p>${pick(text).split('\n').filter(Boolean).map((line) => html`<p lang="${say.official}" dir="ltr">${line}</p>`)}${from !== null && html`<p class="soft">${say('Début : {when}.', { when: told(from) })}</p>`}</li>`;
-  return html`<h3>REM</h3>${!active.length && html`<p><strong>${say('Le REM ne signale aucune perturbation.')}</strong></p>`}
+  const row = ({ from, tone, head, text }: Trouble) => html`<li>${verdict(from !== null && from > now ? 'yellow' : tone, html`<span lang="${say.official}" dir="ltr">${pick(head).replace(/^REM \| /, '')}</span>`)}${pick(text).split('\n').filter(Boolean).map((line) => html`<p lang="${say.official}" dir="ltr">${line}</p>`)}${from !== null && html`<p class="soft">${say('Début : {when}.', { when: told(from) })}</p>`}</li>`;
+  return html`<h3>REM</h3>${!active.length && html`${verdict('green', say('Le REM ne signale aucune perturbation.'))}`}
 ${list.length > 0 && html`<ul class="plain">${[...active, ...list.filter((one) => !active.includes(one))].map(row)}</ul>`}
 <p class="soft">${say('Liste du REM changée {when}, vérifiée {read}.', { when: told(known.t), read: told(read) })}</p>
 ${links}`;
