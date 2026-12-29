@@ -39,6 +39,6 @@ test('REM : sans alerte, la phrase le dit ; une alerte finie disparaît, une ale
   assert.match(later, /aucune perturbation[^]*Conditions météo/);
 });
 test('métro et REM : seulement autour de Montréal', () => {
-  for (const slug of ['montreal', 'laval', 'longueuil', 'brossard', 'deux-montagnes', 'kirkland']) assert.ok(hasTransit(placeOf(slug).at), slug);
-  for (const slug of ['quebec', 'baie-saint-paul', 'gatineau', 'sherbrooke', 'saint-jerome']) assert.ok(!hasTransit(placeOf(slug).at), slug);
+  for (const slug of ['montreal', 'laval', 'longueuil', 'brossard', 'deux-montagnes', 'kirkland', 'terrebonne', 'repentigny', 'chateauguay', 'vaudreuil-dorion', 'mirabel', 'beloeil']) assert.ok(hasTransit(placeOf(slug).at), slug);
+  for (const slug of ['quebec', 'baie-saint-paul', 'gatineau', 'sherbrooke', 'trois-rivieres', 'granby']) assert.ok(!hasTransit(placeOf(slug).at), slug);
 });

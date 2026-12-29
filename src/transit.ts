@@ -11,12 +11,12 @@ export const REM_URL = 'https://storage.googleapis.com/transit-terminal-alerts-b
 const REM_SITE = { fr: 'https://rem.info/fr/se-deplacer/etat-du-service', en: 'https://rem.info/en/travelling/network-status' };
 const METRO_SITE = { fr: 'https://www.stm.info/etat-du-service', en: 'https://www.stm.info/en/service-status' };
 
-/** Des stations du REM et du métro, assez pour savoir si un lieu est desservi. */
+/** Des stations du REM et du métro, assez pour savoir si un lieu est dans la région. */
 const STATIONS: Point[] = [
   [-73.912, 45.546], [-73.863, 45.523], [-73.812, 45.51], [-73.786, 45.504], [-73.713, 45.522], [-73.672, 45.525], [-73.886, 45.44], [-73.835, 45.46], [-73.791, 45.477], [-73.567, 45.5], [-73.539, 45.47], [-73.47, 45.465], [-73.431, 45.438],
   [-73.721, 45.558], [-73.682, 45.56], [-73.668, 45.555], [-73.6, 45.56], [-73.614, 45.539], [-73.547, 45.561], [-73.536, 45.597], [-73.561, 45.515], [-73.522, 45.525], [-73.628, 45.486], [-73.604, 45.446], [-73.572, 45.459],
 ];
-const NEAR = 7; // km
+const NEAR = 25; // km : la région métropolitaine, d'où l'on rejoint une station en auto ou en autobus
 export const hasTransit = (at: Point): boolean => STATIONS.some((station) => distance(at, station) <= NEAR);
 
 type Words = Record<string, string>; // langue -> texte
