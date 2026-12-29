@@ -25,7 +25,7 @@ En ligne : **[meteosimple.org](https://meteosimple.org)**
 - **Printemps :** du 15 mars au 30 juin, une section et un onglet de la carte disent quand treize fleurs et animaux paraissent près d'ici. C'est une moyenne de 2021 à 2026, par demi-mois et par case d'environ 55 km : aucun lieu précis.
 - **Séismes :** onglet « Séismes » de la carte, 30 derniers jours au Québec et autour, selon Séismes Canada. Les dynamitages et les événements miniers y ont leur couleur. Le navigateur lit la liste directement à la source, seulement à l'ouverture de l'onglet.
 - **Pannes d'électricité :** pannes en cours à moins de 15 km et onglet « Pannes » de la carte : clients touchés, début, retour prévu et cause, selon Hydro-Québec. Un avertissement paraît dans les villes qui ont leur propre réseau. Une liste de plus d'une heure n'est pas montrée.
-- **Métro et REM :** autour de Montréal, interruptions du REM en cours, selon le REM. Sans lecture réussie depuis 15 minutes, la section dit qu'elle ne sait pas. Pour le métro, un lien mène à la page de la STM.
+- **Métro et REM :** autour de Montréal, état des quatre lignes de métro selon la STM, et interruptions du REM selon le REM. Sans lecture réussie depuis 15 minutes, la section dit qu'elle ne sait pas. Le métro demande une clé gratuite de la STM : `npx wrangler secret put STM_KEY`. Sans clé, un lien mène à la page de la STM.
 - **Routes :** état des routes, fermetures, travaux et caméras de Québec 511.
 - **Mesures :** humidité, pression, visibilité, plafond des nuages et extrêmes de la veille, si une station les mesure à moins de 25 km.
 - **Eau :** niveau et débit des cours d'eau, météo maritime et marées estimées, là où elles ont du sens.
@@ -151,6 +151,7 @@ En local, remplace `--remote` par `--local`. Les mesures à l'heure restent un a
 | Cours d'eau | [Vigilance](https://www.donneesquebec.ca/recherche/dataset/station-et-bassin-debit-niveau-grand-public), ministère de la Sécurité publique du Québec | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Interdictions liées aux feux de forêt | [Mesures préventives](https://www.donneesquebec.ca/recherche/dataset/mesures_preventives_feux_foret), ministère de la Sécurité publique du Québec | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Pannes d'électricité | [Hydro-Québec](https://donnees.hydroquebec.com/explore/dataset/pannes-interruptions/) | CC BY-NC 4.0 : aucun usage commercial |
+| État du métro | [STM](https://www.stm.info/a-propos/documents-donnees/donnees-ouvertes), API « État du service », données simplifiées | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | État du REM | [Réseau express métropolitain](https://rem.info), alertes GTFS-Realtime | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Séismes et dynamitages | [Séismes Canada](https://www.earthquakescanada.nrcan.gc.ca), Ressources naturelles Canada | [Licence du gouvernement ouvert](https://ouvert.canada.ca/fr/licence-du-gouvernement-ouvert-canada) |
 | Prix de l'essence | [Régie de l'énergie](https://www.donneesquebec.ca/recherche/dataset/reqc-prix) | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |

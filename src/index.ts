@@ -19,7 +19,7 @@ import { CHARGERS_URL, gasUrl, parseChargers, parseGas } from './energy.ts';
 import { collect, dayOf, pastOf, pressureBlock, pressuresOf, weekBlock, weekOf } from './history.ts';
 import { dailyUrl, hourlyUrl, observedAt, parseDaily, parseHourly } from './observed.ts';
 import type { Observed } from './observed.ts';
-import { REM_URL, hasTransit, parseRem, transitBlock } from './transit.ts';
+import { METRO_URL, REM_URL, hasTransit, parseMetro, parseRem, transitBlock } from './transit.ts';
 import { OUTAGE_VERSION_URL, outagesBlock, outagesMap, outagesUrl, parseOutages, parseVersion } from './outages.ts';
 import { guess, placeOf, slugs, zoneOf } from './places.ts';
 import type { Place, Point } from './places.ts';
@@ -89,6 +89,10 @@ const readOutages = (ctx: Asker) => reuse(ctx, 'pannes', async () => {
   return parseOutages(await (await download(outagesUrl(version), 'json')).text(), t);
 }, 5 * MINUTE);
 const readRem = (ctx: Asker) => reuse(ctx, 'rem2', async () => parseRem(new Uint8Array(await (await download(REM_URL, 'protobuf')).arrayBuffer())), 1 * MINUTE);
+// La clé du métro est un secret du Worker : npx wrangler secret put STM_KEY. Sans elle, la section garde le lien vers la STM.
+declare global { interface Env { STM_KEY?: string } }
+/** La STM permet 10 000 demandes par jour, et chaque centre de Cloudflare a sa copie : 3 minutes, pas moins. */
+const readMetro = (ctx: Asker, key: string | undefined) => (key ? orNull(reuse(ctx, 'metro', async () => parseMetro(await (await download(METRO_URL, 'json', { apiKey: key })).text()), 3 * MINUTE)) : null);
 const readBuoys = (ctx: Asker) => reuse(ctx, 'bouees', async () => parseBuoys(await (await download(buoysUrl(seconds()), 'json')).text()), 60 * MINUTE);
 const readStations = (ctx: Asker) => shared(ctx, 'eau', STATIONS_URL, 'json', parseStations, 15 * MINUTE);
 const readMarine = (ctx: Asker, { official }: Say) => shared(ctx, `maritime/${official}`, MARINE_URL, 'json', (body) => parseMarine(body, official), 15 * MINUTE);
@@ -596,8 +600,8 @@ async function route(request: Request, env: Env, ctx: Asker): Promise<Response> 
   if (pathname.startsWith('/api/metro/')) {
     const place = placeOf(pathname.slice('/api/metro/'.length));
     if (!place || !hasTransit(place.at)) return json({ error: 'Lieu inconnu.' }, 404);
-    const rem = await orNull(readRem(ctx));
-    return json(transitBlock(say, rem?.data ?? null, rem?.at ?? 0, seconds()).text, 200, 60);
+    const [rem, metro] = await Promise.all([orNull(readRem(ctx)), readMetro(ctx, env.STM_KEY)]);
+    return json(transitBlock(say, rem?.data ?? null, rem?.at ?? 0, seconds(), metro).text, 200, 60);
   }
   if (pathname === HELPERS_PATH) return page(helpersPage(say, origin));
   if (pathname === INSTALL_PATH) return page(installPage(say, origin));
