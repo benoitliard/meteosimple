@@ -297,10 +297,10 @@ async function snowHere(ctx: Asker, { at }: Place) {
 }
 
 /** Neige et pluie de chaque jour, lues une fois pour tous les lieux. */
-/** Tendance de tous les lieux à la fois : le calcul change une fois par jour. Une grille perdue laisse un trou ; plus de dix, et la lecture échoue. */
+/** Tendance de tous les lieux à la fois : le calcul change une fois par jour. Pendant qu'un nouveau calcul se lit, l'ancien sert encore. Une grille perdue laisse un trou ; plus de dix, et la lecture échoue. */
 async function readFortnight(ctx: Asker, { slug }: Place): Promise<Trend> {
-  const run = (await shared(ctx, 'tendance', RUNS_URL, 'xml', parseMidnight, 60 * MINUTE)).data;
-  const { data } = await reuse(ctx, `quatorze3/${run}`, async () => {
+  const { data: { run, data } } = await reuse(ctx, 'quatorze4', async () => {
+    const run = (await shared(unhurried(ctx), 'tendance', RUNS_URL, 'xml', parseMidnight, 60 * MINUTE)).data;
     const points = slugs().map((one) => (placeOf(one) as Place).at);
     const tasks = TRENDS.flatMap((layer) => daysOf(layer).map((day) => ({ layer, day })));
     const values = Object.fromEntries(TRENDS.map((layer) => [layer, []])) as unknown as Record<Layer, (number[] | null)[]>;
@@ -312,8 +312,8 @@ async function readFortnight(ctx: Asker, { slug }: Place): Promise<Trend> {
       if (lost > 10) throw new Error('tendance incomplète');
     } };
     await Promise.all(Array.from({ length: 6 }, work));
-    return values;
-  }, 12 * HOUR);
+    return { run, data: values };
+  }, 6 * HOUR);
   const i = slugs().indexOf(slug);
   return { run, values: Object.fromEntries(TRENDS.map((layer) => [layer, data[layer].map((all) => all?.[i] ?? null)])) as Trend['values'] };
 }
@@ -504,16 +504,18 @@ async function route(request: Request, env: Env, ctx: Asker): Promise<Response> 
     const place = placeOf(pathname.slice('/api/quatorze/'.length));
     if (!place) return json({ error: 'Lieu inconnu.' }, 404);
     const soon = hurried(ctx, 8000); // sans les quantités, le graphique part quand même
-    const [city, trend, falls] = await Promise.all([orNull(readCity(ctx, place.station, say)), readFortnight(ctx, place), orNull(readFalls(soon, place))]);
+    // Source lente : la réponse part à temps et la lecture finit derrière. La page redemande.
+    const [city, trend, falls] = await Promise.all([orNull(readCity(soon, place.station, say)), orNull(readFortnight(soon, place)), orNull(readFalls(soon, place))]);
     const block = fortnightBlock(say, place, city?.data ?? null, trend, seconds(), falls);
-    return block ? partial(json(block.text, 200, 600), soon) : json({ error: 'Tendance absente.' }, 503);
+    return partial(block ? json(block.text, 200, 600) : json({ error: 'Tendance absente.' }, 503), soon);
   }
   if (pathname.startsWith('/api/coulee/')) {
     const place = placeOf(pathname.slice('/api/coulee/'.length));
     if (!place) return json({ error: 'Lieu inconnu.' }, 404);
-    const [city, trend] = await Promise.all([orNull(readCity(ctx, place.station, say)), orNull(readFortnight(ctx, place))]); // l'un des deux suffit
+    const soon = hurried(ctx, 8000);
+    const [city, trend] = await Promise.all([orNull(readCity(soon, place.station, say)), orNull(readFortnight(soon, place))]); // l'un des deux suffit
     const block = sapBlock(say, place, city?.data ?? null, trend, seconds());
-    return block ? json(block.text, 200, 600) : json({ error: 'Prévision absente.' }, 503);
+    return partial(block ? json(block.text, 200, 600) : json({ error: 'Prévision absente.' }, 503), soon);
   }
   if (pathname.startsWith('/api/curieux/')) {
     const place = placeOf(pathname.slice('/api/curieux/'.length));

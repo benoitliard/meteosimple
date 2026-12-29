@@ -389,7 +389,16 @@ async function fill(box, path, failure, source = null) {
   try {
     const read = source && await fetch(source, { signal: AbortSignal.timeout(20_000) });
     if (read && !read.ok) throw new Error(`source : réponse ${read.status}`);
-    const response = await fetch(`${base}/api/${path}`, read ? { method: 'POST', body: await read.text(), signal: AbortSignal.timeout(40_000) } : { signal: AbortSignal.timeout(40_000) });
+    const body = await read?.text();
+    let response;
+    for (let left = 4; ; left--) {
+      response = await fetch(`${base}/api/${path}`, { ...(read && { method: 'POST', body }), signal: AbortSignal.timeout(40_000) });
+      if (response.ok || !left || !response.headers.has('x-en-retard')) break;
+      if (turns.get(box) !== mine) return;
+      // La source est lente : le serveur continue de la lire, et la prochaine demande trouvera sa copie.
+      if (box.firstElementChild?.matches('p.soft')) box.firstElementChild.textContent = tr('Une source est lente. La suite arrive…');
+      await new Promise((resolve) => { setTimeout(resolve, 5000); });
+    }
     if (!response.ok) throw new Error(`réponse ${response.status}`);
     const text = await response.json();
     if (turns.get(box) === mine) box.innerHTML = text;

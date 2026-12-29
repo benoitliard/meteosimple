@@ -31,7 +31,7 @@ const STEP = 500; // ms par image
 const FADE = 250;
 const PAUSE = 1500;
 const HOUR = 3600;
-const LAYERS = [['radar', 'Radar'], ['satellite', 'Satellite et foudre'], ['wind', 'Vent'], ['nuages', 'Nuages'], ['temperature', 'Température'], ['neige', 'Neige'], ['aurores', 'Aurores'], ['ciel', 'Ciel noir'], ['ski', 'Ski'], ['motoneige', 'Motoneige'], ['roads', 'Circulation'], ['pannes', 'Pannes'], ['seismes', 'Séismes'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée'], ['printemps', 'Printemps'], ['oiseaux', 'Oiseaux']];
+const LAYERS = [['radar', 'Radar'], ['temperature', 'Température'], ['satellite', 'Satellite et foudre'], ['wind', 'Vent'], ['nuages', 'Nuages'], ['neige', 'Neige'], ['roads', 'Circulation'], ['aurores', 'Aurores'], ['ciel', 'Ciel noir'], ['ski', 'Ski'], ['motoneige', 'Motoneige'], ['pannes', 'Pannes'], ['seismes', 'Séismes'], ['water', 'Cours d’eau'], ['smoke', 'Feux et fumée'], ['printemps', 'Printemps'], ['oiseaux', 'Oiseaux']];
 const RIVER_LAYERS = [['vagues', 'Vagues'], ['courants', 'Courants'], ['glaces', 'Glaces'], ['eau', 'Eau'], ['wind', 'Vent'], ['profondeur', 'Profondeur']];
 const RIVER_LIMITS = [-74.6, 45, SEA.box[2], 51.5];
 /** Du moins au plus : [à partir de (%), mots]. */
