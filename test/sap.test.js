@@ -1,7 +1,7 @@
-// Coulée des érables : les seuils, la saison, et la bonne nuit pour chaque jour. Aucun appel réseau.
+// Coulée des érables : les seuils et la bonne nuit pour chaque jour. Aucun appel réseau.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SAP_WORDS, hasMaples, isSapSeason, sapOf } from '../public/sap.js';
+import { SAP_WORDS, hasMaples, sapOf } from '../public/sap.js';
 import { NAMES, sapBlock, sapDays } from '../src/fortnight.ts';
 import { SAY } from '../src/lang.ts';
 import { placeOf } from '../src/places.ts';
@@ -16,7 +16,6 @@ test('seuils', () => {
   for (const [low, high] of [[null, 5], [-5, null], [undefined, 3]]) assert.equal(sapOf(low, high), null);
 });
 test('saison et région', () => {
-  assert.deepEqual([[1, 14], [1, 15], [3, 30], [4, 1]].map(([month, day]) => isSapSeason(new Date(2027, month, day))), [false, true, true, false]);
   assert.deepEqual(['montreal', 'gaspe', 'les-iles-de-la-madeleine', 'sept-iles'].map((slug) => hasMaples(placeOf(slug).at)), [true, true, false, false]);
 });
 test('chaque jour va avec la nuit qui le précède', () => {
@@ -33,6 +32,7 @@ test('texte : prochaine coulée, ou aucune, dans chaque langue', () => {
   assert.match(text('fr', trendOf([-6], [5])), /7 jours favorables/);
   assert.match(text('fr', trendOf([-16], [-5])), /Aucune coulée probable d’ici 7 jours/);
   assert.equal(text('fr', null), undefined);
+  assert.doesNotMatch(text('fr', trendOf([14], [25])), /<li>/); // l'été : une phrase, sans liste
   for (const lang of ['en', 'es', 'ar']) assert.doesNotMatch(text(lang, trendOf([-6, -9, 4], [5, -3, 9])), /coulée|jour |nuit/);
   for (const word of Object.values(SAP_WORDS)) assert.ok(TEXTS[word], word);
 });

@@ -122,13 +122,13 @@ export function sapDays(city: City | null, trend: Trend | null, now: number, zon
 }
 export function sapBlock(say: Say, place: Place, city: City | null, trend: Trend | null, now: number): Html | null {
   const days = sapDays(city, trend, now, zoneOf(place.at));
-  const week = days.slice(0, 7).filter(({ sap }) => sap);
+  const week = days.slice(0, 7).filter(({ sap }) => sap); // sans aucun gel en vue, l'été, la liste ne dirait rien
   if (week.length < 3) return null;
   const name = (t: number, month?: 'long') => (t === days[0]?.t ? say('aujourd’hui') : new Intl.DateTimeFormat(say.locale, { timeZone: 'UTC', weekday: 'long', day: 'numeric', month }).format(t * 1000));
   const next = week.find(({ sap }) => sap === 'likely');
   const later = days.slice(7).filter(({ sap }) => sap === 'likely').length;
   return html`<p><strong>${!next ? say('Aucune coulée probable d’ici 7 jours.') : say('Prochaine coulée probable : {day}.', { day: name(next.t, 'long') })}</strong></p>
-<ul class="facts sap">${week.map(({ t, low, high, sap }) => html`<li><span>${name(t)}</span> ${sap === 'likely' ? html`<b>${say(SAP_WORDS[sap])}</b>` : html`<span>${say(SAP_WORDS[sap as Sap])}</span>`} <span class="soft">${say('nuit {low}, jour {high}', { low: say.degrees(low), high: say.degrees(high) })}</span></li>`)}</ul>
+${week.some(({ sap }) => sap !== 'warm') && html`<ul class="facts sap">${week.map(({ t, low, high, sap }) => html`<li><span>${name(t)}</span> ${sap === 'likely' ? html`<b>${say(SAP_WORDS[sap])}</b>` : html`<span>${say(SAP_WORDS[sap as Sap])}</span>`} <span class="soft">${say('nuit {low}, jour {high}', { low: say.degrees(low), high: say.degrees(high) })}</span></li>`)}</ul>`}
 ${later > 0 && html`<p>${say(later > 1 ? 'La semaine suivante : {n} jours favorables, selon une tendance bien moins sûre.' : 'La semaine suivante : {n} jour favorable, selon une tendance bien moins sûre.', { n: say.number(later) })}</p>`}
 <p class="soft small">${say('Notre estimation, et non une mesure : une nuit à −1 °C ou moins, puis un jour à 2 °C ou plus. La nuit est celle qui précède le jour. La neige au sol, le vent, le soleil et l’état des arbres comptent aussi.').replaceAll(' °C', '\u00a0°C')} ${say('Seuils d’après {study}.', { study: 'Skinner et al., 2010' })} ${say('Températures : Environnement Canada.')}</p>`;
 }

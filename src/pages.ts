@@ -22,7 +22,7 @@ import { guessesOf } from './snow.ts';
 import type { Falls } from './snow.ts';
 import { pourAt } from './hourly.ts';
 import type { Pour, Pours } from './hourly.ts';
-import { hasMaples, isSapSeason } from '../public/sap.js';
+import { hasMaples } from '../public/sap.js';
 import { isSpring } from '../public/spring.js';
 import { SKI_PATH, isSkiSeason, mountainsNear, skiList } from './ski.ts';
 import type { Ski } from './ski.ts';
@@ -63,7 +63,7 @@ function layout(say: Say, { title, description, path, origin, body, data, index 
   // Le menu est le même partout. Sur la page d'un lieu, il ne mène qu'aux sections présentes ; à l'accueil, le lieu peut changer : public/app.js refait ce tri.
   // Ailleurs, il ramène à l'accueil, ou au dernier lieu vu (public/app.js). La marée attend de savoir si ce lieu en a une.
   const today = new Date();
-  const absent = town ? [] : ['maree', ...(isSapSeason(today) ? [] : ['coulee']), ...(isSpring(today) ? [] : ['printemps']), ...(isSkiSeason(today.getTime() / 1000) ? [] : ['ski'])];
+  const absent = town ? [] : ['maree', ...(isSpring(today) ? [] : ['printemps']), ...(isSkiSeason(today.getTime() / 1000) ? [] : ['ski'])];
   const sections = ([title, anchors]: Group, away: boolean) => ({ title, links: anchors.map(([id, name]) => ({ id, name, away, here: away ? !absent.includes(id) : body.text.includes(` id="${id}"`) })).filter(({ here }) => here || away || path === '/') });
   const shown = [...parts.map((group) => sections(group, false)), ...PARTS(say).map((group) => sections(group, !town))].filter(({ links }) => links.length > 0);
   const page = (to: string, name: string) => html`<li><a href="${urlIn(say, to)}"${index && to === path && html` aria-current="page"`}>${name}</a></li>`;
@@ -192,7 +192,7 @@ ${safe(() => forecast(say, place, city, now, time, falls, pours), () => forecast
 <section id="quatorze" class="hourly panel"><h2>${say('Tendance sur 14 jours')}</h2><div id="fortnight" data-slug="${place.slug}"><p class="soft">${say('Lecture de la tendance…')}</p></div></section>
 <section id="derniers" class="panel"><h2>${say('Derniers jours')}</h2><div id="past" class="later" data-slug="${place.slug}"><p class="soft">${say('Lecture des mesures…')}</p></div></section>
 <section id="soir" class="panel"><h2>${say('Ciel ce soir')}</h2><div id="night" class="later" data-slug="${place.slug}"><p class="soft">${say('Calcul du ciel de cette nuit…')}</p></div></section>
-${isSapSeason(new Date(now * 1000)) && hasMaples(place.at) && html`<section id="coulee" class="panel"><h2>${say('Coulée des érables')}</h2><div id="sap" class="later" data-slug="${place.slug}"><p class="soft">${say('Lecture de la prévision…')}</p></div></section>`}
+${hasMaples(place.at) && html`<section id="coulee" class="panel"><h2>${say('Coulée des érables')}</h2><div id="sap" class="later" data-slug="${place.slug}"><p class="soft">${say('Lecture de la prévision…')}</p></div></section>`}
 ${isSpring(new Date(now * 1000)) && html`<section id="printemps" class="panel"><h2>${say('Signes du printemps')}</h2><div id="signs" class="later" data-lon="${place.at[0]}" data-lat="${place.at[1]}"><p class="soft">${say('Lecture des observations…')}</p></div></section>`}
 <section id="curieux" class="panel"><h2>${say('Pour les curieux')}</h2><div id="curious" class="later" data-slug="${place.slug}"><p class="soft">${say('Lecture des records et des modèles…')}</p></div></section></div>
 <div class="side">${mapBlock(say, place)}

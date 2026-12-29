@@ -21,7 +21,7 @@ En ligne : **[meteosimple.org](https://meteosimple.org)**
 - **Oiseaux :** où et quand dix-neuf espèces passent au Québec, par demi-mois. La liste suit la période et l'endroit choisis : elle retire les espèces presque jamais notées. C'est une moyenne de 2021 à 2025, pas un suivi en direct.
 - **Langues autochtones, à l'essai :** `/atj` (atikamekw) et `/iu` (inuktitut) traduisent une trentaine de mots chacun, tirés de sources libres. Personne qui parle la langue ne les a encore relus : corrige-les dans `public/drafts.js` ou par une [issue](https://github.com/benoitliard/meteosimple/issues/new). Le cri et l'innu attendent des mots qu'on a le droit d'utiliser.
 - **Motoneige :** du 1er décembre au 15 avril, un onglet de la carte montre les sentiers Trans-Québec, régionaux et locaux, avec leur numéro et leur club. Le site ne sait pas s'ils sont ouverts : un lien mène à la carte de la FCMQ.
-- **Coulée des érables :** du 15 février au 30 avril, une section estime les jours de coulée d'ici 7 jours, selon le gel de la nuit et la chaleur du jour. C'est notre estimation, pas une mesure.
+- **Coulée des érables :** une section estime les jours de coulée d'ici 7 jours, selon le gel de la nuit et la chaleur du jour. C'est notre estimation, pas une mesure.
 - **Printemps :** du 15 mars au 30 juin, une section et un onglet de la carte disent quand treize fleurs et animaux paraissent près d'ici. C'est une moyenne de 2021 à 2026, par demi-mois et par case d'environ 55 km : aucun lieu précis.
 - **Séismes :** onglet « Séismes » de la carte, 30 derniers jours au Québec et autour, selon Séismes Canada. Les dynamitages et les événements miniers y ont leur couleur. Le navigateur lit la liste directement à la source, seulement à l'ouverture de l'onglet.
 - **Pannes d'électricité :** pannes en cours à moins de 15 km et onglet « Pannes » de la carte : clients touchés, début, retour prévu et cause, selon Hydro-Québec. Un avertissement paraît dans les villes qui ont leur propre réseau. Une liste de plus d'une heure n'est pas montrée.
@@ -102,7 +102,7 @@ Un Worker Cloudflare lit les sources, en garde une copie partagée et rend les p
 | `public/app.js` | Recherche, position, favoris |
 | `public/map.js`, `basemap.js` | Carte à onglets |
 | `public/birds.js`, `quakes.js`, `buoys.js`, `trails.js` | Oiseaux, séismes, bouées et sentiers de motoneige, lus par le navigateur |
-| `public/sap.js` | Seuils et saison de la coulée des érables |
+| `public/sap.js` | Seuils de la coulée des érables |
 | `public/lang.js`, `texts.js`, `words.js` | Langues dans le navigateur |
 | `test/` | Tests |
 
