@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { SAY } from '../src/lang.ts';
 import { placeOf } from '../src/places.ts';
-import { collect, dayOf, missing, parseReadings, pastOf, pressureBlock, pressuresOf, weekBlock, weekOf } from '../src/history.ts';
+import { collect, dayOf, fallenAround, missing, parseReadings, pastOf, pressureBlock, pressuresOf, recentBlock, recentOf, weekBlock, weekOf } from '../src/history.ts';
 
 const HOUR = 3600;
 const NOW = Date.parse('2026-12-26T15:25:00Z') / 1000;
@@ -92,4 +92,76 @@ test('pression : la courbe dit si elle monte, et se tait sans mesure récente', 
   assert.match(pressureBlock(SAY.fr, place, list, NOW).text, /100,0 kPa à 10 h\. Elle monte : 0,3 kPa de plus en 3 h\./);
   assert.equal(pressureBlock(SAY.fr, place, list, NOW + 6 * HOUR).text, '');
   assert.equal(pressureBlock(SAY.fr, place, null, NOW).text, '');
+});
+
+test('relevé : un sol nu vaut 0 cm, et un pluviomètre simple ne dit rien par temps froid', () => {
+  const values = (properties) => parseReadings(JSON.stringify({ features: [feature('1', HERE, properties)] }))[0].values;
+  const snow = (cm, quality) => values({ air_temp: -3, avg_snw_dpth_pst5mts: cm, 'avg_snw_dpth_pst5mts-qa': quality }).snow;
+  assert.deepEqual([snow(-1, 0), snow(0, 0), snow(12, 100), snow(12, 0), snow(-40, 0)], [0, 0, 12, null, null]);
+  const rain = (properties) => values(properties).rain;
+  assert.deepEqual([rain({ air_temp: -3, rnfl_amt_pst1hr: 0 }), rain({ air_temp: 6, rnfl_amt_pst1hr: 4 }), rain({ air_temp: -3, pcpn_amt_pst1hr: 2, rnfl_amt_pst1hr: 0 })], [null, 4, 2]);
+});
+
+const END = NOW - 1500; // 15 h UTC, 10 h au Québec
+/** 51 heures : `make(i)` donne température, rafale, eau et neige, i heures avant la fin. */
+const past = (name, away, make) => ({ name, at: [HERE[0], HERE[1] + away / 111], hours: Array.from({ length: 51 }, (_, i) => [END - (50 - i) * HOUR, ...make(50 - i)]) });
+const here = { ...placeOf('baie-saint-paul'), at: HERE };
+const cells = (text, name) => { const [, row] = new RegExp(`${name}(.*?)</tr>`).exec(text) ?? []; return row && [...row.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(([, value]) => value); };
+
+test('24 et 48 heures : neige, eau, rafale et température, chacune à la station la plus proche qui la mesure', async () => {
+  const list = [
+    past('PRES', 2, (i) => [-i / 10, null, null, null]),
+    past('LOIN (AUT)', 20, (i) => [-4, i === 30 ? 80 : 40, i < 10 ? 2 : 0, i < 10 ? 14 - i : i > 24 ? 0 : 2]),
+  ];
+  const { text } = recentBlock(SAY.fr, here, list, NOW);
+  assert.deepEqual(cells(text, 'Neige au sol'), ['+12 cm', '+14 cm']);
+  assert.deepEqual(cells(text, 'Eau tombée'), ['20 mm', '20 mm']);
+  assert.deepEqual(cells(text, 'Plus forte rafale'), ['40 km/h', '80 km/h']);
+  assert.deepEqual(cells(text, 'Température'), ['−2° à 0°', '−5° à 0°']);
+  assert.match(text, /surtout de la neige/);
+  assert.match(text, /station Loin, à 20 km/);
+  assert.match(text, /Mesuré jusqu’à 10 h\./);
+  assert.equal(text.match(/<rect/g).length, 10);
+  assert.ok(!/a atteint|NaN|undefined/.test(text));
+  for (const say of [SAY.en, SAY.es, SAY.ar]) assert.ok(!/Neige|Eau tombée|rafale|Température|Mesur|[{}]/.test(recentBlock(say, here, list, NOW).text), say.lang);
+});
+
+test('24 et 48 heures : la neige partie au vent est dite, un trou reste un tiret, et rien d’ancien', () => {
+  const blown = past('ICI', 0, (i) => [-4, 60, i > 30 ? null : 1, i === 6 ? 24 : 2]);
+  const { text } = recentBlock(SAY.fr, here, [blown], NOW);
+  assert.match(text, /a atteint 24 cm, samedi vers 4 h\./);
+  assert.deepEqual(cells(text, 'Eau tombée'), ['24 mm', null].map((v) => v ?? '–'));
+  assert.match(text, /Station Ici, à 0 km\./);
+  assert.equal(recentBlock(SAY.fr, here, [blown], NOW + 4 * HOUR).text, '');
+  assert.equal(recentBlock(SAY.fr, here, null, NOW).text, '');
+  const dry = recentBlock(SAY.fr, here, [past('ICI', 0, () => [20, 10, 0, 0])], NOW).text;
+  assert.deepEqual([cells(dry, 'Eau tombée'), /Neige|<svg/.test(dry)], [['0 mm', '0 mm'], false]);
+});
+
+test('24 et 48 heures : la vraie requête donne les heures dans l’ordre', async () => {
+  const db = memory();
+  for (let i = 0; i < 12; i++) await collect(db, NOW, source);
+  const list = await recentOf(db, NOW);
+  assert.equal(list.length, 120);
+  assert.deepEqual(cells(recentBlock(SAY.fr, here, list, NOW).text, 'Eau tombée'), ['12 mm', '24 mm']);
+});
+
+test('derniers jours : une station trouée laisse sa place à la suivante', () => {
+  const days = (count) => Array.from({ length: count }, (_, i) => ({ day: `2026-12-${25 - i}`, high: 1, low: 0, gust: null, rain: 0, snow: null, hours: 24 }));
+  const week = [{ id: 'a', name: 'TROUEE', at: HERE, days: days(3) }, { id: 'b', name: 'PLEINE', at: [HERE[0], HERE[1] + 0.1], days: days(7) }];
+  assert.match(weekBlock(SAY.fr, here, week, NOW).text, /Pleine/);
+});
+
+test('historique : le MCP saute aussi une station trouée', async () => {
+  const db = memory();
+  const holes = async (url) => { const all = JSON.parse(await source(url)); const [one] = all.features; all.features.push(feature('voisine', [HERE[0], HERE[1] + 0.1], { ...one.properties, 'msc_id-value': 'voisine', 'stn_nam-value': 'Svoisine' })); if ((hourOf(url) / HOUR) % 2) all.features.shift(); return JSON.stringify(all); };
+  for (let i = 0; i < 12; i++) await collect(db, NOW, holes);
+  assert.equal((await pastOf(db, HERE, '2026-12-25', '2026-12-25', true)).station.name, 'Svoisine');
+});
+
+test('autour : chaque station parle pour elle-même, jusqu’à 50 km, et sans neige ni eau elle ne dit rien', () => {
+  const wet = () => [-4, 30, 1, 5];
+  const found = fallenAround(HERE, [past('LOIN', 45, wet), past('TROP LOIN', 55, wet), past('PRES', 5, () => [-4, 30, null, null]), past('ICI', 10, wet)], NOW);
+  assert.deepEqual(found.map(({ name }) => name), ['Ici', 'Loin']);
+  assert.deepEqual([found[0].snow.values, found[0].water.values, found[0].water.mostly], [[0, 0], [24, 48], 'snow']);
 });

@@ -13,7 +13,7 @@ const { at } = placeOf('rimouski');
 const nothing = { humidity: null, pressure: null, sight: null, ceiling: null, yesterday: null };
 const SILENT = {
   city: async () => null, observed: async () => nothing, air: async () => null, alerts: async () => null, fires: async () => ({ fires: null, bans: [null, null] }),
-  energy: async () => null, past: async () => null, curious: async () => ({ records: null, snowRecords: null, high: null, ground: null, days: [], models: [] }), night: async () => ({ kp: null, clouds: [], auroraClouds: [] }), tide: async () => ({ turns: null, sea: null }), roads: async () => ({ segments: null, events: null, works: null, cameras: null }), marine: async () => null, buoys: async () => null, stations: async () => null, snow: async () => null,
+  energy: async () => null, past: async () => null, recent: async () => null, curious: async () => ({ records: null, snowRecords: null, high: null, ground: null, days: [], models: [] }), night: async () => ({ kp: null, clouds: [], auroraClouds: [] }), tide: async () => ({ turns: null, sea: null }), roads: async () => ({ segments: null, events: null, works: null, cameras: null }), marine: async () => null, buoys: async () => null, stations: async () => null, snow: async () => null,
 };
 
 async function connect(reads) {
@@ -106,4 +106,18 @@ test('plafond : une clé par adresse, et par bloc /64 en IPv6', () => {
   assert.notEqual(visitorOf('2001:db8:0:2::5'), visitorOf('2001:db8:0:1::5'));
   assert.equal(visitorOf('2001:db8::1'), '2001:db8:0:0');
   assert.equal(visitorOf(null), 'inconnu');
+});
+
+test('historique : sans date, les dernières 24 et 48 heures d’abord ; avec une date, seulement la période', async () => {
+  const end = NOW - 1200; // 13 h UTC, 8 h à Rimouski
+  const hours = Array.from({ length: 51 }, (_, i) => [end - (50 - i) * 3600, -3, 50, i > 40 ? 1.5 : 0, i > 40 ? 10 : 0]);
+  const reads = { recent: async () => copy([{ name: 'RIMOUSKI', at, hours }]), past: async () => copy({ since: NOW - 9e6, station: { name: 'RIMOUSKI', away: 0 }, days: [], hours: [] }) };
+  const { call } = await connect(reads);
+  const { dernieres_heures: last } = await call('historique', { lieu: 'Rimouski' });
+  assert.equal(last.jusqu_a, '2026-12-26 08:00');
+  assert.deepEqual([last.neige_au_sol_changement_cm.sur_24_h, last.neige_au_sol_changement_cm.hauteur_presente_cm, last.eau_tombee_mm.sur_48_h, last.plus_forte_rafale_kmh.sur_24_h, last.temperature_c.sur_24_h], [10, 10, 15, 50, { min: -3, max: -3 }]);
+  assert.match(last.eau_tombee_mm.surtout, /^neige/);
+  assert.equal((await call('historique', { lieu: 'Rimouski', du: '2026-12-20' })).dernieres_heures, undefined);
+  const silent = await connect({});
+  assert.equal((await silent.call('historique', { lieu: 'Rimouski' })).dernieres_heures.etat, 'inconnu');
 });

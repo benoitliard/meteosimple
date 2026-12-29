@@ -16,7 +16,7 @@ import { NAMES as TRENDS, RUNS_URL, daysOf, fortnightBlock, parseMidnight, readT
 import type { Layer, Trend } from './fortnight.ts';
 import { windAt } from '../public/wind.js';
 import { CHARGERS_URL, gasUrl, parseChargers, parseGas } from './energy.ts';
-import { collect, dayOf, pastOf, pressureBlock, pressuresOf, weekBlock, weekOf } from './history.ts';
+import { collect, dayOf, fallenAround, pastOf, pressureBlock, pressuresOf, recentBlock, recentOf, weekBlock, weekOf } from './history.ts';
 import { dailyUrl, hourlyUrl, observedAt, parseDaily, parseHourly } from './observed.ts';
 import type { Observed } from './observed.ts';
 import { METRO_URL, REM_URL, hasTransit, parseMetro, parseRem, transitBlock } from './transit.ts';
@@ -458,6 +458,7 @@ async function seaGrid(ctx: Asker, kind: SeaKind, run: number, t: number): Promi
   });
 }
 
+const readRecent = (env: Env, ctx: Asker) => reuse(ctx, 'recent48', () => recentOf(env.HISTORY, seconds()), 15 * MINUTE);
 /** Serveur MCP, sur les mêmes copies que le site. Un par demande : `ctx` n'appartient qu'à elle. */
 async function assistant(request: Request, env: Env, ctx: Asker, origin: string): Promise<Response> {
   const { success } = await env.MCP_LIMIT.limit({ key: visitorOf(request.headers.get('cf-connecting-ip')) });
@@ -471,6 +472,7 @@ async function assistant(request: Request, env: Env, ctx: Asker, origin: string)
     alerts: () => orNull(readAlerts(ctx, say)), fires: () => readFires(ctx), tide: (port) => readPort(ctx, port), roads: () => readRoads(ctx, say),
     marine: () => orNull(readMarine(ctx, say)), buoys: () => orNull(readBuoys(ctx)), stations: () => orNull(readStations(ctx)), snow: (place) => orNull(snowHere(ctx, place)), energy: () => orNull(energy(ctx)), curious: (place) => readCurious(ctx, say, place), night: (place) => readNight(ctx, place),
     past: (place, from, to, hourly) => orNull(reuse(ctx, `passe/${place.slug}/${from}/${to}/${hourly ? 'heure' : 'jour'}`, () => pastOf(env.HISTORY, place.at, from, to, hourly), 10 * MINUTE)),
+    recent: () => orNull(readRecent(env, ctx)),
   }, origin);
   const response = await handler.fetch(request);
   const headers = new Headers(response.headers);
@@ -531,8 +533,13 @@ async function route(request: Request, env: Env, ctx: Asker): Promise<Response> 
   if (pathname.startsWith('/api/derniers/')) {
     const place = placeOf(pathname.slice('/api/derniers/'.length));
     if (!place) return json({ error: 'Lieu inconnu.' }, 404);
-    const [week, pressures] = await Promise.all([reuse(ctx, `derniers3/${dayOf(seconds())}`, () => weekOf(env.HISTORY, seconds()), 60 * MINUTE), orNull(reuse(ctx, 'pression48', () => pressuresOf(env.HISTORY, seconds()), 15 * MINUTE))]);
-    return json(weekBlock(say, place, week.data, seconds()).text + pressureBlock(say, place, pressures?.data ?? null, seconds()).text, 200, 600);
+    const [week, pressures, recent] = await Promise.all([reuse(ctx, `derniers3/${dayOf(seconds())}`, () => weekOf(env.HISTORY, seconds()), 60 * MINUTE), orNull(reuse(ctx, 'pression48', () => pressuresOf(env.HISTORY, seconds()), 15 * MINUTE)), orNull(readRecent(env, ctx))]);
+    return json(recentBlock(say, place, recent?.data ?? null, seconds()).text + weekBlock(say, place, week.data, seconds()).text + pressureBlock(say, place, pressures?.data ?? null, seconds()).text, 200, 600);
+  }
+  if (pathname.startsWith('/api/tombe/')) { // lu par meteobsp.org
+    const place = placeOf(pathname.slice('/api/tombe/'.length));
+    if (!place) return json({ error: 'Lieu inconnu.' }, 404);
+    return json({ stations: fallenAround(place.at, (await readRecent(env, ctx)).data, seconds()) }, 200, 600);
   }
   if (pathname.startsWith('/api/soir/')) {
     const place = placeOf(pathname.slice('/api/soir/'.length));

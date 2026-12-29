@@ -459,7 +459,7 @@ async function showSigns(box) {
 /* Grand écran : les dernières sections vont dans la colonne qui a de la place. Au téléphone, il n'y a qu'une colonne. */
 const WIDE = matchMedia('(min-width: 1000px)'); // comme dans style.css
 /** Hauteur habituelle, en pixels, des sections qui se remplissent plus tard. */
-const ROOM = { cartes: 900, quatorze: 600, derniers: 630, ski: 600, pannes: 300, metro: 420, soir: 930, coulee: 540, printemps: 500, curieux: 1130 };
+const ROOM = { cartes: 900, quatorze: 600, derniers: 1200, ski: 600, pannes: 300, metro: 420, soir: 930, coulee: 540, printemps: 500, curieux: 1130 };
 /** Essaie tous les partages et garde le plus égal. `late` : la page est déjà lue, alors rien ne bouge si une de ces sections est à l'écran ou au-dessus. */
 function share(late = false) {
   const [left, right] = document.querySelectorAll('.place:not([hidden]) > .side');

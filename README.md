@@ -13,7 +13,7 @@ En ligne : **[meteosimple.org](https://meteosimple.org)**
 - **Accueil :** les mêmes sections que la page de la ville estimée.
 - **Ciel ce soir :** planètes visibles à l'œil nu, nuages prévus, chances d'aurores boréales et noirceur du ciel, avec le coin sombre le plus proche.
 - **Ski :** page `/ski` et section des lieux à moins de 120 km d'une montagne, de la mi-novembre à la fin d'avril. Neige à venir d'ici 3 et 7 jours, neige au sol mesurée à proximité, température et vent. Sur la carte, une boîte par montagne sépare la neige tombée en 24 h de la neige prévue. Pistes ouvertes de 26 des 66 montagnes, avec la neige tombée en 24 h et la couverture quand la station les donne, lues sur leur site une fois l'heure, de 5 h à 22 h. Ailleurs, le nom mène au site de la montagne.
-- **Derniers jours :** maximum, minimum, pluie, rafale et neige au sol des sept derniers jours complets, à la station la plus proche, si elle est à moins de 40 km.
+- **Derniers jours :** ce qui est vraiment tombé depuis 24 et 48 heures (neige au sol, eau, rafale, température), puis le maximum, le minimum, l'eau tombée, la rafale et la neige au sol des sept derniers jours complets. Les mesures viennent des stations les plus proches, à moins de 40 km.
 - **Pression :** flèche selon la tendance, et courbe des 48 dernières heures à la station la plus proche.
 - **Pour les curieux :** records du jour, neige au sol et accord entre quatre modèles, pour la température et les précipitations.
 - **Température ressentie :** celle d'Environnement Canada. Quand il ne la donne pas, le site la calcule avec le vent (jusqu'à 10 °C) ou l'humidité (à partir de 20 °C).

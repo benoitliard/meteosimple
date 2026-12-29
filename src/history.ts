@@ -30,6 +30,20 @@ export const readingsUrl = (t: number) => `https://api.weather.gc.ca/collections
 })}`;
 
 export interface Reading { id: string; name: string; at: Point; values: Record<Name, number | null> }
+const BARE = -5; // cm
+const THAW = 2; // °C
+/** Mesure utilisable, ou null. Deux pièges vérifiés le 29 décembre 2026 sur 48 heures de relevés : */
+function valueOf(p: Record<string, unknown>, name: Name, source: string): number | null {
+  const [value, quality] = [p[source], p[`${source}-qa`]];
+  if (typeof value !== 'number') return null;
+  const poor = typeof quality === 'number' && quality <= 0;
+  // 1. Un sol nu donne de 0 à −5 cm avec la qualité 0 ; jamais une hauteur positive.
+  if (name === 'snow' && value <= 0 && value >= BARE) return 0;
+  // 2. Un pluviomètre simple dit 0 mm quand il neige : La Baie, 0 mm ; Bagotville, à 6 km, 27 mm.
+  if (source === 'rnfl_amt_pst1hr' && !(typeof p.air_temp === 'number' && p.air_temp >= THAW)) return null;
+  const [least, most] = BOUNDS[name];
+  return value >= least && value <= most && !poor ? value : null;
+}
 /** Une station peut envoyer deux relevés pour la même heure (automatique et observateur) : ils se complètent. */
 export function parseReadings(body: string): Reading[] {
   const { features } = JSON.parse(body) as { features?: { properties?: Record<string, unknown>; geometry?: { coordinates?: unknown[] } }[] };
@@ -40,13 +54,7 @@ export function parseReadings(body: string): Reading[] {
     const id = p?.['msc_id-value'];
     if (!p || typeof id !== 'string' || !id || typeof lon !== 'number' || typeof lat !== 'number') continue;
     const one = found.get(id) ?? { id, name: String(p['stn_nam-value'] ?? ''), at: [Number(lon.toFixed(3)), Number(lat.toFixed(3))] as Point, values: Object.fromEntries(FIELDS.map((name) => [name, null])) as Reading['values'] };
-    for (const name of FIELDS) {
-      const [least, most] = BOUNDS[name];
-      one.values[name] ??= NAMES[name].map((source) => {
-        const [value, quality] = [p[source], p[`${source}-qa`]];
-        return typeof value === 'number' && value >= least && value <= most && !(typeof quality === 'number' && quality <= 0) ? value : null;
-      }).find((value) => value !== null) ?? null;
-    }
+    for (const name of FIELDS) one.values[name] ??= NAMES[name].map((source) => valueOf(p, name, source)).find((value) => value !== null) ?? null;
     found.set(id, one);
   }
   return [...found.values()].filter(({ values }) => values.temp !== null);
@@ -94,16 +102,22 @@ export async function collect(db: D1Database, now: number, read: (url: string) =
 export interface PastHour { t: number; temp: number; humidity: number | null; wind: number | null; gust: number | null; pressure: number | null; rain: number | null; snow: number | null }
 export interface PastDay { day: string; high: number; low: number; gust: number | null; rain: number | null; snow: number | null; hours: number }
 export interface Past { since: number | null; station: { name: string; away: number } | null; days: PastDay[]; hours: PastHour[] }
-/** `from` et `to` : jours compris. La station la plus proche qui a des mesures dans la période. */
+/** `from` et `to` : jours compris. La station la plus proche qui a presque toutes les mesures de la période. */
 export async function pastOf(db: D1Database, at: Point, from: string, to: string, hourly: boolean): Promise<Past> {
   const [stations, first] = await db.batch<Record<string, unknown>>([db.prepare('SELECT id, name, lon, lat FROM stations'), db.prepare('SELECT MIN(t) AS t FROM reads')]) as [D1Result, D1Result];
   const near = (stations.results as { id: string; name: string; lon: number; lat: number }[]).map((one) => ({ ...one, away: distance(at, [one.lon, one.lat]) })).filter(({ away }) => away <= REACH).sort((a, b) => a.away - b.away).slice(0, 4);
   const since = (first.results[0] as { t: number | null } | undefined)?.t ?? null;
-  for (const { id, name, away } of near) {
-    const { results } = await (hourly
-      ? db.prepare('SELECT t, temp, humidity, wind, gust, pressure, rain, snow FROM hours WHERE station = ? AND t > ? AND t <= ? ORDER BY t').bind(id, startOf(from), startOf(to) + DAY)
-      : db.prepare('SELECT day, high, low, gust, rain, snow, hours FROM days WHERE station = ? AND day BETWEEN ? AND ? ORDER BY day').bind(id, from, to)).all();
-    if (results.length) return { since, station: { name, away }, days: hourly ? [] : results as unknown as PastDay[], hours: hourly ? results as unknown as PastHour[] : [] };
+  if (!near.length) return { since, station: null, days: [], hours: [] };
+  const found = await db.batch<Record<string, unknown>>(near.map(({ id }) => (hourly
+    ? db.prepare('SELECT t, temp, humidity, wind, gust, pressure, rain, snow FROM hours WHERE station = ? AND t > ? AND t <= ? ORDER BY t').bind(id, startOf(from), startOf(to) + DAY)
+    : db.prepare('SELECT day, high, low, gust, rain, snow, hours FROM days WHERE station = ? AND day BETWEEN ? AND ? ORDER BY day').bind(id, from, to))));
+  // Une station trouée laisse sa place à la suivante : 6 jours sur 7 suffisent.
+  const most = Math.max(...found.map(({ results }) => results.length));
+  const i = found.findIndex(({ results }) => results.length && results.length >= most * 0.85);
+  const one = near[i];
+  if (one) {
+    const rows = found[i]?.results as unknown;
+    return { since, station: { name: one.name, away: one.away }, days: hourly ? [] : rows as PastDay[], hours: hourly ? rows as PastHour[] : [] };
   }
   return { since, station: null, days: [], hours: [] };
 }
@@ -136,6 +150,106 @@ export async function pressuresOf(db: D1Database, now: number): Promise<Pressed[
     FROM stations s CROSS JOIN hours h ON h.station = s.id AND h.t > ? AND h.pressure IS NOT NULL GROUP BY s.id`).bind(now - PRESSED * HOUR).all<{ name: string; lon: number; lat: number; points: string }>();
   return results.map(({ name, lon, lat, points }) => ({ name, at: [lon, lat], points: (JSON.parse(points) as [number, number][]).sort((a, b) => a[0] - b[0]).map(([t, hpa]) => [t, hpa / 10]) }));
 }
+type Hour = [t: number, temp: number | null, gust: number | null, rain: number | null, snow: number | null];
+export interface Recent { name: string; at: Point; hours: Hour[] }
+/** Les 48 dernières heures de toutes les stations : une seule lecture sert à tous les lieux. */
+export async function recentOf(db: D1Database, now: number): Promise<Recent[]> {
+  const { results } = await db.prepare(`SELECT s.name, s.lon, s.lat, json_group_array(json_array(h.t, h.temp, h.gust, h.rain, h.snow)) AS hours
+    FROM stations s CROSS JOIN hours h ON h.station = s.id AND h.t > ? GROUP BY s.id`).bind(now - (PRESSED + 3) * HOUR).all<{ name: string; lon: number; lat: number; hours: string }>();
+  return results.map(({ name, lon, lat, hours }) => ({ name, at: [lon, lat], hours: (JSON.parse(hours) as Hour[]).sort((a, b) => a[0] - b[0]) }));
+}
+
+const LATE = 3 * HOUR;
+const HOLES = 2; // heures manquantes permises sur 24
+const FELL = 3; // cm : en dessous, une baisse de la neige au sol ne mérite pas un mot
+const tidy = (name: string) => titled(name.replace(/\s*\(.*\)$/, ''));
+const kindAt = (temp: number | null): 'snow' | 'mix' | 'rain' => (temp === null ? 'mix' : temp <= 0 ? 'snow' : temp >= THAW ? 'rain' : 'mix');
+export const SPANS = [24, 48] as const; // heures
+/** Une mesure et la station d'où elle vient. `values` suit SPANS ; null : trop d'heures manquent. */
+export interface Measured<T> { name: string; away: number; values: (T | null)[] }
+export interface Lately {
+  end: number;
+  /** cm : changement de la neige au sol, hauteur présente et plus haut des 48 heures. */
+  snow: (Measured<number> & { left: number; top: { t: number; v: number } }) | null;
+  /** mm d'eau. `falls` : les heures où il est tombé quelque chose. */
+  water: (Measured<number> & { falls: { t: number; rain: number; kind: 'snow' | 'mix' | 'rain' }[]; mostly: 'snow' | 'mix' | 'rain' | null }) | null;
+  gust: Measured<number> | null;
+  temp: Measured<{ low: number; high: number }> | null;
+}
+/** Ce qui est vraiment tombé depuis 24 et 48 heures, pour la page et pour le MCP. Chaque mesure vient de la station la plus proche qui l'a. */
+export function latelyAt(at: Point, list: Recent[] | null, now: number, reach = REACH): Lately | null {
+  const near = (list ?? []).map((one) => ({ ...one, away: distance(at, one.at) })).filter(({ away }) => away <= reach).sort((a, b) => a.away - b.away);
+  const end = Math.max(0, ...near.map(({ hours }) => hours.at(-1)?.[0] ?? 0));
+  if (now - end > LATE) return null;
+  const during = ({ hours }: Recent, span: number) => hours.filter(([t]) => t > end - span * HOUR && t <= end);
+  const within = (one: Recent, index: 1 | 2 | 3, span: number): number[] | null => {
+    const values = during(one, span).map((hour) => hour[index]).filter((v) => v !== null);
+    return values.length >= span - HOLES * span / 24 ? values : null;
+  };
+  /** Neige au sol à cette heure, ou juste avant. */
+  const depth = ({ hours }: Recent, t: number) => hours.findLast((hour) => hour[0] <= t && hour[0] >= t - 2 * HOUR && hour[4] !== null)?.[4] ?? null;
+  const sum = (values: number[]) => values.reduce((total, v) => total + v, 0);
+  const measure = <T>(index: 1 | 2 | 3, show: (values: number[]) => T) => {
+    const one = near.find((station) => within(station, index, 24));
+    return one ? { one, name: tidy(one.name), away: one.away, values: SPANS.map((span) => { const values = within(one, index, span); return values && show(values); }) } : null;
+  };
+  const deep = near.find((one) => depth(one, end) !== null && depth(one, end - 24 * HOUR) !== null);
+  const left = deep ? depth(deep, end) as number : 0;
+  const top = deep ? during(deep, 48).filter((hour) => hour[4] !== null).map((hour) => ({ t: hour[0], v: hour[4] as number })).reduce((best, one) => (one.v > best.v ? one : best)) : null;
+  const wet = measure(3, sum);
+  const falls = wet ? during(wet.one, 48).filter(([, , , rain]) => rain !== null && rain > 0).map(([t, temp, , rain]) => ({ t, rain: rain as number, kind: kindAt(temp) })) : [];
+  const total = sum(falls.map(({ rain }) => rain));
+  const share = (kind: string) => sum(falls.filter((one) => one.kind === kind).map(({ rain }) => rain)) / total;
+  const plain = <T>(found: { name: string; away: number; values: (T | null)[] } | null) => found && { name: found.name, away: found.away, values: found.values };
+  return {
+    end,
+    snow: deep && top ? { name: tidy(deep.name), away: deep.away, left, top, values: SPANS.map((span) => { const before = depth(deep, end - span * HOUR); return before === null ? null : left - before; }) } : null,
+    water: wet && { name: wet.name, away: wet.away, values: wet.values, falls, mostly: total < 1 ? null : share('snow') >= 0.75 ? 'snow' : share('rain') >= 0.75 ? 'rain' : 'mix' },
+    gust: plain(measure(2, (values) => Math.max(...values))),
+    temp: plain(measure(1, (values) => ({ low: Math.min(...values), high: Math.max(...values) }))),
+  };
+}
+
+const WIDER = 50; // km
+/** La neige et l'eau de chaque station autour, une par une, pour meteobsp.org : en montagne, une seule station tromperait la vallée. */
+export function fallenAround(at: Point, list: Recent[], now: number) {
+  return list.flatMap((one) => {
+    const found = latelyAt(at, [one], now, WIDER);
+    if (!found || (!found.snow && !found.water)) return [];
+    const { end, snow, water } = found;
+    return [{ name: tidy(one.name), at: one.at, away: distance(at, one.at), end, snow: snow && { values: snow.values, left: snow.left, top: snow.top }, water: water && { values: water.values, mostly: water.mostly } }];
+  }).sort((a, b) => a.away - b.away);
+}
+
+const MOSTLY = { snow: 'surtout de la neige, d’après la température', rain: 'surtout de la pluie, d’après la température', mix: 'neige et pluie, d’après la température' };
+export function recentBlock(say: Say, place: Place, list: Recent[] | null, now: number): Html {
+  const lately = latelyAt(place.at, list, now);
+  if (!lately) return html``;
+  const { end, water, gust, temp } = lately;
+  const snow = lately.snow && lately.snow.top.v >= 1 ? lately.snow : null; // sans neige, la ligne n'apprend rien
+  const clocks = clock(say, zoneOf(place.at), now);
+  const row = <T>(name: string, from: Measured<T> | null, show: (value: T) => string, more: string | null = null) => (from ? [{ name, from, more, cells: from.values.map((value) => (value === null ? null : show(value))) }] : []);
+  const rows = [
+    ...row('Neige au sol', snow, (v) => say('{v} cm', { v: `${say.lang === 'ar' ? '\u200e' : ''}${Math.round(v) > 0 ? '+' : ''}${say.number(v)}` }), snow && say('{v} cm en ce moment', { v: say.number(snow.left) })),
+    ...row('Eau tombée', water, (v) => say('{v} mm', { v: say.number(v, v < 10 && v % 1 ? 1 : 0) }), water?.mostly ? say(MOSTLY[water.mostly]) : null),
+    ...row('Plus forte rafale', gust, (v) => say('{v} km/h', { v: say.number(v) })),
+    ...row('Température', temp, ({ low, high }) => say('{low} à {high}', { low: say.degrees(low), high: say.degrees(high) })),
+  ];
+  const [first] = rows;
+  if (!first) return html``;
+  const falls = water?.falls ?? [];
+  const same = rows.every(({ from }) => from.name === first.from.name);
+  const most = Math.max(2, ...falls.map(({ rain }) => rain)); // une petite quantité garde une petite barre
+  const kinds = ([['snow', 'Neige'], ['mix', 'Neige ou pluie'], ['rain', 'Pluie']] as const).filter(([kind]) => falls.some((one) => one.kind === kind));
+  const at = (n: number) => Math.round(n * 10) / 10;
+  return html`<div class="recent"><h3>${say('Dernières 24 et 48 heures')}</h3>
+<table><thead><tr><th scope="col"><span class="sr">${say('Mesure')}</span></th>${SPANS.map((n) => html`<th scope="col">${say('{n} h', { n })}</th>`)}</tr></thead>
+<tbody>${rows.map(({ name, from, more, cells }) => html`<tr><th scope="row">${say(name)}${[more, !same && say('station {name}, à {km} km', { name: from.name, km: say.number(from.away) })].map((text) => text && html` <span class="soft">${text}</span>`)}</th>${cells.map((cell) => html`<td>${cell ?? '–'}</td>`)}</tr>`)}</tbody></table>
+${water?.mostly && html`<div class="fell" dir="ltr" aria-hidden="true"><span dir="auto">${say('{v} mm en une heure', { v: say.number(most, most % 1 ? 1 : 0) })}</span><svg viewBox="0 0 480 60" preserveAspectRatio="none"><path class="middle" d="M240 0V60M0 60H480"/>${falls.map(({ t, rain, kind }) => html`<rect class="${kind}" x="${(t - end) / HOUR * 10 + 471}" y="${at(60 - Math.max(1.5, rain / most * 58))}" width="8" height="${at(Math.max(1.5, rain / most * 58))}"/>`)}</svg>
+<div class="ends">${SPANS.toReversed().map((n) => html`<span>${say('il y a {n} h', { n })}</span>`)}<span>${say('maintenant')}</span></div></div>
+<p class="keys">${kinds.map(([kind, name]) => html`<span class="of-${kind}">${say(name)}</span>`)}</p>`}
+<p class="soft">${say('Mesuré jusqu’à {hour}.', { hour: clocks.hour(end) })} ${snow && snow.top.v - snow.left >= FELL && html`${say('La neige au sol a atteint {v} cm, {day} vers {hour}.', { v: say.number(snow.top.v), day: clocks.weekday(snow.top.t), hour: clocks.hour(snow.top.t) })} `}${(snow || falls.some(({ kind }) => kind !== 'rain')) && html`${say('Mesures approximatives : le vent déplace la neige, et les appareils en captent moins.')} `}${same && say('Station {name}, à {km} km.', { name: first.from.name, km: say.number(first.from.away) })}</p></div>`;
+}
 const STEADY = 0.1; // kPa en 3 h : en dessous, la pression est stable
 /** Courbe de la pression, sous « Derniers jours ». Rien, plutôt qu'une courbe trouée ou ancienne. */
 export function pressureBlock(say: Say, place: Place, list: Pressed[] | null, now: number): Html {
@@ -163,16 +277,18 @@ export function pressureBlock(say: Say, place: Place, list: Pressed[] | null, no
 /** Fragment lu par public/app.js. Une seule station par tableau : mêler deux endroits tromperait. */
 export function weekBlock(say: Say, place: Place, list: Week[], now: number): Html {
   const zone = zoneOf(place.at);
-  const [near] = list.map((one) => ({ ...one, away: distance(place.at, one.at) })).filter(({ away }) => away <= REACH).sort((a, b) => a.away - b.away);
+  const reached = list.map((one) => ({ ...one, away: distance(place.at, one.at) })).filter(({ away }) => away <= REACH).sort((a, b) => a.away - b.away);
+  // Une station à qui il manque plusieurs jours laisse sa place à la suivante.
+  const near = reached.find(({ days }) => days.length >= Math.max(...reached.map((one) => one.days.length)) - 1);
   if (!near) return unknown(say('Aucune station à moins de {km} km n’a de mesures pour les derniers jours.', { km: say.number(REACH) }));
   const { days } = near;
   const yesterday = new Intl.DateTimeFormat('en-CA', { timeZone: zone, dateStyle: 'short' }).format((now - DAY) * 1000);
   const date = new Intl.DateTimeFormat(say.locale, { timeZone: 'UTC', weekday: 'short', day: 'numeric' });
   const dayOf = (t: number) => (say.draft ? `${say.label(new Intl.DateTimeFormat('fr-CA', { timeZone: 'UTC', weekday: 'long' }).format(t))} ${new Date(t).getUTCDate()}` : date.format(t));
-  const columns = ([['Max.', '°C', 'high'], ['Min.', '°C', 'low'], ['Pluie', 'mm', 'rain'], ['Rafale', 'km/h', 'gust'], ['Neige au sol', 'cm', 'snow']] as const)
+  const columns = ([['Max.', '°C', 'high'], ['Min.', '°C', 'low'], ['Eau tombée', 'mm', 'rain'], ['Rafale', 'km/h', 'gust'], ['Neige au sol', 'cm', 'snow']] as const)
     .filter(([, , key]) => days.some((day) => day[key] !== null) && (key !== 'snow' || days.some(({ snow }) => (snow ?? 0) >= 1)));
   const wet = columns.some(([, , key]) => key === 'rain');
-  return html`<div class="scroll past" tabindex="0" role="region" aria-label="${say('Derniers jours')}"><table><thead><tr><th scope="col"><span class="sr">${say('Jour')}</span></th>${columns.map(([name, unit]) => html`<th scope="col">${say(name)} <span class="soft">${unit}</span></th>`)}</tr></thead>
+  return html`<div><h3>${say('Jour par jour')}</h3><div class="scroll past" tabindex="0" role="region" aria-label="${say('Derniers jours')}"><table><thead><tr><th scope="col"><span class="sr">${say('Jour')}</span></th>${columns.map(([name, unit]) => html`<th scope="col">${say(name)} <span class="soft">${unit}</span></th>`)}</tr></thead>
 <tbody>${days.map((day) => html`<tr><th scope="row">${day.day === yesterday ? say('Hier') : dayOf(Date.parse(`${day.day}T12:00:00Z`))}</th>${columns.map(([, , key]) => { const value = day[key]; return html`<td>${value === null ? '–' : say.number(value, key === 'rain' && value % 1 ? 1 : 0)}</td>`; })}</tr>`)}</tbody></table></div>
-<p class="soft">${say('Station {name}, à {km} km. Une journée va de {hour} à la même heure le lendemain.', { name: titled(near.name.replace(/\s*\(.*\)$/, '')), km: say.number(near.away), hour: clock(say, zone, now).hour(startOf((days[0] as PastDay).day)) })}${wet && html` ${say('La pluie comprend la neige fondue.')}`}</p>`;
+<p class="soft">${say('Station {name}, à {km} km. Une journée va de {hour} à la même heure le lendemain.', { name: titled(near.name.replace(/\s*\(.*\)$/, '')), km: say.number(near.away), hour: clock(say, zone, now).hour(startOf((days[0] as PastDay).day)) })}${wet && html` ${say('L’eau tombée comprend la neige fondue.')}`}</p></div>`;
 }

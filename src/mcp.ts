@@ -10,8 +10,8 @@ import { RIVALS, groundAt, kpNeeded, nightsOf, recordsAt, risen } from './curiou
 import type { Curious } from './curious.ts';
 import type { Gas, Site } from './energy.ts';
 import type { Ban, Fire } from './fire.ts';
-import { dayOf } from './history.ts';
-import type { Past } from './history.ts';
+import { SPANS, dayOf, latelyAt } from './history.ts';
+import type { Measured, Past, Recent } from './history.ts';
 import type { Observed } from './observed.ts';
 import { isChecked } from './pages.ts';
 import { placeOf, slugs, zoneOf } from './places.ts';
@@ -49,6 +49,7 @@ export interface Reads {
   curious: (place: Place) => Promise<Curious>;
   night: (place: Place) => Promise<NightSky>;
   past: (place: Place, from: string, to: string, hourly: boolean) => Promise<Copy<Past> | null>;
+  recent: () => Promise<Copy<Recent[]> | null>;
 }
 
 const INSTRUCTIONS = `Météo, neige, avis, marées, routes, essence, bornes, planètes, aurores, records, fleuve et mesures passées pour tout le Québec, lus par Météo simple.
@@ -185,6 +186,24 @@ export function createMcp(reads: Reads, origin: string, clock = () => Math.floor
     };
   }
 
+  /** Ce qui est vraiment tombé depuis 24 et 48 heures : les mêmes chiffres que la page. */
+  async function lately(place: Place) {
+    const copy = await reads.recent();
+    const found = copy && latelyAt(place.at, copy.data, clock());
+    if (!found) return unknown(copy ? 'aucune mesure récente à moins de 40 km' : 'l’historique ne répond pas');
+    const when = timeIn(zoneOf(place.at));
+    const { snow, water } = found;
+    const show = <T>(one: Measured<T> | null, value: (v: T) => unknown, more: object = {}) => (one ? { ...Object.fromEntries(SPANS.map((span, i) => { const v = one.values[i]; return [`sur_${span}_h`, v === null || v === undefined ? null : value(v)]; })), ...more, station: one.name, distance_km: round(one.away, 0) } : unknown('aucune station proche ne le mesure'));
+    return {
+      jusqu_a: when(found.end),
+      neige_au_sol_changement_cm: show(snow, (v) => round(v, 0), snow ? { hauteur_presente_cm: round(snow.left, 0), plus_haut_en_48_h: { cm: round(snow.top.v, 0), a: when(snow.top.t) } } : {}),
+      eau_tombee_mm: show(water, (v) => round(v), water?.mostly ? { surtout: `${{ snow: 'neige', rain: 'pluie', mix: 'neige et pluie' }[water.mostly]}, d’après la température` } : {}),
+      plus_forte_rafale_kmh: show(found.gust, (v) => round(v, 0)),
+      temperature_c: show(found.temp, ({ low, high }) => ({ min: round(low), max: round(high) })),
+      note: 'Mesuré, et non prévu. L’eau tombée comprend la neige fondue. Mesures approximatives : le vent déplace la neige, elle se tasse, et les appareils en captent moins. Le changement au sol n’est pas exactement la neige tombée.',
+    };
+  }
+
   async function history(place: Place, { du, au, detail = 'jour' }: Args) {
     const now = clock();
     const when = timeIn(zoneOf(place.at));
@@ -196,12 +215,13 @@ export function createMcp(reads: Reads, origin: string, clock = () => Math.floor
     if ([from, to].some((day) => Number.isNaN(Date.parse(day)))) return { erreur: 'Date impossible.' };
     if (from > to) return { erreur: 'La date « du » vient après la date « au », ou elle est à venir.' };
     if (shift(from, longest) <= to) return { erreur: `Période trop longue : ${longest} jours au plus avec detail « ${detail} ».` };
-    const known = await reads.past(place, from, to, hourly);
+    const [known, last] = await Promise.all([reads.past(place, from, to, hourly), du || au ? null : lately(place)]);
     const past = known?.data;
     const days = past?.days ?? [];
     const [hot, cold, blown] = [days.toSorted((a, b) => b.high - a.high)[0], days.toSorted((a, b) => a.low - b.low)[0], days.filter(({ gust }) => gust !== null).toSorted((a, b) => (b.gust as number) - (a.gust as number))[0]];
     const wet = days.map(({ rain }) => rain).filter((v) => v !== null);
     return {
+      ...(last ? { dernieres_heures: last } : {}),
       periode: { du: from, au: to }, historique_depuis: when(past?.since),
       ...(!past ? { mesures: unknown('l’historique ne répond pas') } : !past.station ? { mesures: unknown('aucune mesure gardée à moins de 40 km pour cette période') } : {
         station: { nom: past.station.name, distance_km: round(past.station.away, 0) },
@@ -297,10 +317,10 @@ export function createMcp(reads: Reads, origin: string, clock = () => Math.floor
   const TOOLS: [name: string, title: string, description: string, schema: z.ZodObject, read: (args: Args) => Promise<object>][] = [
     ['meteo', 'Météo d’un lieu', 'Temps qu’il fait et prévisions officielles pour un lieu du Québec : température, vent, humidité, pression, visibilité, plafond des nuages, extrêmes de la veille, 24 prochaines heures, prochains jours et qualité de l’air. Pour les tempêtes et les alertes, utilise « avis ».', needed, at(weather)],
     ['avis', 'Avis officiels', 'Avis météo d’Environnement Canada en vigueur dans un lieu du Québec (tempête, verglas, froid, chaleur, smog), interdictions liées aux feux de forêt et foyer d’incendie le plus proche.', needed, at(warnings)],
-    ['neige', 'Neige à venir', 'Centimètres de neige prévus dans un lieu du Québec, accumulés depuis maintenant : toutes les 12 heures pendant 3 jours, puis chaque soir jusqu’à 10 jours si la source le permet.', needed, at(snow)],
+    ['neige', 'Neige à venir', 'Pour la neige déjà tombée, utilise « historique ». Centimètres de neige prévus dans un lieu du Québec, accumulés depuis maintenant : toutes les 12 heures pendant 3 jours, puis chaque soir jusqu’à 10 jours si la source le permet.', needed, at(snow)],
     ['essence', 'Essence et bornes', 'Prix de l’essence relevés à 7 h dans les stations à moins de 30 km d’un lieu du Québec, de la moins chère à la plus chère, et bornes de recharge du Circuit électrique les plus proches.', needed, at(energy)],
     ['curiosites', 'Records, planètes, aurores et modèles', 'Pour un lieu du Québec : records de température et de neige du jour, neige au sol, planètes visibles à l’œil nu cette nuit, chances d’aurores boréales des trois prochaines nuits, et température de l’après-midi selon quatre modèles.', needed, at(curious)],
-    ['historique', 'Mesures passées', 'Mesures passées de la station la plus proche d’un lieu du Québec : maximum, minimum, rafale, précipitations et neige au sol par jour (jusqu’à un an), ou mesures à l’heure (7 jours au plus). Sans date : les 7 derniers jours. L’historique commence à la date « historique_depuis ».',
+    ['historique', 'Mesures passées', 'Mesures passées près d’un lieu du Québec. Sans date : ce qui est vraiment tombé depuis 24 et 48 heures (neige au sol, eau, plus forte rafale, température), puis les 7 derniers jours. Aussi : maximum, minimum, rafale, précipitations et neige au sol par jour (jusqu’à un an), ou mesures à l’heure (7 jours au plus). L’historique commence à la date « historique_depuis ».',
       z.object({ lieu, du: day.describe('Premier jour, AAAA-MM-JJ.'), au: day.describe('Dernier jour, AAAA-MM-JJ. Sans lui : aujourd’hui.'), detail: z.enum(['jour', 'heure']).default('jour') }), at(history)],
     ['maree', 'Marée', 'Prochaines pleines et basses mers estimées près d’un lieu, de Portneuf au golfe et au Saguenay, avec l’état de la mer au large.', needed, at(tide)],
     ['routes', 'Routes', 'État des routes, fermetures, avertissements et travaux de Québec 511, près d’un lieu ou pour une route. Donne au moins l’un des deux.',

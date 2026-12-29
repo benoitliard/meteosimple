@@ -542,6 +542,23 @@ select.bird { min-height: 44px; margin: 12px 0 0; font-weight: 700; }
 .past th[scope=col] { line-height: 1.2; vertical-align: bottom; }
 .past th[scope=col] .soft { display: block; font-size: 14px; }
 .past th[scope=row] { white-space: nowrap; }
+/* Dernières 24 et 48 heures */
+.recent table { width: 100%; border-collapse: collapse; }
+.recent :is(th, td) { padding: 6px 0 6px 12px; text-align: end; vertical-align: top; font-weight: 400; }
+.recent th[scope=row] { padding-inline: 0; text-align: start; font-weight: 700; }
+.recent th .soft { display: block; font-size: 14px; font-weight: 400; line-height: 1.25; }
+.recent td { font-size: 18px; font-weight: 700; white-space: nowrap; }
+.recent tr + tr { border-top: 1px solid var(--line); }
+.fell { margin-top: 12px; font-size: 13px; }
+.fell svg { display: block; width: 100%; height: 64px; margin: 2px 0; }
+.fell .middle { fill: none; stroke: var(--soft); stroke-width: 1; opacity: .35; vector-effect: non-scaling-stroke; }
+.fell .rain { fill: var(--water); }
+.fell .snow { fill: var(--shore); }
+.fell .mix { fill: color-mix(in srgb, var(--water) 50%, var(--page)); }
+.keys { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 14px; }
+.keys span::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-inline-end: 6px; border-radius: 3px; background: var(--water); vertical-align: -1px; }
+.keys .of-snow::before { background: var(--shore); }
+.keys .of-mix::before { background: color-mix(in srgb, var(--water) 50%, var(--page)); }
 .legend .flash { width: 14px; height: 14px; border-radius: 4px; background: #ffd23c; vertical-align: -1px; }
 .legend :is(.plug-fast, .plug-slow) { width: 14px; height: 14px; border-radius: 4px; background: #0f7a4d; }
 .legend .plug-slow { background: #fff; box-shadow: inset 0 0 0 2px #0f7a4d; }
