@@ -471,16 +471,20 @@ select.bird { min-height: 44px; margin: 12px 0 0; font-weight: 700; }
   #locate span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 
-/* Téléphone : une seule colonne, dans l'ordre d'intérêt : la météo, la carte, ce soir, le ski, la route, l'eau. */
+/* Téléphone : une seule colonne, dans l'ordre d'intérêt : la météo, la carte, les pannes, la route, l'eau, ce soir, puis le reste. */
 @media (max-width: 999px) {
   .place:not(.river) > .side { display: contents; }
   .place:not(.river) #cartes { order: 1; }
-  .place:not(.river) :is(#soir, #coulee, #printemps) { order: 2; }
-  .place:not(.river) #ski { order: 3; }
-  .place:not(.river) :is(#pannes, #routes) { order: 4; }
-  .place:not(.river) :is(#maree, #eau) { order: 5; }
-  .place:not(.river) :is(#derniers, #curieux) { order: 6; }
-  .place:not(.river) #autour { order: 7; }
+  .place:not(.river) #pannes { order: 2; }
+  .place:not(.river) #routes { order: 3; }
+  .place:not(.river) :is(#maree, #eau) { order: 4; }
+  .place:not(.river) #soir { order: 5; }
+  .place:not(.river) #ski { order: 6; }
+  .place:not(.river) #coulee { order: 7; }
+  .place:not(.river) #printemps { order: 8; }
+  .place:not(.river) #derniers { order: 9; }
+  .place:not(.river) #curieux { order: 10; }
+  .place:not(.river) #autour { order: 11; }
 }
 
 #surge > :first-child { margin-top: 12px; }

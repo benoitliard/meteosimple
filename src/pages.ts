@@ -180,7 +180,7 @@ export function safe<T>(draw: () => T, instead: () => T): T {
   }
 }
 const broken = (say: Say, id: string, title: string) => html`<section id="${id}" class="panel"><h2>${title}</h2>${missing(say('Cette section est indisponible pour le moment.'))}</section>`;
-/** Les sections d'un lieu, les mêmes à l'accueil et sur sa page. Deux colonnes sur grand écran ; au téléphone, public/style.css les met dans l'ordre d'intérêt. */
+/** Les sections d'un lieu, les mêmes à l'accueil et sur sa page. Du plus utile au moins utile. Deux colonnes sur grand écran, équilibrées par share() dans public/app.js ; au téléphone, public/style.css les met dans l'ordre d'intérêt. */
 function sides(say: Say, place: Place, city: Copy<City> | null, now: number, time: Clock, quality: Quality | null, roads: Roads | null, water: Water | null, observed: Observed | null, falls: Falls | null, pours: Pours | null): Html {
   const today = () => {
     const current = city && currentAt(city.data, place.at, now);
@@ -190,16 +190,16 @@ function sides(say: Say, place: Place, city: Copy<City> | null, now: number, tim
 ${failing(say, city, time)}
 ${safe(() => forecast(say, place, city, now, time, falls, pours), () => forecast(say, place, null, now, time, null, null))}
 <section id="quatorze" class="hourly panel"><h2>${say('Tendance sur 14 jours')}</h2><div id="fortnight" data-slug="${place.slug}"><p class="soft">${say('Lecture de la tendance…')}</p></div></section>
-<section id="derniers" class="panel"><h2>${say('Derniers jours')}</h2><div id="past" class="later" data-slug="${place.slug}"><p class="soft">${say('Lecture des mesures…')}</p></div></section>
 <section id="soir" class="panel"><h2>${say('Ciel ce soir')}</h2><div id="night" class="later" data-slug="${place.slug}"><p class="soft">${say('Calcul du ciel de cette nuit…')}</p></div></section>
 ${hasMaples(place.at) && html`<section id="coulee" class="panel"><h2>${say('Coulée des érables')}</h2><div id="sap" class="later" data-slug="${place.slug}"><p class="soft">${say('Lecture de la prévision…')}</p></div></section>`}
 ${isSpring(new Date(now * 1000)) && html`<section id="printemps" class="panel"><h2>${say('Signes du printemps')}</h2><div id="signs" class="later" data-lon="${place.at[0]}" data-lat="${place.at[1]}"><p class="soft">${say('Lecture des observations…')}</p></div></section>`}
+<section id="derniers" class="panel"><h2>${say('Derniers jours')}</h2><div id="past" class="later" data-slug="${place.slug}"><p class="soft">${say('Lecture des mesures…')}</p></div></section>
 <section id="curieux" class="panel"><h2>${say('Pour les curieux')}</h2><div id="curious" class="later" data-slug="${place.slug}"><p class="soft">${say('Lecture des records et des modèles…')}</p></div></section></div>
 <div class="side">${mapBlock(say, place)}
-${isSkiSeason(now) && mountainsNear(place.at).length > 0 && html`<section id="ski" class="ski panel"><h2>${say('Ski')}</h2><div id="slopes" data-slug="${place.slug}"><p class="soft">${say('Lecture de la météo des montagnes…')}</p></div></section>`}
 <section id="pannes" class="outages panel"><h2>${say('Pannes d’électricité')}</h2><div id="outages" data-slug="${place.slug}"><p class="soft">${say('Lecture des pannes…')}</p></div></section>
 ${roads && safe(() => roadsBlock(say, roads, now, time), () => broken(say, 'routes', say('Routes')))}
 ${water && safe(() => waterBlock(say, water, time), () => broken(say, 'eau', say('Cours d’eau')))}
+${isSkiSeason(now) && mountainsNear(place.at).length > 0 && html`<section id="ski" class="ski panel"><h2>${say('Ski')}</h2><div id="slopes" data-slug="${place.slug}"><p class="soft">${say('Lecture de la météo des montagnes…')}</p></div></section>`}
 <nav id="autour" class="panel" aria-labelledby="alentours"><h2 id="alentours">${say('Aux alentours')}</h2><ul class="cities plain">${nearby(place, 6).map(({ slug, name: town, away }) => html`<li><a href="${say.base}/${slug}"><span>${town}</span><span class="soft">${say('{v} km', { v: say.number(Math.max(1, away)) })}</span></a></li>`)}</ul></nav></div>`;
 }
 

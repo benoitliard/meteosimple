@@ -146,7 +146,7 @@ function merge(live, next) {
     if (!child.matches(STAY)) { const same = before.get(looks(child)) ?? child; used.add(same); fresh.push(same); continue; }
     const mark = child.id ? $(child.id) : stay[i];
     i += 1;
-    if (mark?.parentElement !== live) continue; // « Pour les curieux » change parfois de colonne
+    if (mark?.parentElement !== live) continue; // share() l'a mise dans l'autre colonne
     mark.before(...fresh);
     fresh = [];
   }
@@ -168,6 +168,7 @@ async function complete(read, boxes) {
         const fresh = next.querySelectorAll(box);
         document.querySelectorAll(box).forEach((live, i) => { if (fresh[i]) merge(live, fresh[i]); });
       }
+      share(true);
       openCameras();
       slideHours();
       for (const link of menu.querySelectorAll('a[href^="#"]')) link.parentElement.hidden = !$(link.hash.slice(1));
@@ -440,8 +441,29 @@ async function showSigns(box) {
     box.textContent = tr('Cette section est indisponible pour le moment.');
   }
 }
+/* Grand écran : les dernières sections vont dans la colonne qui a de la place. Au téléphone, il n'y a qu'une colonne. */
+const WIDE = matchMedia('(min-width: 1000px)'); // comme dans style.css
+/** Hauteur habituelle, en pixels, des sections qui se remplissent plus tard. */
+const ROOM = { cartes: 900, quatorze: 600, derniers: 630, ski: 600, pannes: 300, soir: 930, coulee: 540, printemps: 500, curieux: 1130 };
+/** Essaie tous les partages et garde le plus égal. `late` : la page est déjà lue, alors rien ne bouge si une de ces sections est à l'écran ou au-dessus. */
+function share(late = false) {
+  const [left, right] = document.querySelectorAll('.place:not([hidden]) > .side');
+  if (!WIDE.matches || !right) return;
+  const free = ['soir', 'coulee', 'printemps', 'derniers', 'curieux'].map($).filter(Boolean);
+  if (late && free.some((section) => section.getBoundingClientRect().top < innerHeight)) return;
+  const height = (section) => Math.max(ROOM[section.id] ?? 0, section.offsetHeight) + 16;
+  const fixed = (side) => [...side.children].filter((child) => !free.includes(child)).reduce((sum, child) => sum + height(child), 0);
+  const start = fixed(left) - fixed(right);
+  const isRight = (choice, i) => Boolean(choice & (1 << i));
+  const gap = (choice) => Math.abs(free.reduce((sum, section, i) => sum + (isRight(choice, i) ? -1 : 1) * height(section), start));
+  const best = Array.from({ length: 1 << free.length }, (_, choice) => choice).reduce((a, b) => (gap(b) < gap(a) ? b : a));
+  const last = $('autour');
+  free.forEach((section, i) => { if (isRight(best, i)) right.insertBefore(section, last?.parentElement === right ? last : null); else left.append(section); });
+}
+WIDE.addEventListener('change', () => share());
 /** Sections lues après la page. À l'accueil, le lieu peut changer : elles repartent avec lui. */
 function watchSections() {
+  share();
   const later = (id, path, failure) => { const box = $(id); if (box) nearScreen(box, () => fill(box, `${path}/${box.dataset.slug}`, failure)); };
   const fortnight = $('fortnight');
   if (fortnight) nearScreen(fortnight, () => fill(fortnight, `quatorze/${fortnight.dataset.slug}`, tr('La tendance est indisponible pour le moment.')).then(slideHours));
@@ -453,13 +475,7 @@ function watchSections() {
   const signs = $('signs');
   if (signs) nearScreen(signs, () => showSigns(signs));
   const curious = $('curious');
-  if (curious) nearScreen(curious, () => {
-    // Les autres sections sont là : la dernière va au bas de la colonne la plus courte. Au téléphone, il n'y a pas de colonne.
-    const [left, right] = [...document.querySelectorAll('.place > .side')];
-    const end = (side) => side.lastElementChild.getBoundingClientRect().bottom;
-    if (matchMedia('(min-width: 1000px)').matches && end(right) < end(left) - curious.closest('section').offsetHeight) right.append(curious.closest('section'));
-    fill(curious, `curieux/${curious.dataset.slug}`, tr('Cette section est indisponible pour le moment.'));
-  });
+  if (curious) nearScreen(curious, () => fill(curious, `curieux/${curious.dataset.slug}`, tr('Cette section est indisponible pour le moment.')));
   watchTide();
 }
 function watchTide() {
