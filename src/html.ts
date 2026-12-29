@@ -10,7 +10,7 @@ const show = (value: Value): string => {
 };
 export const html = (parts: TemplateStringsArray, ...values: Value[]): Html => new Html(parts.reduce((out, part, i) => out + show(values[i - 1]) + part));
 /** Une ligne d'une liste « facts » : nom, valeur, détail. */
-export const factRow = (name: string | Html, value: Html | string, more: string | null = null): Html => html`<li><span>${name}</span> <b>${value}</b>${more && html` <span class="soft">${more}</span>`}</li>`;
+export const factRow = (name: string | Html, value: Html | string, more: string | null = null, drawing: Html | null = null): Html => html`<li><span>${name}</span> <b>${value}</b>${more && html` <span class="soft">${more}</span>`}${drawing}</li>`;
 export const missing = (text: string): Html => html`<p class="soft">${text}</p>`;
 /** Données structurées pour les moteurs de recherche. `<` est échappé : un nom ne peut pas fermer la balise. */
 export const facts = (value: object): Html => new Html(`<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', ...value }).replaceAll('<', '\\u003c')}</script>`);

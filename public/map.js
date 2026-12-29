@@ -386,7 +386,7 @@ export function start(section) {
   }));
   section.replaceChildren(here, tabs, birds, signs, extras, node('div', { class: 'map-head' }, node('div', {}, time, status, spot), wider), node('div', { class: 'map-box' }, canvas, spinner, player, node('div', { class: 'zoom' }, zoomIn, zoomOut, locate, home)), node('div', { class: 'controls' }, slider), legend);
 
-  const clockOf = (t) => new Date(t * 1000).toLocaleTimeString(locale, { timeZone, hour: 'numeric', minute: '2-digit', ...(lang === 'en' ? { hour12: true } : { hourCycle: 'h23' }) }).replace(/([ap])\.m\./, '$1m').replaceAll(' ', '\u00a0');
+  const clockOf = (t) => new Date(t * 1000).toLocaleTimeString(locale, { timeZone, hour: 'numeric', minute: '2-digit', ...(lang === 'en' ? { hour12: true } : { hourCycle: 'h23' }) }).replace(/([ap])\.m\./, '$1m').replace(/^(\d+):(\d\d)$/, lang === 'fr' ? '$1 h $2' : '$&').replaceAll(' ', '\u00a0'); // l'iPhone écrit « 8:36 » en français
   const dateOf = (t) => new Date(t * 1000).toLocaleDateString('fr-CA', { timeZone });
   const dayOf = (t) => (dateOf(t) === dateOf(seconds()) ? '' : `${dayName(new Date(t * 1000).toLocaleDateString(locale, { timeZone, weekday: 'long' }))}${tr(', ')}`);
   const wait = async (work) => { busy += 1; spinner.hidden = false; try { return await work; } finally { busy -= 1; spinner.hidden = busy > 0 ? false : true; } };
@@ -433,7 +433,7 @@ export function start(section) {
   let land = null;
   const readCurrent = (grid, x, y) => (seaAt('courants', grid, x, y, 0.5) ?? [0, 0]).map((v) => v * 12); // un courant de 4 km/h file comme un vent de 48
   const seaLine = (kind) => ({
-    at: null, times: [], key: null, grids: new Map(), failure: tr('Cette prévision du fleuve ne se charge pas.'), list: lasting(() => get(`/api/fleuve/${kind}`)), url: `/api/fleuve/${kind}`, bytes: bytesOf(kind),
+    at: null, times: [], key: null, grids: new Map(), failure: tr('Cette prévision du fleuve est indisponible pour le moment.'), list: lasting(() => get(`/api/fleuve/${kind}`)), url: `/api/fleuve/${kind}`, bytes: bytesOf(kind),
     form: kind === 'courants' ? Int8Array : Uint8Array, ...FORECAST,
     async read(t) {
       if (kind === 'courants') land ??= await readLand().catch((error) => { console.warn('Rivage :', error); return null; });
@@ -451,7 +451,7 @@ export function start(section) {
     },
   });
   const skyLine = (kind) => ({
-    at: null, times: [], key: null, grids: new Map(), failure: tr(kind === 'nuages' ? 'La prévision des nuages ne se charge pas.' : 'La prévision de la température ne se charge pas.'),
+    at: null, times: [], key: null, grids: new Map(), failure: tr(kind === 'nuages' ? 'La prévision des nuages est indisponible pour le moment.' : 'La prévision de la température est indisponible pour le moment.'),
     list: lasting(() => get(`/api/ciel/${kind}`)), url: `/api/ciel/${kind}`, bytes: SKY_BYTES, form: Uint8Array, ...FORECAST,
     show(t, grid) {
       basemap.setAir(grid, () => airPicture((width, height) => skyColors(kind, grid, width, height)));
@@ -466,7 +466,7 @@ export function start(section) {
   });
   /** Une seule heure : la NOAA ne prévoit pas plus loin sur cette carte. */
   const auroraLine = {
-    at: 0, times: [], alone: true, failure: tr('La carte des aurores ne se charge pas.'), list: lasting(() => get('/api/aurores')),
+    at: 0, times: [], alone: true, failure: tr('La carte des aurores est indisponible pour le moment.'), list: lasting(() => get('/api/aurores')),
     async open() {
       const { t } = await this.list();
       if (seconds() - t > HOUR) throw new Error('prévision trop ancienne');
@@ -485,7 +485,7 @@ export function start(section) {
   };
   /** Une seule image par an. */
   const darkLine = {
-    at: 0, times: [], alone: true, failure: tr('La carte du ciel noir ne se charge pas.'),
+    at: 0, times: [], alone: true, failure: tr('La carte du ciel noir est indisponible pour le moment.'),
     async open() { this.times = [YEAR]; },
     read: () => readDark(),
     label: () => tr('Lumières de {year}', { year: YEAR }),
@@ -500,7 +500,7 @@ export function start(section) {
   };
   /** Une seule grille : le fond ne change pas avec l'heure. */
   const depthLine = {
-    at: 0, times: [], alone: true, failure: tr('La carte des profondeurs ne se charge pas.'),
+    at: 0, times: [], alone: true, failure: tr('La carte des profondeurs est indisponible pour le moment.'),
     async open() { this.times = [DEPTH_YEAR]; },
     async read() {
       const [grid] = await Promise.all([readDepth(), readLand().then((known) => { land = known; }).catch((error) => { console.warn('Rivage :', error); })]);
@@ -524,7 +524,7 @@ export function start(section) {
     },
   };
   const snowLine = {
-    at: null, times: [], key: null, grids: new Map(), failure: tr('La prévision de la neige ne se charge pas.'), list: lasting(() => get('/api/neige')), url: '/api/neige', bytes: SNOW_BYTES, form: Uint8Array, ...FORECAST,
+    at: null, times: [], key: null, grids: new Map(), failure: tr('La prévision de la neige est indisponible pour le moment.'), list: lasting(() => get('/api/neige')), url: '/api/neige', bytes: SNOW_BYTES, form: Uint8Array, ...FORECAST,
     first: (times) => Math.max(0, times.findLastIndex((t) => t < seconds() + 48 * HOUR)), // les deux prochains jours, avant de regarder plus loin
     // Dix jours : le nom du jour ne suffit pas.
     label: (t) => tr('D’ici {when}', { when: `${new Date(t * 1000).toLocaleDateString(locale, { timeZone, weekday: 'long', day: 'numeric', month: 'long' })}${tr(', ')}${clockOf(t)}` }),
@@ -542,7 +542,7 @@ export function start(section) {
   // Oiseaux : une moyenne sur cinq ans, deux périodes par mois. Le rang de la période sert d'heure.
   const monthOf = (month) => new Date(Date.UTC(2025, month, 15)).toLocaleDateString(locale, { timeZone: 'UTC', month: 'long' });
   const birdLine = {
-    at: null, times: [], failure: tr('Les données sur les oiseaux ne se chargent pas.'),
+    at: null, times: [], failure: tr('Les données sur les oiseaux sont indisponibles pour le moment.'),
     async open() {
       if (!this.times.length) bird = seasonOf((await readBirds()).birds, periodOf(now), lon, lat).now[0] ?? bird; // d'abord, l'oiseau du moment
       this.times = PERIODS;
@@ -569,7 +569,7 @@ export function start(section) {
   };
   /** Signes du printemps : de mars à juin, avec les gestes des oiseaux. */
   const springLine = {
-    at: null, times: [], failure: tr('Les signes du printemps ne se chargent pas.'),
+    at: null, times: [], failure: tr('Les signes du printemps sont indisponibles pour le moment.'),
     async open() {
       const today = periodOf(now);
       if (!sign) { const { now: here, soon, rest } = signsAt(await readSpring(), today, lon, lat); sign = [...here, ...soon, ...rest][0] ?? SIGNS[0][0]; signs.value = sign; }
@@ -606,12 +606,12 @@ export function start(section) {
     const said = [];
     if (over.gas) {
       const best = gas && cheapest(gas, point);
-      said.push(!gas ? tr('Les prix ne se chargent pas.') : [tr('Prix du {date}, à 7 h', { date: new Date(`${date}T12:00:00Z`).toLocaleDateString(locale, { timeZone: 'UTC', day: 'numeric', month: 'long' }) }), '. ', best
+      said.push(!gas ? tr('Les prix sont indisponibles pour le moment.') : [tr('Prix du {date}, à 7 h', { date: new Date(`${date}T12:00:00Z`).toLocaleDateString(locale, { timeZone: 'UTC', day: 'numeric', month: 'long' }) }), '. ', best
         ? tr('Le moins cher à moins de {km} km : {v}, {brand}, {address}.', { km: AROUND, v: cents(best.regular), brand: best.brand || tr('Station-service'), address: best.address }) : tr('Aucune station à moins de {km} km.', { km: AROUND })].join(''));
     }
     if (over.charger) {
       const plug = sites && nearestFast(sites, point);
-      said.push(!sites ? tr('Les bornes ne se chargent pas.') : plug ? tr('Borne rapide la plus proche : {name}, à {n} km.', { name: plug.name, n: plain(Math.max(1, plug.away)) }) : tr('Aucune borne rapide à moins de {km} km.', { km: 300 }));
+      said.push(!sites ? tr('L’état des bornes est inconnu pour le moment.') : plug ? tr('Borne rapide la plus proche : {name}, à {n} km.', { name: plug.name, n: plain(Math.max(1, plug.away)) }) : tr('Aucune borne rapide à moins de {km} km.', { km: 300 }));
     }
     return { said, features: marks.features.filter(({ properties }) => over[properties.kind]) };
   }
@@ -625,7 +625,7 @@ export function start(section) {
   // Couches animées : les mêmes gestes pour le radar et pour le vent. `at` : rang de l'heure affichée.
   const lines = {
     radar: {
-      at: null, times: [], failure: tr('Cette image radar ne se charge pas. La carte ne dit rien des précipitations.'),
+      at: null, times: [], failure: tr('Cette image radar est indisponible pour le moment. La carte ne dit rien des précipitations.'),
       async open() {
         const { times, latest } = await radar.list();
         const t = this.times[this.at];
@@ -644,7 +644,7 @@ export function start(section) {
       },
     },
     satellite: {
-      at: null, times: [], failure: tr('L’image du satellite ne se charge pas.'), frames: new Map(),
+      at: null, times: [], failure: tr('L’image du satellite est indisponible pour le moment.'), frames: new Map(),
       async open() {
         const { times } = await readSatellite();
         const same = this.at === null || this.at === this.times.length - 1 ? -1 : times.indexOf(this.times[this.at]);
@@ -683,7 +683,7 @@ export function start(section) {
       },
     },
     wind: {
-      at: null, times: [], key: null, grids: new Map(), failure: tr('La prévision du vent ne se charge pas.'), list: () => readWinds(), url: '/api/vent', bytes: GRID_BYTES, form: Int8Array, ...FORECAST,
+      at: null, times: [], key: null, grids: new Map(), failure: tr('La prévision du vent est indisponible pour le moment.'), list: () => readWinds(), url: '/api/vent', bytes: GRID_BYTES, form: Int8Array, ...FORECAST,
       show(t, grid) {
         basemap.setWind(grid, () => windPicture(grid));
         particles.show(grid);
@@ -696,7 +696,7 @@ export function start(section) {
       },
     },
     smoke: {
-      at: null, times: [], key: null, grids: new Map(), failure: tr('La prévision de la fumée ne se charge pas.'), list: () => readSmokes(), url: '/api/fumee', bytes: SMOKE_BYTES, form: Uint8Array, ...FORECAST,
+      at: null, times: [], key: null, grids: new Map(), failure: tr('La prévision de la fumée est indisponible pour le moment.'), list: () => readSmokes(), url: '/api/fumee', bytes: SMOKE_BYTES, form: Uint8Array, ...FORECAST,
       // Sans les foyers, la fumée reste utile : la carte dit alors ce qui manque.
       read(t) { return Promise.all([FORECAST.read.call(this, t), readFires().catch((error) => { console.warn('Foyers :', error); return null; })]); },
       show(t, [grid, known]) {
@@ -770,7 +770,7 @@ export function start(section) {
     particles.show(flow?.grid ?? null, readCurrent, land);
     const value = flow && seaAt('courants', flow.grid, ...point);
     if (!value) pin.remove();
-    if (!flow) return tr('Les courants du fleuve ne se chargent pas.');
+    if (!flow) return tr('Les courants du fleuve sont indisponibles pour le moment.');
     const said = tr('Courants prévus à {time}.', { time: clockOf(flow.t) });
     if (!value) return said;
     const [text, label] = SEA_WORDS.courants(value);
@@ -894,7 +894,7 @@ export function start(section) {
       basemap.map.getCanvas().setAttribute('aria-label', tr(mode === 'roads' ? 'Carte des routes autour de {name}' : 'Carte des cours d’eau autour de {name}', { name }));
       return true;
     } catch (error) {
-      if (mine === turn && !ended) failed(error, line?.failure ?? (mode === 'ski' ? tr('La météo des montagnes est indisponible pour le moment.') : mode === 'motoneige' ? tr('Les sentiers de motoneige ne se chargent pas.') : mode === 'seismes' ? tr('Les séismes ne se chargent pas.') : mode === 'pannes' ? tr('Impossible de vérifier les pannes pour le moment.') : mode === 'roads' ? tr('L’état des routes ne se charge pas.') : tr('Les cours d’eau ne se chargent pas.')));
+      if (mine === turn && !ended) failed(error, line?.failure ?? (mode === 'ski' ? tr('La météo des montagnes est indisponible pour le moment.') : mode === 'motoneige' ? tr('Les sentiers de motoneige sont indisponibles pour le moment.') : mode === 'seismes' ? tr('La liste des séismes est indisponible pour le moment.') : mode === 'pannes' ? tr('Impossible de vérifier les pannes pour le moment.') : mode === 'roads' ? tr('L’état des routes est indisponible pour le moment.') : tr('L’état des cours d’eau est inconnu pour le moment.')));
       return false;
     }
   }

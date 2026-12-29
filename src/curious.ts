@@ -187,7 +187,7 @@ export function curiousBlock(say: Say, place: Place, known: Curious, now: number
   const record = recordsAt(known, place.at);
   const marked = (name: string, one: Mark | null, unit: (v: number) => string) => one && factRow(name, unit(one.value), say('en {year}', { year: String(one.year) }));
   const today = known.high !== null && record?.high ? known.high - record.high.value : null;
-  const records = html`<section><h3>${say('Records du {date}', { date: date.format(now * 1000) })}</h3>${!known.records ? missing(say('Les records ne se chargent pas.')) : !record ? missing(say('Aucune station à moins de {km} km n’a de records.', { km: say.number(NEAR_RECORD) }))
+  const records = html`<section><h3>${say('Records du {date}', { date: date.format(now * 1000) })}</h3>${!known.records ? missing(say('Les records sont indisponibles pour le moment.')) : !record ? missing(say('Aucune station à moins de {km} km n’a de records.', { km: say.number(NEAR_RECORD) }))
     : html`<ul class="facts">${marked(say('Le plus chaud'), record.high, degrees)}${marked(say('Le plus froid'), record.low, degrees)}${marked(say('Le plus de neige'), record.snow, (v) => say('{v} cm', { v: say.number(v, v % 1 ? 1 : 0) }))}</ul>
 ${today !== null && today >= -1 && html`<p class="ahead">${say(today >= 0 ? 'Prévu aujourd’hui : {v}. Le record de chaleur peut tomber.' : 'Prévu aujourd’hui : {v}. C’est tout près du record de chaleur.', { v: degrees(known.high as number) })}</p>`}
 <p class="soft">${say(record.since ? 'Stations de {name}, à {km} km, depuis {year}.' : 'Stations de {name}, à {km} km.', { name: record.name, km: say.number(record.away), year: String(record.since) })}</p>`}</section>`;
@@ -196,7 +196,7 @@ ${today !== null && today >= -1 && html`<p class="ahead">${say(today >= 0 ? 'Pr�
   const moved = (change: number | null) => (change === null ? null : Math.abs(change) < 1 ? say('comme hier') : say(change > 0 ? '{v} cm de plus qu’hier' : '{v} cm de moins qu’hier', { v: say.number(Math.abs(change)) }));
   const snowy = Boolean(known.ground?.some(({ cm }) => cm >= 1));
   const top = risen(known.ground ?? []);
-  const ground = known.ground && !snowy ? null : html`<section><h3>${say('Neige au sol')}</h3>${!known.ground ? missing(say('La hauteur de neige ne se charge pas.')) : !here ? missing(say('Aucune station à moins de {km} km ne mesure la neige au sol.', { km: say.number(NEAR_GROUND) }))
+  const ground = known.ground && !snowy ? null : html`<section><h3>${say('Neige au sol')}</h3>${!known.ground ? missing(say('La hauteur de neige est indisponible pour le moment.')) : !here ? missing(say('Aucune station à moins de {km} km ne mesure la neige au sol.', { km: say.number(NEAR_GROUND) }))
     : html`<ul class="facts">${factRow(say('Station à {km} km', { km: say.number(here.away) }), say('{v} cm', { v: say.number(here.cm) }), moved(here.change))}</ul>
 <p class="soft">${say('Mesure automatique. Le vent et le tassement la changent aussi : ce n’est pas la neige tombée.')}</p>`}
 ${top.length > 0 && html`<p><strong>${say('Où elle a le plus monté au Québec depuis hier')}</strong></p><ul class="facts">${top.map(({ name, change }) => factRow(name, say('+{v} cm', { v: say.number(change) })))}</ul>`}</section>`;
@@ -210,7 +210,7 @@ ${top.length > 0 && html`<p><strong>${say('Où elle a le plus monté au Québec 
 <tbody>${list.map(({ rival, values }) => html`<tr><th scope="row">${full ? html`<a class="out" href="https://eccc-msc.github.io/open-data/${say.official}/msc-data/${RIVALS[rival].page}/" rel="noopener">${RIVALS[rival].name}${icon('out')}</a> <span class="soft">${say(RIVALS[rival].about)}</span>` : RIVALS[rival].name}</th>${known.days.map((_, i) => html`<td>${values[i] == null ? '–' : say.number(values[i])}</td>`)}</tr>`)}
 <tr class="gap"><th scope="row">${say('Écart')}</th>${known.days.map((_, i) => html`<td>${gap(i)}</td>`)}</tr></tbody></table></div>`;
   };
-  const models = html`<section class="wide"><h3>${say('Les modèles sont-ils d’accord ?')}</h3>${shown.length < 2 ? missing(say('La comparaison des modèles ne se charge pas.'))
+  const models = html`<section class="wide"><h3>${say('Les modèles sont-ils d’accord ?')}</h3>${shown.length < 2 ? missing(say('La comparaison des modèles est indisponible pour le moment.'))
     : html`<p class="soft">${say('Température prévue vers {hour}, en °C.', { hour: time.hour(known.days[0] as number) })}</p>
 ${rows(say('Comparaison des modèles'), shown.map(({ rival, temps }) => ({ rival, values: temps })), 1, true)}
 ${wet.length > 1 && html`<p class="soft">${say('Pluie et neige fondue, en mm, de {hour} à la même heure le lendemain. Pour la neige, 1 mm donne environ 1 cm. GEML n’en donne pas.', { hour: time.hour((known.days[0] as number) - 6 * HOUR) })}</p>

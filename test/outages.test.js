@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SAY } from '../src/lang.ts';
-import { OWN_NETWORK, isCurrent, outagesBlock, outagesMap, parseOutages, parseVersion } from '../src/outages.ts';
+import { OWN_NETWORK, isCurrent, outagesBlock, provinceTone, outagesMap, parseOutages, parseVersion } from '../src/outages.ts';
 import { placeOf } from '../src/places.ts';
 
 const NOW = Date.parse('2026-12-26T22:45:00-05:00') / 1000;
@@ -46,6 +46,13 @@ test('pannes : la phrase d’une ville compte celles à moins de 15 km', () => {
   assert.match(outagesBlock(SAY.fr, QUEBEC, { ...read(ROWS), t: NOW + 7200 }, NOW + 7200).text, /Heure de retour inconnue/); // heure prévue déjà passée
 });
 
+test('pannes : un signal pour tout le Québec, seulement quand il y en a beaucoup', () => {
+  assert.deepEqual([0, 9999, 10000, 49999, 50000, 199999, 200000, 1100000].map(provinceTone), [null, null, 'yellow', 'yellow', 'orange', 'orange', 'red', 'red']);
+  const far = (clients) => outagesBlock(SAY.fr, QUEBEC, { t: NOW, list: [1, 2].map(() => ({ at: [-65, 48.5], clients: clients / 2, since: null, until: null, state: null, cause: null })) }, NOW).text;
+  assert.match(far(60000), /verdict green[^]*verdict orange[^]*Beaucoup de pannes au Québec : 2 pannes, 60\s000 clients/); // rien ici, beaucoup ailleurs
+  assert.match(far(400000), /verdict red[^]*Pannes massives au Québec/);
+  assert.match(far(800), /<p>Dans tout le Québec : 2 pannes/);
+});
 test('pannes : une ville avec son propre réseau le dit', () => {
   for (const slug of OWN_NETWORK) assert.match(outagesBlock(SAY.fr, placeOf(slug), read([]), NOW).text, /son propre réseau/, slug);
   assert.doesNotMatch(outagesBlock(SAY.fr, QUEBEC, read([]), NOW).text, /son propre réseau/);

@@ -4,7 +4,7 @@ import { Body, Equator, Horizon, Illumination, Observer, SearchRiseSet } from 'a
 import { CLOUD_LEVELS } from '../public/sky.js';
 import { YEAR, levelOf as darkness } from '../public/dark.js';
 import { kpNeeded, nightsOf, sunAltitude } from './curious.ts';
-import type { Kp } from './curious.ts';
+import type { Chance, Kp } from './curious.ts';
 import { factRow, html, missing } from './html.ts';
 import type { Html } from './html.ts';
 import { clock } from './lang.ts';
@@ -85,7 +85,17 @@ export const cloudHours = ({ from, to }: { from: number; to: number }) => (to - 
 
 /** `clouds` : un pourcentage par heure de `cloudHours`. `auroraClouds` : un par nuit de `nightsOf`. Null : inconnu. */
 export interface NightSky { kp: Kp[] | null; clouds: (number | null)[]; auroraClouds: (number | null)[] }
+const CLOUDY = 70; // % de nuages : au-delà, une aurore se cache
+const LEGEND = 'Le trait marque le Kp qu’il faut ici. En vert : une aurore est possible, avec moins de 70 % de nuages.';
 const levelOf = (percent: number) => CLOUD_LEVELS.findLast(([from]) => percent >= from)?.[1] ?? 'ciel dégagé';
+
+/** Échelle Kp de 0 à 9 : neuf cases remplies, et un trait au Kp qu'il faut ici. Verte si une aurore est possible sous moins de 70 % de nuages. Le texte voisin dit la même chose. */
+export function kpScale(kp: number, needed: number, chance: Chance, clouds: number | null): Html {
+  const good = chance !== 'peu probables' && (clouds ?? 0) < CLOUDY;
+  const cells = Array.from({ length: 9 }, (_, i) => i);
+  const full = (i: number) => (Math.min(1, Math.max(0, kp - i)) * 9).toFixed(1);
+  return html`<svg class="kp${good ? ' good' : ''}" viewBox="0 0 90 12" preserveAspectRatio="none" aria-hidden="true">${cells.map((i) => html`<rect x="${String(i * 10 + 0.5)}" y="3" width="9" height="6"/>`)}${cells.filter((i) => kp > i).map((i) => html`<rect class="on" x="${String(i * 10 + 0.5)}" y="3" width="${full(i)}" height="6"/>`)}${needed <= 9 && html`<rect class="mark" x="${String(Math.max(0, needed * 10 - 0.5))}" y="0" width="1" height="12"/>`}</svg>`;
+}
 
 /** Fragment lu par public/app.js. Une source muette se dit ; elle ne cache pas les autres. */
 export function nightBlock(say: Say, place: Place, known: NightSky, now: number): Html {
@@ -95,7 +105,7 @@ export function nightBlock(say: Say, place: Place, known: NightSky, now: number)
   const hours = night ? cloudHours(night) : [];
   const clouds = known.clouds.some((v) => v !== null)
     ? html`<ul class="facts">${hours.map((t, i) => known.clouds[i] != null && factRow(capital(time.around(t)), capital(say(levelOf(known.clouds[i]))), say('nuages {v}', { v: say.percent(known.clouds[i]) })))}</ul>`
-    : night && missing(say('La prévision des nuages ne se charge pas.'));
+    : night && missing(say('La prévision des nuages est indisponible pour le moment.'));
 
   const { seen, gone, hidden } = night ? planetsOf(night, place.at) : { seen: [], gone: [], hidden: [] };
   const names = (list: string[]) => list.map((name) => say(name)).join(say(', '));
@@ -106,9 +116,9 @@ export function nightBlock(say: Say, place: Place, known: NightSky, now: number)
 
   const nights = known.kp && nightsOf(known.kp, place.at, now);
   const needed = kpNeeded(place.at);
-  const aurora = html`<section><h3>${say('Aurores boréales')}</h3>${!nights ? missing(say('La prévision des aurores ne se charge pas.')) : !nights.length ? missing(say('La nuit n’est pas assez noire ici en ce moment.'))
-    : html`<ul class="facts">${nights.map(({ t, kp, chance }, i) => factRow(say('Nuit de {day}', { day: time.weekday(t - DAY / 2) }), say(chance), [say('Kp {v}', { v: say.number(kp, 1) }), say('surtout {around}', { around: time.around(t) }), known.auroraClouds[i] == null ? null : say('nuages {v}', { v: say.percent(known.auroraClouds[i]) })].filter(Boolean).join(say(', '))))}</ul>
-<p class="soft">${say(needed > 9 ? 'Ici, même une très forte tempête solaire ne suffit pas.' : 'Kp va de 0 à 9. Ici, il faut environ {v}, un ciel dégagé et un endroit noir. Prévision de la NOAA, qui change vite.', { v: say.number(needed) })}</p>`}</section>`;
+  const aurora = html`<section><h3>${say('Aurores boréales')}</h3>${!nights ? missing(say('La prévision des aurores est indisponible pour le moment.')) : !nights.length ? missing(say('La nuit n’est pas assez noire ici en ce moment.'))
+    : html`<ul class="facts">${nights.map(({ t, kp, chance }, i) => factRow(say('Nuit de {day}', { day: time.weekday(t - DAY / 2) }), say(chance), [say('Kp {v}', { v: say.number(kp, 1) }), say('surtout {around}', { around: time.around(t) }), known.auroraClouds[i] == null ? null : say('nuages {v}', { v: say.percent(known.auroraClouds[i]) })].filter(Boolean).join(say(', ')), kpScale(kp, needed, chance, known.auroraClouds[i] ?? null)))}</ul>
+${needed <= 9 && html`<p class="soft">${say(LEGEND)}</p>`}<p class="soft">${say(needed > 9 ? 'Ici, même une très forte tempête solaire ne suffit pas.' : 'Kp va de 0 à 9. Ici, il faut environ {v}, un ciel dégagé et un endroit noir. Prévision de la NOAA, qui change vite.', { v: say.number(needed) })}</p>`}</section>`;
   const [glow, near, nearTo, far, farTo] = TOWNS[place.slug] ?? [];
   const about = (km: number, to: number) => say('à environ {km} km {towards}', { km: say.number(km < 10 ? km : Math.round(km / 5) * 5), towards: say(TOWARDS[to] as string) });
   const dark = glow !== undefined && html`<section><h3>${say('Noirceur du ciel')}</h3>

@@ -117,10 +117,10 @@ export const skiBlock = (say: Say, at: Point, known: Ski, now: number): Html => 
 
 /** Contenu de la page /ski : les plus enneigées d'abord, puis chaque région. */
 export function skiList(say: Say, known: Ski | null, now: number): Html {
-  if (!known) return html`<section class="panel">${missing(say('La météo des montagnes ne se charge pas pour le moment.'))}</section>`;
+  if (!known) return html`<section class="panel">${missing(say('La météo des montagnes est indisponible pour le moment.'))}</section>`;
   const best = (known.snowLater ?? known.snowSoon ?? []).map((v, i) => ({ v, name: (MOUNTAINS[i] as Mountain).name })).filter(({ v }) => v >= 1).sort((a, b) => b.v - a.v).slice(0, 5);
   return html`<section class="panel"><h2>${say(known.snowLater ? 'Le plus de neige d’ici 7 jours' : 'Le plus de neige d’ici 3 jours')}</h2>
-${best.length ? html`<ul class="facts">${best.map(({ name, v }) => html`<li><bdi lang="fr">${name}</bdi> <b>${cm(say, v)}</b></li>`)}</ul>` : missing(say(known.snowLater || known.snowSoon ? 'Presque pas de neige prévue sur les montagnes.' : 'La prévision de la neige ne se charge pas.'))}
+${best.length ? html`<ul class="facts">${best.map(({ name, v }) => html`<li><bdi lang="fr">${name}</bdi> <b>${cm(say, v)}</b></li>`)}</ul>` : missing(say(known.snowLater || known.snowSoon ? 'Presque pas de neige prévue sur les montagnes.' : 'La prévision de la neige est indisponible pour le moment.'))}
 <p class="soft">${hourText(say, known, now)} ${say(OPEN)}</p></section>
 ${Object.keys(REGIONS).map((region) => html`<section class="ski panel"><h2><bdi lang="fr">${region}</bdi></h2><ul>${MOUNTAINS.map((one, i) => one.region === region && mountainRow(say, known, i, null, now))}</ul></section>`)}`;
 }

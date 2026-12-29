@@ -81,7 +81,7 @@ async function suggest() {
   const query = input.value;
   if (!query.trim()) { state.textContent = ''; return close(); }
   let found;
-  try { found = find(await readPlaces(), query, 7); } catch { state.textContent = tr('La liste des lieux ne se charge pas. Appuie sur Entrée pour chercher.'); return; }
+  try { found = find(await readPlaces(), query, 7); } catch { state.textContent = tr('La liste des lieux est indisponible pour le moment. Appuie sur Entrée pour chercher.'); return; }
   if (query !== input.value) return; // une lettre de plus est arrivée entre-temps
   state.textContent = found.length ? '' : tr('Aucun lieu trouvé.');
   if (!found.length) return close();
@@ -134,7 +134,7 @@ if (locate && navigator.geolocation) {
       if (slug) location.href = `${base}/${slug}`;
       else state.textContent = OUTSIDE;
     } catch ({ code }) {
-      state.textContent = code === 1 ? tr('Position refusée. Cherche ta ville par son nom.') : code ? tr('Position introuvable. Cherche ta ville par son nom.') : tr('La liste des lieux ne se charge pas. Réessaie plus tard.');
+      state.textContent = code === 1 ? tr('Position refusée. Cherche ta ville par son nom.') : code ? tr('Position introuvable. Cherche ta ville par son nom.') : tr('La liste des lieux est indisponible pour le moment. Réessaie plus tard.');
     }
   });
 }
@@ -332,7 +332,7 @@ async function listPlaces(round = -1) {
     box.innerHTML = rows.join(''); // fragments déjà échappés par notre serveur
   } catch (error) {
     console.warn('Favoris :', error);
-    if (mine === asked && !box.querySelector('a')) box.replaceChildren(Object.assign(document.createElement('li'), { className: 'warn', textContent: tr('Tes lieux ne se chargent pas pour le moment.') }));
+    if (mine === asked && !box.querySelector('a')) box.replaceChildren(Object.assign(document.createElement('li'), { className: 'warn', textContent: tr('Tes lieux sont indisponibles pour le moment.') }));
     return;
   }
   for (const row of box.children) {

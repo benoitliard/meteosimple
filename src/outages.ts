@@ -77,6 +77,8 @@ function textsOf(say: Say, { clients, since, until, state, cause }: Outage, now:
 
 /** Gravité selon les clients sans courant autour du lieu. Ces seuils sont les nôtres. */
 const toneOf = (clients: number): Tone => (clients >= 5000 ? 'red' : clients >= 500 ? 'orange' : clients > 0 ? 'yellow' : 'green');
+/** Le même signal pour tout le Québec, ou null un jour ordinaire. Nos seuils : 50 000 clients font environ 1 % du Québec ; le verglas d'avril 2023 en a touché 1,1 million, la tempête de Noël 2022, 380 000. */
+export const provinceTone = (clients: number): Tone | null => (clients >= 200000 ? 'red' : clients >= 50000 ? 'orange' : clients >= 10000 ? 'yellow' : null);
 const NEAR = 15; // km
 const MOST = 3;
 /** Fragment d'une page de lieu, lu par public/app.js. */
@@ -87,8 +89,10 @@ export function outagesBlock(say: Say, { slug, at }: Place, known: Outages | nul
   const near = known.list.map((one) => ({ one, away: distance(at, one.at) })).filter(({ away }) => away <= NEAR).sort((a, b) => a.away - b.away);
   const values = { n: say.number(near.length), km: say.number(NEAR), clients: customers(say, total(near.map(({ one }) => one))) };
   const all = known.list.length;
+  const wide = provinceTone(total(known.list));
+  const across = { n: say.number(all), clients: customers(say, total(known.list)) };
   return html`${verdict(toneOf(Math.max(near.length, total(near.map(({ one }) => one)))), near.length ? say(near.length > 1 ? '{n} pannes à moins de {km} km : {clients}.' : '{n} panne à moins de {km} km : {clients}.', values) : say('Hydro-Québec ne signale aucune panne à moins de {km} km.', values))}
-${all > 0 && html`<p>${say(all > 1 ? 'Dans tout le Québec : {n} pannes, {clients}.' : 'Dans tout le Québec : {n} panne, {clients}.', { n: say.number(all), clients: customers(say, total(known.list)) })}</p>`}
+${wide ? verdict(wide, say(wide === 'red' ? 'Pannes massives au Québec : {n} pannes, {clients}.' : 'Beaucoup de pannes au Québec : {n} pannes, {clients}.', across)) : all > 0 && html`<p>${say(all > 1 ? 'Dans tout le Québec : {n} pannes, {clients}.' : 'Dans tout le Québec : {n} panne, {clients}.', across)}</p>`}
 ${own}
 ${near.length > 0 && html`<ul>${near.slice(0, MOST).map(({ one, away }) => { const { head, text, more } = textsOf(say, one, now); return html`<li><p><strong>${head}</strong> <span class="soft">${say('à {km} km', { km: say.number(Math.max(1, away)) })}</span></p><p>${text}</p>${more && html`<p class="soft">${more}</p>`}</li>`; })}</ul>`}
 ${near.length > MOST && html`<p class="soft">${say('Les autres sont sur la carte, onglet « Pannes ».')}</p>`}

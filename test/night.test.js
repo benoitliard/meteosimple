@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SAY } from '../src/lang.ts';
-import { cloudHours, easeOf, nightAt, nightBlock, planetsOf } from '../src/night.ts';
+import { cloudHours, easeOf, nightAt, kpScale, nightBlock, planetsOf } from '../src/night.ts';
 import { placeOf } from '../src/places.ts';
 import { MOUNTAINS, isSkiSeason, mountainsNear, skiBlock, skiHour, skiList, skiMarks, skiSteps } from '../src/ski.ts';
 
@@ -51,7 +51,7 @@ test('planètes à l’aube : on passe à la nuit suivante, et une planète déj
 
 test('ciel : aurores et nuages muets se disent, les planètes restent', () => {
   const { text } = nightBlock(SAY.fr, QUEBEC, { kp: null, clouds: [null, null], auroraClouds: [] }, at('2026-12-26T17:00:00Z'));
-  for (const words of ['La prévision des nuages ne se charge pas', 'La prévision des aurores ne se charge pas', 'Planètes']) assert.ok(text.includes(words), words);
+  for (const words of ['La prévision des nuages est indisponible pour le moment', 'La prévision des aurores est indisponible pour le moment', 'Planètes']) assert.ok(text.includes(words), words);
   assert.doesNotMatch(text, /undefined|NaN/);
 });
 
@@ -74,7 +74,7 @@ test('ski : chaque montagne est au Québec, dans la grille ; une source muette s
   const silent = { t: 1.8e9, temps: null, winds: null, soon: null, later: null, snowSoon: null, snowLater: null, ground: null };
   const { text } = skiBlock(SAY.fr, QUEBEC.at, silent, 1.8e9);
   assert.ok(text.includes('Météo inconnue') && text.includes('Neige à venir inconnue') && !text.includes('0 cm'));
-  assert.ok(skiList(SAY.fr, null, 1.8e9).text.includes('ne se charge pas'));
+  assert.ok(skiList(SAY.fr, null, 1.8e9).text.includes('est indisponible pour le moment'));
 });
 
 test('ski : un repère par montagne, et une neige inconnue ne devient pas zéro', () => {
@@ -90,4 +90,12 @@ test('ski : un repère par montagne, et une neige inconnue ne devient pas zéro'
   assert.deepEqual(silent.marks.features[0].properties.rows.map(([, value]) => value), ['–', '–', '–']);
   const fallen = (t) => skiMarks(SAY.fr, { ...known, runs: { [MOUNTAINS[0].name]: { open: 1, total: 9, t, snow: 0 } } }, 1.8e9).marks.features[0].properties.rows[0][1];
   assert.deepEqual([fallen(1.8e9), fallen(1.8e9 - 13 * 3600)], ['0 cm', '–']);
+});
+test('aurores : l’échelle Kp est verte seulement si une aurore est possible, avec moins de 70 % de nuages', () => {
+  const good = (...given) => /class="kp good"/.test(kpScale(...given).text);
+  assert.deepEqual([good(5, 4, 'possibles, bas vers le nord', 20), good(5, 4, 'possibles, bas vers le nord', null), good(5, 4, 'possibles, bas vers le nord', 95), good(2, 4, 'peu probables', 0)], [true, true, false, false]);
+  const { text } = kpScale(2.5, 4, 'peu probables', 0);
+  assert.equal(text.match(/class="on"/g).length, 3);
+  assert.match(text, /class="mark" x="39.5"/);
+  assert.doesNotMatch(kpScale(2, 10, 'peu probables', 0).text, /mark/);
 });
