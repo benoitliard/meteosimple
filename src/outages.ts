@@ -84,7 +84,9 @@ export function outagesBlock(say: Say, { slug, at }: Place, known: Outages | nul
   if (!isCurrent(known, now)) return html`${missing(say('Impossible de vérifier les pannes pour le moment.'))}${own}${site}`;
   const near = known.list.map((one) => ({ one, away: distance(at, one.at) })).filter(({ away }) => away <= NEAR).sort((a, b) => a.away - b.away);
   const values = { n: say.number(near.length), km: say.number(NEAR), clients: customers(say, total(near.map(({ one }) => one))) };
+  const all = known.list.length;
   return html`<p><strong>${near.length ? say(near.length > 1 ? '{n} pannes à moins de {km} km : {clients}.' : '{n} panne à moins de {km} km : {clients}.', values) : say('Hydro-Québec ne signale aucune panne à moins de {km} km.', values)}</strong></p>
+${all > 0 && html`<p>${say(all > 1 ? 'Dans tout le Québec : {n} pannes, {clients}.' : 'Dans tout le Québec : {n} panne, {clients}.', { n: say.number(all), clients: customers(say, total(known.list)) })}</p>`}
 ${own}
 ${near.length > 0 && html`<ul>${near.slice(0, MOST).map(({ one, away }) => { const { head, text, more } = textsOf(say, one, now); return html`<li><p><strong>${head}</strong> <span class="soft">${say('à {km} km', { km: say.number(Math.max(1, away)) })}</span></p><p>${text}</p>${more && html`<p class="soft">${more}</p>`}</li>`; })}</ul>`}
 ${near.length > MOST && html`<p class="soft">${say('Les autres sont sur la carte, onglet « Pannes ».')}</p>`}

@@ -442,6 +442,8 @@ export const TEXTS: Table = {
   'Pannes d’électricité': ['Power outages', 'Cortes de electricidad', 'انقطاعات الكهرباء'],
   'Lecture des pannes…': ['Reading outages…', 'Leyendo los cortes…', 'جارٍ قراءة الانقطاعات…'],
   'Cette ville a son propre réseau électrique, en tout ou en partie. Ses pannes peuvent manquer ici.': ['This town runs all or part of its own power grid. Its outages may be missing here.', 'Esta ciudad tiene su propia red eléctrica, total o parcialmente. Sus cortes pueden faltar aquí.', 'لهذه المدينة شبكة كهرباء خاصة بها، كليًا أو جزئيًا. قد لا تظهر انقطاعاتها هنا.'],
+  'Dans tout le Québec : {n} pannes, {clients}.': ['Across Québec: {n} outages, {clients}.', 'En todo Quebec: {n} cortes, {clients}.', 'في كل كيبك: {n} انقطاعات، {clients}.'],
+  'Dans tout le Québec : {n} panne, {clients}.': ['Across Québec: {n} outage, {clients}.', 'En todo Quebec: {n} corte, {clients}.', 'في كل كيبك: {n} انقطاع، {clients}.'],
   '{n} pannes à moins de {km} km : {clients}.': ['{n} outages within {km} km: {clients}.', '{n} cortes a menos de {km} km: {clients}.', '{n} انقطاعات على بعد أقل من {km} km: {clients}.'],
   '{n} panne à moins de {km} km : {clients}.': ['{n} outage within {km} km: {clients}.', '{n} corte a menos de {km} km: {clients}.', '{n} انقطاع على بعد أقل من {km} km: {clients}.'],
   'Hydro-Québec ne signale aucune panne à moins de {km} km.': ['Hydro-Québec reports no outage within {km} km.', 'Hydro-Québec no señala ningún corte a menos de {km} km.', 'لا تُبلغ Hydro-Québec عن أي انقطاع على بعد أقل من {km} km.'],
