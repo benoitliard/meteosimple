@@ -19,6 +19,7 @@ import { CHARGERS_URL, gasUrl, parseChargers, parseGas } from './energy.ts';
 import { collect, dayOf, pastOf, pressureBlock, pressuresOf, weekBlock, weekOf } from './history.ts';
 import { dailyUrl, hourlyUrl, observedAt, parseDaily, parseHourly } from './observed.ts';
 import type { Observed } from './observed.ts';
+import { REM_URL, hasTransit, parseRem, transitBlock } from './transit.ts';
 import { OUTAGE_VERSION_URL, outagesBlock, outagesMap, outagesUrl, parseOutages, parseVersion } from './outages.ts';
 import { guess, placeOf, slugs, zoneOf } from './places.ts';
 import type { Place, Point } from './places.ts';
@@ -87,6 +88,7 @@ const readOutages = (ctx: Asker) => reuse(ctx, 'pannes', async () => {
   const { version, t } = parseVersion(await (await download(OUTAGE_VERSION_URL, 'json')).text());
   return parseOutages(await (await download(outagesUrl(version), 'json')).text(), t);
 }, 5 * MINUTE);
+const readRem = (ctx: Asker) => reuse(ctx, 'rem', async () => parseRem(new Uint8Array(await (await download(REM_URL, 'protobuf')).arrayBuffer())), 1 * MINUTE);
 const readBuoys = (ctx: Asker) => reuse(ctx, 'bouees', async () => parseBuoys(await (await download(buoysUrl(seconds()), 'json')).text()), 60 * MINUTE);
 const readStations = (ctx: Asker) => shared(ctx, 'eau', STATIONS_URL, 'json', parseStations, 15 * MINUTE);
 const readMarine = (ctx: Asker, { official }: Say) => shared(ctx, `maritime/${official}`, MARINE_URL, 'json', (body) => parseMarine(body, official), 15 * MINUTE);
@@ -590,6 +592,12 @@ async function route(request: Request, env: Env, ctx: Asker): Promise<Response> 
   if (pathname.startsWith('/api/pannes/')) {
     const place = placeOf(pathname.slice('/api/pannes/'.length));
     return place ? json(outagesBlock(say, place, (await orNull(readOutages(ctx)))?.data ?? null, seconds()).text, 200, 120) : json({ error: 'Lieu inconnu.' }, 404);
+  }
+  if (pathname.startsWith('/api/metro/')) {
+    const place = placeOf(pathname.slice('/api/metro/'.length));
+    if (!place || !hasTransit(place.at)) return json({ error: 'Lieu inconnu.' }, 404);
+    const rem = await orNull(readRem(ctx));
+    return json(transitBlock(say, rem?.data ?? null, rem?.at ?? 0, seconds()).text, 200, 60);
   }
   if (pathname === HELPERS_PATH) return page(helpersPage(say, origin));
   if (pathname === INSTALL_PATH) return page(installPage(say, origin));

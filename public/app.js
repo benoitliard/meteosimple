@@ -129,7 +129,7 @@ if (locate && navigator.geolocation) {
 const ROUNDS = [2_500, 6_000, 30_000]; // ms d'attente au serveur
 const patient = (round) => ({ headers: { 'x-attendre': String(ROUNDS[round]) }, cache: 'reload', signal: AbortSignal.timeout(ROUNDS[round] + 10_000) });
 // Ces éléments ne dépendent d'aucune source, ou se remplissent seuls : ils restent en place.
-const STAY = '.search, .title, .intro, .whole, h1, h2, #quatorze, #derniers, #soir, #coulee, #printemps, #curieux, #cartes, #ski, #pannes, #maree, #bouees, #autour, :has(> #carte)';
+const STAY = '.search, .title, .intro, .whole, h1, h2, #quatorze, #derniers, #soir, #coulee, #printemps, #curieux, #cartes, #ski, #pannes, #metro, #maree, #bouees, #autour, :has(> #carte)';
 /** Remplace les enfants de `live` par ceux de `next`, sauf STAY, sans changer l'ordre. Un élément pareil reste en place, ouvert s'il l'était. */
 function merge(live, next) {
   const stay = [...live.children].filter((child) => child.matches(STAY));
@@ -444,7 +444,7 @@ async function showSigns(box) {
 /* Grand écran : les dernières sections vont dans la colonne qui a de la place. Au téléphone, il n'y a qu'une colonne. */
 const WIDE = matchMedia('(min-width: 1000px)'); // comme dans style.css
 /** Hauteur habituelle, en pixels, des sections qui se remplissent plus tard. */
-const ROOM = { cartes: 900, quatorze: 600, derniers: 630, ski: 600, pannes: 300, soir: 930, coulee: 540, printemps: 500, curieux: 1130 };
+const ROOM = { cartes: 900, quatorze: 600, derniers: 630, ski: 600, pannes: 300, metro: 420, soir: 930, coulee: 540, printemps: 500, curieux: 1130 };
 /** Essaie tous les partages et garde le plus égal. `late` : la page est déjà lue, alors rien ne bouge si une de ces sections est à l'écran ou au-dessus. */
 function share(late = false) {
   const [left, right] = document.querySelectorAll('.place:not([hidden]) > .side');
@@ -471,6 +471,7 @@ function watchSections() {
   later('night', 'soir', tr('Le ciel de cette nuit est indisponible pour le moment.'));
   later('sap', 'coulee', tr('L’estimation de la coulée est indisponible pour le moment.'));
   later('outages', 'pannes', tr('Impossible de vérifier les pannes pour le moment.'));
+  later('transit', 'metro', tr('Impossible de vérifier l’état du REM pour le moment.'));
   later('slopes', 'ski', tr('La météo des montagnes est indisponible pour le moment.'));
   const signs = $('signs');
   if (signs) nearScreen(signs, () => showSigns(signs));
@@ -514,9 +515,36 @@ if (copy && (navigator.clipboard || canShare)) {
 const buoys = $('buoys');
 if (buoys) nearScreen(buoys, () => fill(buoys, 'bouees', tr('Bouées indisponibles pour le moment.'), buoysUrl(Date.now() / 1000)));
 
-// Une page laissée ouverte se relit au retour.
+// Une page laissée ouverte se relit au retour. Après une vraie absence, elle repart du haut ; après un court détour, elle garde sa place.
+// L'heure de sortie est gardée : un téléphone peut aussi vider la page, puis la relire lui-même.
+const LONG = 10 * 60_000; // ms
+const LEFT = 'sortie';
 const opened = Date.now();
-document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - opened > 10 * 60_000 && !input.value) location.reload(); });
+let reading = false; // la page se relit : la quitter ainsi n'est pas une sortie
+const memory = (use) => { try { return use(sessionStorage); } catch { return null; } }; // stockage refusé : la page garde sa place
+const away = () => { const at = Number(memory((store) => store.getItem(LEFT))); return at > 0 && Date.now() - at > LONG; };
+if (away() && performance.getEntriesByType('navigation')[0]?.type === 'reload') {
+  history.scrollRestoration = 'manual';
+  history.replaceState(history.state, '', location.pathname + location.search); // sans la section visée
+  aimed = '';
+  scrollTo(0, 0);
+  // Vidée par le téléphone, la page a pu être replacée pendant sa lecture.
+  let still = true;
+  for (const move of ['wheel', 'touchmove', 'keydown', 'pointerdown']) addEventListener(move, () => { still = false; }, { once: true, passive: true });
+  addEventListener('load', () => setTimeout(() => { if (still) scrollTo(0, 0); }));
+}
+memory((store) => store.removeItem(LEFT));
+// Le navigateur replace la page jusqu'à la fin du chargement : son réglage revient après.
+addEventListener('load', () => setTimeout(() => { history.scrollRestoration = 'auto'; }, 2000));
+document.addEventListener('visibilitychange', () => {
+  if (reading) return;
+  if (document.hidden) { memory((store) => store.setItem(LEFT, Date.now())); return; }
+  if (Date.now() - opened > LONG && !input.value) {
+    reading = true;
+    if (away()) { history.scrollRestoration = 'manual'; scrollTo(0, 0); }
+    location.reload();
+  } else memory((store) => store.removeItem(LEFT));
+});
 
 // Caméras de Québec 511 : la vidéo joue dans la page, une à la fois. Sans ce fichier, le lien ouvre Québec 511.
 let playing = null;

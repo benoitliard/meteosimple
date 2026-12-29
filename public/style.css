@@ -471,11 +471,11 @@ select.bird { min-height: 44px; margin: 12px 0 0; font-weight: 700; }
   #locate span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 
-/* Téléphone : une seule colonne, dans l'ordre d'intérêt : la météo, la carte, les pannes, la route, l'eau, ce soir, puis le reste. */
+/* Téléphone : une seule colonne, dans l'ordre d'intérêt : la météo, la carte, les pannes, le métro, la route, l'eau, ce soir, puis le reste. */
 @media (max-width: 999px) {
   .place:not(.river) > .side { display: contents; }
   .place:not(.river) #cartes { order: 1; }
-  .place:not(.river) #pannes { order: 2; }
+  .place:not(.river) :is(#pannes, #metro) { order: 2; }
   .place:not(.river) #routes { order: 3; }
   .place:not(.river) :is(#maree, #eau) { order: 4; }
   .place:not(.river) #soir { order: 5; }
@@ -493,6 +493,8 @@ select.bird { min-height: 44px; margin: 12px 0 0; font-weight: 700; }
 .outages li { padding: 10px 0; border-top: 1px solid var(--line); line-height: 1.35; }
 .outages :is(p, ul) + :is(p, ul) { margin-top: 8px; }
 .outages li p + p { margin-top: 2px; }
+.outages h3 { margin: 0 0 6px; font-size: 18px; line-height: 1.25; }
+.outages p + h3 { margin-top: 20px; }
 
 /* Ski */
 .sap li { justify-content: space-between; }

@@ -358,6 +358,7 @@ export const TEXTS = {
   'jusqu’à {v} kW': ['up to {v} kW', 'hasta {v} kW', 'حتى {v} kW'],
   'Ski': ['Skiing', 'Esquí', 'التزلج'],
   'Vérifier ton adresse chez Hydro-Québec': ['Check your address with Hydro-Québec', 'Verificar tu dirección en Hydro-Québec', 'تحقق من عنوانك لدى Hydro-Québec'],
+  'Impossible de vérifier l’état du REM pour le moment.': ['Unable to check REM status right now.', 'No se puede verificar el estado del REM por ahora.', 'تعذّر التحقق من حالة REM حاليًا.'],
   'Impossible de vérifier les pannes pour le moment.': ['Unable to check outages right now.', 'No se pueden verificar los cortes por ahora.', 'تعذّر التحقق من الانقطاعات حاليًا.'],
   'Pannes': ['Outages', 'Cortes', 'الانقطاعات'],
   'panne : plus le point est gros, plus elle touche de clients': ['outage: the bigger the dot, the more customers affected', 'corte: cuanto más grande el punto, más clientes afectados', 'انقطاع: كلما كبرت النقطة زاد عدد المشتركين المتأثرين'],
