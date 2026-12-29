@@ -24,7 +24,7 @@ import { guessesOf } from './snow.ts';
 import type { Falls } from './snow.ts';
 import { pourAt } from './hourly.ts';
 import type { Pour, Pours } from './hourly.ts';
-import { hasMaples } from '../public/sap.js';
+import { hasMaples, tooCold } from '../public/sap.js';
 import { isSpring } from '../public/spring.js';
 import { SKI_PATH, isSkiSeason, mountainsNear, skiList } from './ski.ts';
 import type { Ski } from './ski.ts';
@@ -194,7 +194,7 @@ ${failing(say, city, time)}
 ${safe(() => forecast(say, place, city, now, time, falls, pours), () => forecast(say, place, null, now, time, null, null))}
 <section id="quatorze" class="hourly panel"><h2>${say('Tendance sur 14 jours')}</h2><div id="fortnight" data-slug="${place.slug}"><p class="soft">${say('Lecture de la tendance…')}</p></div></section>
 <section id="soir" class="panel"><h2>${say('Ciel ce soir')}</h2><div id="night" class="later" data-slug="${place.slug}"><p class="soft">${say('Calcul du ciel de cette nuit…')}</p></div></section>
-${hasMaples(place.at) && html`<section id="coulee" class="panel"><h2>${say('Coulée des érables')}</h2><div id="sap" class="later" data-slug="${place.slug}"><p class="soft">${say('Lecture de la prévision…')}</p></div></section>`}
+${hasMaples(place.at) && !safe(() => city !== null && isRecent(city.data, now) && tooCold(city.data.days), () => false) && html`<section id="coulee" class="panel"><h2>${say('Coulée des érables')}</h2><div id="sap" class="later" data-slug="${place.slug}"><p class="soft">${say('Lecture de la prévision…')}</p></div></section>`}
 ${isSpring(new Date(now * 1000)) && html`<section id="printemps" class="panel"><h2>${say('Signes du printemps')}</h2><div id="signs" class="later" data-lon="${place.at[0]}" data-lat="${place.at[1]}"><p class="soft">${say('Lecture des observations…')}</p></div></section>`}
 <section id="derniers" class="panel"><h2>${say('Derniers jours')}</h2><div id="past" class="later" data-slug="${place.slug}"><p class="soft">${say('Lecture des mesures…')}</p></div></section>
 <section id="curieux" class="panel"><h2>${say('Pour les curieux')}</h2><div id="curious" class="later" data-slug="${place.slug}"><p class="soft">${say('Lecture des records et des modèles…')}</p></div></section></div>

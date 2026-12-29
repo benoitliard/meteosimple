@@ -1,7 +1,7 @@
 // Coulée des érables : les seuils et la bonne nuit pour chaque jour. Aucun appel réseau.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SAP_WORDS, hasMaples, sapOf } from '../public/sap.js';
+import { SAP_WORDS, hasMaples, sapOf, tooCold } from '../public/sap.js';
 import { NAMES, sapBlock, sapDays } from '../src/fortnight.ts';
 import { SAY } from '../src/lang.ts';
 import { placeOf } from '../src/places.ts';
@@ -35,4 +35,13 @@ test('texte : prochaine coulée, ou aucune, dans chaque langue', () => {
   assert.doesNotMatch(text('fr', trendOf([14], [25])), /<li>/); // l'été : une phrase, sans liste
   for (const lang of ['en', 'es', 'ar']) assert.doesNotMatch(text(lang, trendOf([-6, -9, 4], [5, -3, 9])), /coulée|jour |nuit/);
   for (const word of Object.values(SAP_WORDS)) assert.ok(TEXTS[word], word);
+});
+test('grand froid : la section se cache seulement si aucun jour du bulletin n’atteint 1 °C', () => {
+  const days = (...highs) => highs.map((temp) => ({ day: temp === null ? undefined : { temp }, night: { temp: -12 } }));
+  assert.ok(tooCold(days(-2, -3, -6, -6, -8, -7, 0)));
+  assert.ok(tooCold(days(null, -3, -6, -6, -8, -7))); // bulletin du soir
+  assert.ok(!tooCold(days(-2, -3, -6, -6, -8, -7, 1)));
+  assert.ok(!tooCold(days(14, 15, 18, 20, 17, 16, 15))); // l'été n'est pas le froid
+  assert.ok(!tooCold(days(-2, -3, -6))); // trop court
+  assert.ok(!tooCold([]));
 });
