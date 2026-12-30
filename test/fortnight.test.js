@@ -76,3 +76,9 @@ test('précipitations : d’un matin à l’autre, sans dépasser la fin du calc
   assert.match(trendUrl('wetMost', RUN, daysOf('wetMost').at(-1)), /&time=2027-01-11T12:00:00Z&/);
   assert.equal(daysOf('low').at(-1), 16);
 });
+test('jamais de « pluie » sous zéro : verglas ou grésil', () => {
+  const cold = (most) => ({ run: RUN, values: { ...trend.values, wet: trend.values.wet.map(() => 30), snow: trend.values.snow.map(() => 0), highMost: trend.values.highMost.map(() => most) } });
+  const text = (most) => fortnightBlock(SAY.fr, placeOf('montreal'), city, cold(most), NOW).text;
+  assert.ok(text(-1).includes('de verglas ou de grésil') && !text(-1).includes('probabilité de pluie'));
+  assert.ok(text(3).includes('probabilité de pluie') && !text(3).includes('verglas'));
+});

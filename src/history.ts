@@ -7,6 +7,7 @@ import type { Say } from './lang.ts';
 import { distance, zoneOf } from './places.ts';
 import type { Place, Point } from './places.ts';
 import { message } from './source.ts';
+import { steady } from './weather.ts';
 
 const HOUR = 3600;
 const DAY = 24 * HOUR;
@@ -169,8 +170,8 @@ export const SPANS = [24, 48] as const; // heures
 export interface Measured<T> { name: string; away: number; values: (T | null)[] }
 export interface Lately {
   end: number;
-  /** cm : changement de la neige au sol, hauteur présente et plus haut des 48 heures. */
-  snow: (Measured<number> & { left: number; top: { t: number; v: number } }) | null;
+  /** cm : changement de la neige au sol, hauteur présente et plus haut des 48 heures. `rises` : hausse jusqu'au plus haut, avant que le vent ou la pluie n'en enlève. */
+  snow: (Measured<number> & { left: number; top: { t: number; v: number }; rises: (number | null)[] }) | null;
   /** mm d'eau. `falls` : les heures où il est tombé quelque chose. */
   water: (Measured<number> & { falls: { t: number; rain: number; kind: 'snow' | 'mix' | 'rain' }[]; mostly: 'snow' | 'mix' | 'rain' | null }) | null;
   gust: Measured<number> | null;
@@ -203,7 +204,8 @@ export function latelyAt(at: Point, list: Recent[] | null, now: number, reach = 
   const plain = <T>(found: { name: string; away: number; values: (T | null)[] } | null) => found && { name: found.name, away: found.away, values: found.values };
   return {
     end,
-    snow: deep && top ? { name: tidy(deep.name), away: deep.away, left, top, values: SPANS.map((span) => { const before = depth(deep, end - span * HOUR); return before === null ? null : left - before; }) } : null,
+    snow: deep && top ? { name: tidy(deep.name), away: deep.away, left, top, values: SPANS.map((span) => { const before = depth(deep, end - span * HOUR); return before === null ? null : left - before; }),
+      rises: SPANS.map((span) => { const before = depth(deep, end - span * HOUR); return before === null ? null : Math.max(left, ...during(deep, span).map((hour) => hour[4]).filter((v) => v !== null)) - before; }) } : null,
     water: wet && { name: wet.name, away: wet.away, values: wet.values, falls, mostly: total < 1 ? null : share('snow') >= 0.75 ? 'snow' : share('rain') >= 0.75 ? 'rain' : 'mix' },
     gust: plain(measure(2, (values) => Math.max(...values))),
     temp: plain(measure(1, (values) => ({ low: Math.min(...values), high: Math.max(...values) }))),
@@ -230,7 +232,7 @@ export function recentBlock(say: Say, place: Place, list: Recent[] | null, now: 
   const clocks = clock(say, zoneOf(place.at), now);
   const row = <T>(name: string, from: Measured<T> | null, show: (value: T) => string, more: string | null = null) => (from ? [{ name, from, more, cells: from.values.map((value) => (value === null ? null : show(value))) }] : []);
   const rows = [
-    ...row('Neige au sol', snow, (v) => say('{v} cm', { v: `${say.lang === 'ar' ? '\u200e' : ''}${Math.round(v) > 0 ? '+' : ''}${say.number(v)}` }), snow && say('{v} cm en ce moment', { v: say.number(snow.left) })),
+    ...row('Neige au sol', snow && { ...snow, values: snow.values.map((v, i) => { const rise = snow.rises[i] ?? 0; return rise >= 1 ? rise : v; }) }, (v) => say('{v} cm', { v: `${say.lang === 'ar' ? '\u200e' : ''}${Math.round(v) > 0 ? '+' : ''}${say.number(v)}` }), snow && say('{v} cm en ce moment', { v: say.number(snow.left) })),
     ...row('Eau tombée', water, (v) => say('{v} mm', { v: say.number(v, v < 10 && v % 1 ? 1 : 0) }), water?.mostly ? say(MOSTLY[water.mostly]) : null),
     ...row('Plus forte rafale', gust, (v) => say('{v} km/h', { v: say.number(v) })),
     ...row('Température', temp, ({ low, high }) => say('{low} à {high}', { low: say.degrees(low), high: say.degrees(high) })),
@@ -250,7 +252,6 @@ ${water?.mostly && html`<div class="fell" dir="ltr" aria-hidden="true"><span dir
 <p class="keys">${kinds.map(([kind, name]) => html`<span class="of-${kind}">${say(name)}</span>`)}</p>`}
 <p class="soft">${say('Mesuré jusqu’à {hour}.', { hour: clocks.hour(end) })} ${snow && snow.top.v - snow.left >= FELL && html`${say('La neige au sol a atteint {v} cm, {day} vers {hour}.', { v: say.number(snow.top.v), day: clocks.weekday(snow.top.t), hour: clocks.hour(snow.top.t) })} `}${(snow || falls.some(({ kind }) => kind !== 'rain')) && html`${say('Mesures approximatives : le vent déplace la neige, et les appareils en captent moins.')} `}${same && say('Station {name}, à {km} km.', { name: first.from.name, km: say.number(first.from.away) })}</p></div>`;
 }
-const STEADY = 0.1; // kPa en 3 h : en dessous, la pression est stable
 /** Courbe de la pression, sous « Derniers jours ». Rien, plutôt qu'une courbe trouée ou ancienne. */
 export function pressureBlock(say: Say, place: Place, list: Pressed[] | null, now: number): Html {
   const near = (list ?? []).filter(({ points }) => points.length >= PRESSED / 2 && now - (points.at(-1)?.[0] ?? 0) < 3 * HOUR)
@@ -259,16 +260,16 @@ export function pressureBlock(say: Say, place: Place, list: Pressed[] | null, no
   const { points } = near;
   const [last, value] = points.at(-1) as [number, number];
   const before = points.find(([t]) => t === last - 3 * HOUR)?.[1];
-  const change = before === undefined ? null : Math.round((value - before) * 10) / 10;
+  const change = before === undefined ? null : value - before;
   const kpa = (v: number) => say('{v} kPa', { v: say.number(v, 1) });
-  const said = [say('{v} à {hour}.', { v: kpa(value), hour: clock(say, zoneOf(place.at), now).hour(last) }), change !== null && (Math.abs(change) < STEADY ? say('Stable depuis 3 h.') : say(change > 0 ? 'Elle monte : {v} de plus en 3 h.' : 'Elle descend : {v} de moins en 3 h.', { v: kpa(Math.abs(change)) }))].filter(Boolean).join(' ');
+  const said = [say('{v} à {hour}.', { v: kpa(value), hour: clock(say, zoneOf(place.at), now).hour(last) }), change !== null && (steady(change) ? say('Stable depuis 3 h.') : say(change > 0 ? 'Elle monte : {v} de plus en 3 h.' : 'Elle descend : {v} de moins en 3 h.', { v: kpa(Math.abs(change)) }))].filter(Boolean).join(' ');
   const all = points.map(([, v]) => v);
   const [low, high] = [Math.min(...all), Math.max(...all)];
   const range = Math.max(high - low, 0.5); // une petite variation ne doit pas ressembler à une falaise
   const start = now - PRESSED * HOUR;
   const at = (n: number) => Math.round(n * 10) / 10;
   const path = points.map(([t, v], i) => `${i && t - (points[i - 1]?.[0] ?? 0) <= 3 * HOUR ? 'L' : 'M'}${at((t - start) / (PRESSED * HOUR) * 480)} ${at(94 - (v - low) / range * 88)}`).join('');
-  return html`<div><h3>${say('Pression')}</h3><p class="trend-now">${change !== null && icon(Math.abs(change) < STEADY ? 'level' : change > 0 ? 'up' : 'down')}${said}</p>
+  return html`<div><h3>${say('Pression')}</h3><p class="trend-now">${change !== null && icon(steady(change) ? 'level' : change > 0 ? 'up' : 'down')}${said}</p>
 <div class="pressure" dir="ltr" aria-hidden="true"><span>${kpa(high)}</span><svg viewBox="0 0 480 100" preserveAspectRatio="none"><path class="middle" d="M240 0V100"/><path d="${path}"/></svg><span>${kpa(low)}</span>
 <div class="ends">${[48, 24].map((n) => html`<span>${say('il y a {n} h', { n })}</span>`)}<span>${say('maintenant')}</span></div></div>
 <p class="soft">${say('Une baisse annonce souvent du mauvais temps, et une hausse, du beau temps.')} ${say('Ramenée au niveau de la mer. Station {name}, à {km} km.', { name: titled(near.name.replace(/\s*\(.*\)$/, '')), km: say.number(near.away) })}</p></div>`;

@@ -156,7 +156,7 @@ function parseNow(c: Raw, said: ReturnType<typeof saidIn>): Now | null {
     feels: finite(fr(c.windChill?.value)) ?? finite(fr(c.humidex?.value)) ?? feltAt(temp, finite(fr(c.wind?.speed?.value)), finite(fr(c.relativeHumidity?.value))),
     sky: skyOf(c.iconCode?.value, c.condition), condition: said(c.condition),
     wind: finite(fr(c.wind?.speed?.value)), gust: finite(fr(c.wind?.gust?.value)), direction: said(c.wind?.direction?.value),
-    humidity: finite(fr(c.relativeHumidity?.value)), pressure: finite(fr(c.pressure?.value)), tendency: said(c.pressure?.tendency),
+    humidity: finite(fr(c.relativeHumidity?.value)), pressure: finite(fr(c.pressure?.value)), tendency: steady(finite(fr(c.pressure?.change))) ? 'stable' : said(c.pressure?.tendency),
   };
 }
 
@@ -253,6 +253,8 @@ export function iqaAt(rows: Iqa[], at: Point, now: number): Quality {
 /** Catégories du ministère : bon jusqu'à 25, acceptable jusqu'à 50, mauvais au-delà. */
 export const iqaLevel = (value: number): string => (value <= 25 ? 'Bonne' : value <= 50 ? 'Acceptable' : 'Mauvaise');
 
+/** Moins de 0,1 kPa (1 hPa) en 3 h : la source dit déjà « à la hausse », mais la pression est stable. */
+export const steady = (change: number | null) => change !== null && Math.abs(change) < 0.0999;
 const LIKELY = 60; // % : à partir de là, la prévision parle de précipitations plutôt que d'une possibilité
 export function kindOf(condition: string | null): string {
   const name = (condition ?? '').split(/\. Risque/)[0] ?? ''; // un risque n'est pas la prévision principale

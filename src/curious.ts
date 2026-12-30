@@ -193,12 +193,11 @@ ${today !== null && today >= -1 && html`<p class="ahead">${say(today >= 0 ? 'Pr�
 <p class="soft">${say(record.since ? 'Stations de {name}, à {km} km, depuis {year}.' : 'Stations de {name}, à {km} km.', { name: record.name, km: say.number(record.away), year: String(record.since) })}</p>`}</section>`;
 
   const here = groundAt(known, place.at);
-  const moved = (change: number | null) => (change === null ? null : Math.abs(change) < 1 ? say('comme hier') : say(change > 0 ? '{v} cm de plus qu’hier' : '{v} cm de moins qu’hier', { v: say.number(Math.abs(change)) }));
   const snowy = Boolean(known.ground?.some(({ cm }) => cm >= 1));
   const top = risen(known.ground ?? []);
   const ground = known.ground && !snowy ? null : html`<section><h3>${say('Neige au sol')}</h3>${!known.ground ? missing(say('La hauteur de neige est indisponible pour le moment.')) : !here ? missing(say('Aucune station à moins de {km} km ne mesure la neige au sol.', { km: say.number(NEAR_GROUND) }))
-    : html`<ul class="facts">${factRow(say('Station à {km} km', { km: say.number(here.away) }), say('{v} cm', { v: say.number(here.cm) }), moved(here.change))}</ul>
-<p class="soft">${say('Mesure automatique. Le vent et le tassement la changent aussi : ce n’est pas la neige tombée.')}</p>`}
+    // La hauteur ici est déjà sous « Derniers jours » : deux stations voisines donneraient deux chiffres sur la même page.
+    : html`<p class="soft">${say('Mesure automatique. Le vent et le tassement la changent aussi : ce n’est pas la neige tombée.')}</p>`}
 ${top.length > 0 && html`<p><strong>${say('Où elle a le plus monté au Québec depuis hier')}</strong></p><ul class="facts">${top.map(({ name, change }) => factRow(name, say('+{v} cm', { v: say.number(change) })))}</ul>`}</section>`;
 
   const shown = known.models.filter(({ temps }) => temps.some((v) => v !== null));

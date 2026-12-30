@@ -92,8 +92,12 @@ export function roughSnow(v: number, high: number | null): string {
   return low && low !== most ? `${low} à ${most}` : String(most);
 }
 /** Estimation des modèles pour ce que le bulletin ne chiffre pas, le jour qui finit à `end`. */
+const WET = /neige|pluie|averse|bruine|grésil|verglas|précipitation|orage|flocon/i;
 export function guessesOf({ day, night }: { day?: Part; night?: Part }, falls: Falls | null, end: number): Amount[] {
   const said = [day, night].flatMap((part) => part?.amounts ?? []).map(({ kind }) => kind);
+  // Le bulletin annonce un temps sec : un modèle seul ne met pas de neige sous « Ensoleillé ».
+  const texts = [day, night].map((part) => part?.text).filter(Boolean);
+  if (!said.length && texts.length && !texts.some((text) => WET.test(text as string))) return [];
   const at = falls?.ends.indexOf(end) ?? -1;
   return (['neige', 'pluie'] as const).flatMap((kind): Amount[] => {
     const v = falls?.[kind][at] ?? 0;

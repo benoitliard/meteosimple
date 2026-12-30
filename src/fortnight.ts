@@ -61,7 +61,7 @@ export function readTrend(buffer: ArrayBuffer, layer: Layer, points: Point[]): n
 
 /** Un lieu : une valeur par jour du calcul, à partir de 1. */
 export interface Trend { run: number; values: Record<Layer, (number | null)[]> }
-export interface TrendDay { t: number; official: boolean; high: number | null; low: number | null; highs: [number, number] | null; lows: [number, number] | null; wet: number | null; snow: boolean; amounts: Amount[]; fallen: Fallen[] }
+export interface TrendDay { t: number; official: boolean; high: number | null; low: number | null; highs: [number, number] | null; lows: [number, number] | null; wet: number | null; snow: boolean; ice: boolean; amounts: Amount[]; fallen: Fallen[] }
 /** Quantités d'un jour, une par sorte : le jour et la nuit s'additionnent. */
 export function summed(amounts: Amount[]): Fallen[] {
   const sizes = (size: string) => { const parts = size.split(' à ').map((one) => Number(one.replace(',', '.'))); return [parts[0] as number, parts.at(-1) as number] as const; };
@@ -83,13 +83,15 @@ export function joined(city: City | null, trend: Trend | null, now: number, zone
     const range = (least: Layer, most: Layer, d: number): [number, number] | null => { const [a, b] = [of(least, d), of(most, d)]; return a === null || b === null ? null : [a, b]; };
     const wet = of('wet', day);
     const snow = (of('snow', day) ?? 0) * 2 >= (wet ?? 0);
+    // Ni neige, ni dégel : même le calcul le plus chaud sur dix reste sous zéro. De la « pluie » à −5° tromperait.
+    const ice = !snow && (of('highMost', day) ?? 1) <= 0;
     /** Bulletin : les mêmes quantités que « Prochains jours », d'un matin à l'autre. Tendance : 8 calculs sur 10, à 1 cm de neige par mm d'eau. */
     const later = (): Amount[] => {
       const [low, high] = [roughly(of('wetLeast', day) ?? 0), roughly(of('wetMost', day) ?? 0)];
-      return high && (wet ?? 0) >= 10 ? [{ kind: snow ? 'neige' : 'pluie', size: low === high ? String(high) : `${low} à ${high}`, unit: snow ? 'cm' : 'mm', about: true, spread: false }] : [];
+      return high && (wet ?? 0) >= 10 ? [{ kind: snow ? 'neige' : ice ? 'verglas ou de grésil' : 'pluie', size: low === high ? String(high) : `${low} à ${high}`, unit: snow ? 'cm' : 'mm', about: true, spread: false }] : [];
     };
     const amounts = said ? [...(said.day?.amounts ?? []), ...(said.night?.amounts ?? []), ...guessesOf(said, falls, date + 1.5 * DAY)] : later();
-    const rest = { t: date + DAY / 2, wet, snow, amounts, fallen: summed(amounts) };
+    const rest = { t: date + DAY / 2, wet, snow, ice, amounts, fallen: summed(amounts) };
     // La nuit d'un jour est celle qui le suit, comme au bulletin. Le dernier jour du bulletin n'a souvent pas la sienne.
     const night = said?.night ? { low: said.night.temp, lows: null } : { low: of('low', day + 1), lows: range('lowLeast', 'lowMost', day + 1) };
     if (said) return { ...rest, ...night, official: true, high: said.day?.temp ?? null, highs: null };
@@ -103,11 +105,11 @@ export function fortnightBlock(say: Say, place: Place, city: City | null, trend:
   const format = (options: Intl.DateTimeFormatOptions) => { const f = new Intl.DateTimeFormat(say.locale, { timeZone: 'UTC', ...options }); return (t: number) => f.format(t * 1000); };
   const [short, long, number] = [format({ weekday: 'short' }), format({ weekday: 'long', day: 'numeric', month: 'long' }), format({ day: 'numeric' })];
   const between = ([a, b]: [number, number]) => say('de {a} à {b}', { a: say.degrees(a), b: say.degrees(b) });
-  const words = ({ t, high, low, highs, wet, snow, amounts }: TrendDay) => [long(t), high !== null && say('maximum {v}', { v: say.degrees(high) }), highs && between(highs), low !== null && say('minimum {v}', { v: say.degrees(low) }),
-    wet !== null && say(snow ? '{v} de probabilité de neige' : '{v} de probabilité de pluie', { v: say.percent(wet) }), ...amounts.map(say.amount)].filter(Boolean).join(say(', '));
+  const words = ({ t, high, low, highs, wet, snow, ice, amounts }: TrendDay) => [long(t), high !== null && say('maximum {v}', { v: say.degrees(high) }), highs && between(highs), low !== null && say('minimum {v}', { v: say.degrees(low) }),
+    wet !== null && say(snow ? '{v} de probabilité de neige' : ice ? '{v} de probabilité de verglas ou de grésil' : '{v} de probabilité de pluie', { v: say.percent(wet) }), ...amounts.map(say.amount)].filter(Boolean).join(say(', '));
   return html`<div class="hours" dir="ltr" tabindex="0" role="region" aria-label="${say('Tendance sur 14 jours')}"><ul>${days.map((day) => html`<li><span class="soft" aria-hidden="true">${short(day.t)}</span><b aria-hidden="true">${number(day.t)}</b><span class="sr">${words(day)}</span></li>`)}</ul>
 ${draw(days, say.degrees, say.percent, say.number)}</div>
-<p class="keys soft small"><span><i class="high"></i>${say('Maximum')}</span> <span><i class="low"></i>${say('Minimum')}</span> <span><i class="snow"></i>${say('Neige probable')}</span> <span><i class="rain"></i>${say('Pluie probable')}</span></p>
+<p class="keys soft small"><span><i class="high"></i>${say('Maximum')}</span> <span><i class="low"></i>${say('Minimum')}</span> <span><i class="snow"></i>${say('Neige probable')}</span> <span><i class="rain"></i>${say(days.some(({ ice, wet }) => ice && (wet ?? 0) >= 10) ? 'Pluie, verglas ou grésil probable' : 'Pluie probable')}</span></p>
 <p class="soft small">${say('Chiffres gras : bulletin officiel. Chiffres minces : tendance d’Environnement Canada, bien moins sûre. La zone pâle contient la température 8 fois sur 10. En bas : probabilité d’au moins 1 mm de pluie ou de neige fondue, d’un matin à l’autre.')} ${say('Puis la quantité, en cm de neige ou en mm de pluie : une estimation des modèles pour les jours du bulletin, puis une fourchette qui la contient 8 fois sur 10. Sans chiffre : moins de 1 cm ou de 1 mm, ou quantité inconnue.')}</p>`;
 }
 

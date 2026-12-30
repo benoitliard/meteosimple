@@ -339,7 +339,7 @@ function nowBlock(say: Say, place: Place, city: City, current: NonNullable<Retur
   return html`<section class="panel now" data-sky="${sky}"><div class="big"><p class="temp">${say.degrees(temp)}</p>${icon(sky)}</div>
 <p class="say">${condition && say.label(condition)}${measured?.feels != null && html` <span>${say('Ressenti {v}', { v: say.degrees(measured.feels) })}</span>`}</p>
 ${say.draft && html`<ul class="moment">${momentWords(say.draft, { day: clock(SAY.fr, zoneOf(place.at), now).weekday(now), condition, wind, temp }).map(([word, text]) => html`<li><strong lang="${say.draft as string}">${word}</strong> <span>${text}</span></li>`)}</ul>`}
-${ahead && html`<p class="ahead">${aheadText(say, ahead, time)}</p>`}
+${ahead && html`<p class="ahead">${aheadText(say, ahead, time, current.measured && FALLING.test(shown.condition ?? ''))}</p>`}
 <p class="soft">${station ? say.rich((current as { away: number }).away >= 2 ? 'Mesuré {when}, station {station}, à {km} km' : 'Mesuré {when}, station {station}', station)
     : say('Prévision pour cette heure : aucune mesure récente à moins de 25 km')}</p></section>
 <dl class="tiles panel">
@@ -362,8 +362,10 @@ ${tile(moonDisc(moon.age), say('Lune'), say.percent(moon.lit * 100), say(moon.na
 </dl>`;
 }
 
-function aheadText(say: Say, ahead: NonNullable<ReturnType<typeof outlook>>, time: Clock): string {
-  if (!ahead.wet) return say('Pas de précipitations probables {before}.', { before: time.before(ahead.until) });
+/** Il tombe quelque chose au moment de la mesure. */
+const FALLING = /^(?!.*(récent|voisinage|proximité|au sol|haute|basse)).*(neige|pluie|averse|bruine|grésil|grêle|orage)/i;
+function aheadText(say: Say, ahead: NonNullable<ReturnType<typeof outlook>>, time: Clock, falling: boolean): string {
+  if (!ahead.wet) return say(falling ? 'Devrait cesser bientôt, puis rien de probable {before}.' : 'Pas de précipitations probables {before}.', { before: time.before(ahead.until) });
   const { from, then, change } = ahead;
   const kind = capital(say(ahead.kind));
   const start = from === null ? kind : say(/s$/.test(ahead.kind) ? '{kind} probables {around}' : '{kind} probable {around}', { kind, around: time.around(from) });

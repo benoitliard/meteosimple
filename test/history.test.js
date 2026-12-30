@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { SAY } from '../src/lang.ts';
 import { placeOf } from '../src/places.ts';
 import { collect, dayOf, fallenAround, missing, parseReadings, pastOf, pressureBlock, pressuresOf, recentBlock, recentOf, weekBlock, weekOf } from '../src/history.ts';
+import { steady } from '../src/weather.ts';
 
 const HOUR = 3600;
 const NOW = Date.parse('2026-12-26T15:25:00Z') / 1000;
@@ -130,6 +131,7 @@ test('24 et 48 heures : la neige partie au vent est dite, un trou reste un tiret
   const blown = past('ICI', 0, (i) => [-4, 60, i > 30 ? null : 1, i === 6 ? 24 : 2]);
   const { text } = recentBlock(SAY.fr, here, [blown], NOW);
   assert.match(text, /a atteint 24 cm, samedi vers 4 h\./);
+  assert.deepEqual(cells(text, 'Neige au sol'), ['+22 cm', '+22 cm']); // la hausse, même si le vent a tout repris
   assert.deepEqual(cells(text, 'Eau tombée'), ['24 mm', null].map((v) => v ?? '–'));
   assert.match(text, /Station Ici, à 0 km\./);
   assert.equal(recentBlock(SAY.fr, here, [blown], NOW + 4 * HOUR).text, '');
@@ -164,4 +166,12 @@ test('autour : chaque station parle pour elle-même, jusqu’à 50 km, et sans n
   const found = fallenAround(HERE, [past('LOIN', 45, wet), past('TROP LOIN', 55, wet), past('PRES', 5, () => [-4, 30, null, null]), past('ICI', 10, wet)], NOW);
   assert.deepEqual(found.map(({ name }) => name), ['Ici', 'Loin']);
   assert.deepEqual([found[0].snow.values, found[0].water.values, found[0].water.mostly], [[0, 0], [24, 48], 'snow']);
+});
+
+test('pression : moins de 0,1 kPa en 3 h, c’est stable, en haut comme dans la courbe', () => {
+  const points = (change) => Array.from({ length: 48 }, (_, i) => [NOW - (47 - i) * HOUR, i > 44 ? 101 + change * (i - 44) / 3 : 101]);
+  const text = (change) => pressureBlock(SAY.fr, placeOf('laval'), [{ name: 'ICI', at: placeOf('laval').at, points: points(change) }], NOW).text;
+  assert.match(text(0.06), /Stable depuis 3 h/);
+  assert.match(text(-0.2), /Elle descend : 0,2 kPa/);
+  assert.ok(steady(0.09) && !steady(0.1) && !steady(-0.3) && !steady(null));
 });

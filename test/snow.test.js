@@ -7,7 +7,7 @@ import { SAY } from '../src/lang.ts';
 import { cityPage } from '../src/pages.ts';
 import { placeOf } from '../src/places.ts';
 import { momentsOf, pourAt, poursOf } from '../src/hourly.ts';
-import { checkSnow, daily, endsOf, isPlanned, keyOf, packSnow, partsOf, planFrom, planNow, roughSnow, roughly, smooth, stepsOf } from '../src/snow.ts';
+import { checkSnow, daily, endsOf, guessesOf, isPlanned, keyOf, packSnow, partsOf, planFrom, planNow, roughSnow, roughly, smooth, stepsOf } from '../src/snow.ts';
 
 const HOUR = 3600;
 const RUN = Date.parse('2026-12-26T06:00:00Z') / 1000;
@@ -64,7 +64,7 @@ test('quantités par jour : bornes à 12 h TU, estimation arrondie, inconnu jama
 test('prochains jours : le bulletin passe avant l’estimation, pour le bon jour', () => {
   const issued = Date.parse('2026-12-27T10:00:00Z') / 1000;
   const part = (name, temp, amounts = []) => ({ name, temp, amounts, uv: null, sky: null, short: null, text: name });
-  const city = { issued, now: null, hours: [], sunrise: null, sunset: null, normals: null, days: [{ day: part('Dimanche', -4) }, { day: part('Lundi', -4, [{ kind: 'neige', size: '2', unit: 'cm', about: false, spread: false }]) }, { day: part('Mardi', 2) }] };
+  const city = { issued, now: null, hours: [], sunrise: null, sunset: null, normals: null, days: [{ day: part('Dimanche', -4) }, { day: part('Lundi', -4, [{ kind: 'neige', size: '2', unit: 'cm', about: false, spread: false }]) }, { day: { ...part('Mardi', 2), text: 'Neige.' } }] };
   const ends = endsOf(issued - HOUR);
   const falls = { from: issued - HOUR, ends, neige: [9, 0, 30, 25, 0, 0, 0, null], pluie: [0, 0, 6, null, 0, 0, 0, 0] };
   const page = cityPage(SAY.fr, 'https://x', placeOf('quebec'), { data: city, at: issued, failing: false }, null, issued + 60, null, null, null, null, falls);
@@ -130,4 +130,16 @@ test('prochaines heures : 100 % et presque rien selon le modèle, c’est écrit
   const heavy = page([0, 2, 0]);
   assert.match(heavy, /id="heures" class="hourly panel"/); // une vraie barre garde sa hauteur
   assert.ok(heavy.includes('>2 cm<') || heavy.includes('>2,0 cm<'));
+});
+
+test('pas de contradiction : il neige encore mais ça cesse, et un modèle seul ne met pas de neige sous « Ensoleillé »', () => {
+  const at = Date.parse('2026-12-30T02:46:00Z') / 1000;
+  const hours = [0, 1, 2].map((i) => ({ t: at + 840 + i * HOUR, temp: -3, sky: 'cloudy', kind: null, condition: 'Nuageux', chance: 0, wind: 15, gust: null, feels: -8, direction: 'NO' }));
+  const page = (condition) => cityPage(SAY.fr, 'https://x.ca', placeOf('trois-rivieres'), { data: { issued: at - HOUR, now: { t: at - 2100, temp: -2.5, station: 'Aéroport de Trois-Rivières', at: [-72.68, 46.35], feels: -6, sky: 'snow', condition, wind: 9, gust: null, direction: 'NO', humidity: 97, pressure: 100.9, tendency: null }, hours, days: [{ day: { name: 'Mercredi', amounts: [], uv: null, temp: -2, sky: 'cloudy', short: 'Nuageux', text: 'Nuageux.' } }], sunrise: null, sunset: null, normals: null }, at, failing: false }, null, at);
+  assert.match(page('Neige faible'), /Devrait cesser bientôt, puis rien de probable/);
+  for (const dry of ['Nuageux', 'Averses à proximité']) assert.match(page(dry), /Pas de précipitations probables/);
+  const falls = { from: 0, ends: [10], neige: [2], pluie: [0] };
+  const part = (text) => ({ name: 'Jeudi', amounts: [], uv: null, temp: -2, sky: null, short: null, text });
+  assert.deepEqual(guessesOf({ day: part('Ensoleillé. Maximum moins 2.'), night: part('Ennuagement. Minimum moins 10.') }, falls, 10), []);
+  assert.equal(guessesOf({ day: part('Ensoleillé.'), night: part('Faible neige.') }, falls, 10).length, 1);
 });
