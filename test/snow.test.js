@@ -117,3 +117,17 @@ test('prochaines heures : une seule vue, avec la température, les quantités et
   assert.ok(!wet.includes('name="mesure"') && !wet.includes('panel dry'));
   for (const pours of [null, { from: at + 600, snow: [0, 0], rain: [0, 0] }]) assert.ok(page(pours).includes('panel dry'));
 });
+
+test('prochaines heures : 100 % et presque rien selon le modèle, c’est écrit, et la bande reste basse', () => {
+  const at = Date.parse('2026-12-29T20:14:00Z') / 1000;
+  const hours = [100, 40, 10].map((chance, i) => ({ t: at + 2760 + i * HOUR, temp: -1, sky: 'snow', kind: 'neige', condition: 'Neige', chance, wind: 15, gust: null, feels: -6, direction: 'NO' }));
+  const city = { data: { issued: at - HOUR, now: null, hours, days: [{ day: { name: 'Mardi', amounts: [], uv: null, temp: 1, sky: 'snow', short: 'Neige', text: 'Neige.' } }], sunrise: null, sunset: null, normals: null }, at, failing: false };
+  const page = (snow) => cityPage(SAY.fr, 'https://x.ca', placeOf('montreal'), city, null, at, null, null, null, null, null, { from: at + 2760, snow, rain: [0, 0, 0] });
+  const quiet = page([0, 0, 0]);
+  assert.equal(quiet.match(/>&lt; 0,1</g)?.length, 2); // l'heure à 10 % reste vide
+  assert.ok(quiet.includes('quantité presque nulle') && quiet.includes('le modèle ne prévoit presque rien'));
+  assert.match(quiet, /id="heures" class="hourly panel thin"/);
+  const heavy = page([0, 2, 0]);
+  assert.match(heavy, /id="heures" class="hourly panel"/); // une vraie barre garde sa hauteur
+  assert.ok(heavy.includes('>2 cm<') || heavy.includes('>2,0 cm<'));
+});

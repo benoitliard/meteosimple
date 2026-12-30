@@ -209,9 +209,11 @@ footer p + p { margin-top: 8px; }
 #heures .of-temp { top: calc(72px + var(--extra)); }
 #heures .hours li { height: calc(356px + var(--extra)); }
 #heures.dry .hours li { height: calc(276px + var(--extra)); }
+#heures.thin .hours li { height: calc(302px + var(--extra)); }
 #heures .of-rain { top: calc(184px + var(--extra)); }
 .hours .blow { position: absolute; top: calc(300px + var(--extra)); display: grid; justify-items: center; font-size: 13px; line-height: 18px; white-space: nowrap; color: var(--soft); }
 .dry .hours .blow { top: calc(220px + var(--extra)); }
+.thin .hours .blow { top: calc(246px + var(--extra)); }
 .hours .blow b { font-size: 16px; color: var(--ink); }
 .hours .blow small { font-size: 11px; }
 .pressure { margin: 8px 0; font-size: 13px; }

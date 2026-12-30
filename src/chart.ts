@@ -38,7 +38,7 @@ export function lines(kind: string, main: Values, second: Values, show: (v: numb
 }
 
 /** Zone des barres, sous la courbe : deux lignes de chiffres, puis la barre. Sans rien à dessiner, seule la probabilité reste. */
-const zone = (dry: boolean) => (dry ? [4, 4] as const : [36, 84] as const);
+const zone = (dry: boolean, thin = false) => (dry ? [4, 4] as const : thin ? [14, 30] as const : [36, 84] as const);
 
 export function bars(kind: string, values: Values, show: (v: number) => string, dry: boolean): Html {
   const [top, floor] = zone(dry);
@@ -50,16 +50,16 @@ export function bars(kind: string, values: Values, show: (v: number) => string, 
 }
 
 /** Quantité de chaque heure : la neige sur la pluie, à la même échelle (1 cm de neige vaut environ 1 mm d'eau). La probabilité reste en petit, sous la barre. */
-export function pours(kind: string, values: (Pour | null)[], chances: Values, show: (pour: Pour) => string[], percent: (v: number) => string, dry: boolean): Html {
-  const [top, floor] = zone(dry);
+export function pours(kind: string, values: (Pour | null)[], chances: Values, show: (pour: Pour, i: number) => string[], percent: (v: number) => string, dry: boolean, thin: boolean): Html {
+  const [top, floor] = zone(dry, thin);
   const most = Math.max(2, ...values.map((one) => (one ? one.snow + one.rain : 0))); // une petite quantité garde une petite barre
   const tall = (v: number) => (v && !dry ? Math.max(2, v / most * (floor - top)) : 0);
   return canvas(kind, values.length, html`<path class="rail" d="M0 ${floor + 0.5}H${values.length * COLUMN}"/>${values.map((one, i) => {
     const [rain, snow] = [tall(one?.rain ?? 0), tall(one?.snow ?? 0)];
-    const words = one ? show(one) : dry ? [] : ['–'];
+    const words = one ? show(one, i) : dry ? [] : ['–'];
     const chance = chances[i] ?? null;
     const bar = (name: string, y: number, height: number) => height > 0 && html`<rect class="${name}" x="${xAt(i) - 16}" y="${at(y)}" width="32" height="${at(height)}" rx="3"/>`;
-    return html`${bar('rain', floor - rain, rain)}${bar('snow', floor - rain - snow, snow)}${words.map((text, row) => label(i, floor - rain - snow - 6 - (words.length - 1 - row) * 15, text))}${chance !== null && label(i, floor + 19, percent(chance), 'soft')}`;
+    return html`${bar('rain', floor - rain, rain)}${bar('snow', floor - rain - snow, snow)}${words.map((text, row) => label(i, floor - rain - snow - 6 - (words.length - 1 - row) * 15, text, rain + snow > 0 ? '' : 'soft'))}${chance !== null && label(i, floor + 19, percent(chance), 'soft')}`;
   })}`, floor + 26);
 }
 

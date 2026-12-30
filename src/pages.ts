@@ -380,21 +380,27 @@ function hoursBlock(say: Say, hours: Hour[], time: Clock, pours: Pours | null): 
   const size = (v: number) => say.number(v, v < 9.95 ? 1 : 0);
   const sizes = ({ snow, rain }: Pour) => [snow >= 0.1 && `${size(snow)} cm`, rain >= 0.1 && `${size(rain)} mm`].filter((one) => one !== false);
   const spoken = (one: Pour | null) => one && [one.snow >= 0.1 && say('{v} de neige', { v: say('environ {v}', { v: `${size(one.snow)} cm` }) }), one.rain >= 0.1 && say('{v} de pluie', { v: say('environ {v}', { v: `${size(one.rain)} mm` }) })].filter(Boolean).join(say(', '));
+  const chances = hours.map(({ chance }) => chance);
+  /** Précipitations annoncées, mais presque rien selon le modèle : le dire, au lieu d'une case vide. */
+  const trace = (one: Pour | null, i: number) => one !== null && !sizes(one).length && (chances[i] ?? 0) >= 30;
+  const shown = (one: Pour, i: number) => (trace(one, i) ? [`< ${say.number(0.1, 1)}`] : sizes(one));
+  const traces = fallen.some(trace);
+  const thin = known && fallen.every((one) => !one || (one.snow + one.rain < 0.5 && sizes(one).length < 2)); // rien de haut à dessiner : une bande basse suffit
   const words = ({ condition, temp, feels: felt, chance, wind, gust, direction }: Hour, i: number) => [
-    condition && say.label(condition), say(Math.abs(temp) >= 2 ? '{v} degrés' : '{v} degré', { v: plain(temp) }), felt !== null && say('ressenti {v}', { v: plain(felt) }), chance !== null && say('{v} de probabilité de précipitations', { v: say.percent(chance) }), spoken(fallen[i] ?? null),
+    condition && say.label(condition), say(Math.abs(temp) >= 2 ? '{v} degrés' : '{v} degré', { v: plain(temp) }), felt !== null && say('ressenti {v}', { v: plain(felt) }), chance !== null && say('{v} de probabilité de précipitations', { v: say.percent(chance) }), trace(fallen[i] ?? null, i) ? say('quantité presque nulle') : spoken(fallen[i] ?? null),
     wind !== null && `${say('vent {v} km/h', { v: plain(wind) })} ${say.direction(direction)}`.trim(), gust !== null && say('rafales {v}', { v: plain(gust) }),
   ].filter(Boolean).join(say(', '));
-  const chances = hours.map(({ chance }) => chance);
-  const dry = known ? !fallen.some((one) => one && sizes(one).length) : !chances.some(Boolean); // rien à dessiner : pas de grand vide
+  const dry = known ? !fallen.some((one, i) => one && shown(one, i).length) : !chances.some(Boolean); // rien à dessiner : pas de grand vide
   const notes = ([[/^Verglas/, 'Verglas : pluie ou bruine verglaçante.'], [/^Poudrerie/, 'Poudrerie : neige soulevée par le vent ; elle réduit la visibilité.'], [/\?$/, '« ? » : c’est possible, sans être la prévision principale.']] as const).flatMap(([kind, note]) => (hours.some(({ hazard }) => kind.test(hazard ?? '')) ? [note] : []));
   const marked = hours.some(({ hazard }) => hazard); // une ligne de plus, seulement s'il y a un mot à écrire
   const blowing = ({ wind, gust, direction }: Hour) => wind !== null && html`<span class="blow" aria-hidden="true"><span><b>${plain(wind)}</b> <small>${say('{v} km/h', { v: '' }).trim()}</small></span><span>${say.direction(direction)}</span>${gust !== null && html`<span dir="auto">${say('raf. {v}', { v: plain(gust) })}</span>`}</span>`;
-  return html`<section id="heures" class="hourly panel${dry && ' dry'}${marked && ' marked'}"><h2>${say('Prochaines heures')}</h2>
+  return html`<section id="heures" class="hourly panel${dry ? ' dry' : thin && ' thin'}${marked && ' marked'}"><h2>${say('Prochaines heures')}</h2>
 <div class="hours" dir="ltr" tabindex="0" role="region" aria-label="${say('Prochaines heures')}"><ul>${hours.map((hour, i) => html`<li><span class="soft">${time.hour(hour.t)}</span>${icon(hour.sky)}${hour.hazard && html`<b class="hazard" dir="auto" aria-hidden="true">${say(hour.hazard)}</b>`}<span class="sr">${words(hour, i)}</span>${blowing(hour)}</li>`)}</ul>
 ${lines('temp', hours.map(({ temp }) => temp), hours.map((hour) => hour.feels), say.degrees)}
-${known ? drawPours('rain', fallen, chances, sizes, say.percent, dry) : bars('rain', chances, say.percent, dry)}</div>
+${known ? drawPours('rain', fallen, chances, shown, say.percent, dry, thin) : bars('rain', chances, say.percent, dry)}</div>
 <p class="key soft small">${say(feels ? 'En pointillé : température ressentie, calculée avec le vent quand Environnement Canada ne la donne pas.' : 'Température de l’air.')}</p>
 <p class="key soft small">${say(known ? 'Quantité tombée en une heure : estimation du modèle HRDPS d’Environnement Canada. Neige en cm ; pluie, verglas et grésil en mm. En petit : probabilité du bulletin officiel, où l’heure du début est approximative.' : 'Probabilité de précipitations. L’heure du début est approximative.')}</p>
+${traces && html`<p class="key soft small">${say('« < 0,1 » : le modèle ne prévoit presque rien pour cette heure, même si le bulletin annonce des précipitations.')}</p>`}
 ${notes.length > 0 && html`<p class="key soft small">${notes.map((note) => html`${say(note)} `)}</p>`}</section>`;
 }
 
