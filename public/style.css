@@ -484,7 +484,7 @@ select.bird { min-height: 44px; margin: 12px 0 0; font-weight: 700; }
   .place:not(.river) #routes { order: 3; }
   .place:not(.river) :is(#maree, #eau) { order: 4; }
   .place:not(.river) #soir { order: 5; }
-  .place:not(.river) #ski { order: 6; }
+  .place:not(.river) :is(#ski, #avalanches) { order: 6; }
   .place:not(.river) #coulee { order: 7; }
   .place:not(.river) #printemps { order: 8; }
   .place:not(.river) #derniers { order: 9; }
@@ -510,6 +510,20 @@ select.bird { min-height: 44px; margin: 12px 0 0; font-weight: 700; }
 .outages p + h3 { margin-top: 20px; }
 .outages h3 + ul li:first-child { padding-top: 0; border-top: 0; }
 .outages .verdict + p { margin-top: 10px; }
+
+/* Avalanches : couleurs de l'échelle publique nord-américaine. Le chiffre et le mot disent tout. */
+#slides table { width: 100%; margin-top: 12px; border-collapse: collapse; }
+#slides :is(th, td) { padding: 4px 0 4px 6px; text-align: center; font-size: 15px; line-height: 1.2; }
+[dir=rtl] #slides :is(th, td) { padding: 4px 6px 4px 0; }
+#slides th[scope=row] { padding-inline: 0; text-align: start; }
+#slides table + p { margin-top: 10px; }
+.danger { display: flex; align-items: center; justify-content: center; min-height: 42px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; }
+.danger:not([data-level="0"]) { font-weight: 700; color: #14202b; border-color: transparent; }
+.danger[data-level="1"] { background: #6cc164; }
+.danger[data-level="2"] { background: #fff200; }
+.danger[data-level="3"] { background: #f7941e; }
+.danger[data-level="4"] { background: #c8161d; color: #fff; }
+.danger[data-level="5"] { background: #000; color: #fff; }
 
 /* Ski */
 .sap li { justify-content: space-between; }

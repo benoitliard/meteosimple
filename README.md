@@ -13,6 +13,7 @@ En ligne : **[meteosimple.org](https://meteosimple.org)**
 - **Accueil :** les mêmes sections que la page de la ville estimée.
 - **Ciel ce soir :** planètes visibles à l'œil nu, nuages prévus, chances d'aurores boréales et noirceur du ciel, avec le coin sombre le plus proche.
 - **Ski :** page `/ski` et section des lieux à moins de 120 km d'une montagne, de la mi-novembre à la fin d'avril. Neige à venir d'ici 3 et 7 jours, neige au sol mesurée à proximité, température et vent. Sur la carte, une boîte par montagne sépare la neige tombée en 24 h de la neige prévue. Pistes ouvertes de 26 des 66 montagnes, avec la neige tombée en 24 h et la couverture quand la station les donne, lues sur leur site une fois l'heure, de 5 h à 22 h. Ailleurs, le nom mène au site de la montagne.
+- **Avalanches :** section des lieux à moins de 120 km des Chic-Chocs, de la mi-novembre à la fin de mai. Cotes de danger par altitude et type de danger, selon le bulletin d'Avalanche Québec. Un bulletin expiré ne montre plus de cote, et aucun danger n'est calculé ici.
 - **Derniers jours :** ce qui est vraiment tombé depuis 24 et 48 heures (neige au sol, eau, rafale, température), puis le maximum, le minimum, l'eau tombée, la rafale et la neige au sol des sept derniers jours complets. Les mesures viennent des stations les plus proches, à moins de 40 km.
 - **Pression :** flèche selon la tendance, et courbe des 48 dernières heures à la station la plus proche.
 - **Pour les curieux :** records du jour, neige au sol et accord entre quatre modèles, pour la température et les précipitations.
@@ -96,7 +97,7 @@ Un Worker Cloudflare lit les sources, en garde une copie partagée et rend les p
 | `src/index.ts` | Adresses du site et lecture des sources |
 | `src/source.ts` | Copie partagée : une source est lue une fois, puis servie à tous |
 | `src/pages.ts` | Pages HTML |
-| `src/weather.ts`, `fortnight.ts`, `observed.ts`, `history.ts`, `curious.ts`, `radar.ts`, `wind.ts`, `sky.ts`, `snow.ts`, `roads.ts`, `energy.ts`, `outages.ts`, `water.ts`, `sea.ts`, `fire.ts`, `moon.ts`, `night.ts`, `ski.ts`, `runs.ts` | Un fichier par sujet |
+| `src/weather.ts`, `fortnight.ts`, `observed.ts`, `history.ts`, `curious.ts`, `radar.ts`, `wind.ts`, `sky.ts`, `snow.ts`, `roads.ts`, `energy.ts`, `outages.ts`, `water.ts`, `sea.ts`, `fire.ts`, `moon.ts`, `night.ts`, `ski.ts`, `runs.ts`, `avalanche.ts` | Un fichier par sujet |
 | `src/chart.ts` | Graphiques en SVG |
 | `src/mcp.ts` | Serveur MCP |
 | `src/lang.ts`, `texts.ts`, `labels.ts` | Langues : heures et nombres, phrases, libellés du ciel et des routes |
@@ -159,6 +160,7 @@ En local, remplace `--remote` par `--local`. Les mesures à l'heure restent un a
 | Qualité de l'air, stations du Québec | [RSQAQ, indice horaire](https://www.donneesquebec.ca/recherche/dataset/rsqaq-indice-de-la-qualite-de-l-air), ministère de l'Environnement du Québec | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Position des montagnes de ski | [Wikidata](https://www.wikidata.org), Ressources naturelles Canada, © les contributeurs d'[OpenStreetMap](https://www.openstreetmap.org/copyright) | CC0, gouvernement ouvert, ODbL |
 | Pistes ouvertes, neige en 24 h, couverture | Site de chaque station, liste dans `src/runs.ts`. Une station est retirée sur demande, ou si ses conditions réservent son contenu | Le compte, les centimètres et le mot de la couverture |
+| Danger d'avalanche | [Avalanche Québec](https://avalanchequebec.ca), par l'API d'[Avalanche Canada](https://avalanche.ca) | [Usage de l'API](https://avalanche.ca/data-sharing-policy) avec mention des deux organismes ; les textes du bulletin ne sont pas repris |
 | Indice Kp et carte des aurores | [NOAA](https://www.swpc.noaa.gov) | Domaine public |
 | Ciel noir | Lumières : [Earth Observation Group](https://eogdata.mines.edu/products/vnl/), préparées par [T. Hengl](https://doi.org/10.5281/zenodo.17294744) ; modèle : [T. Hotham](https://doi.org/10.5281/zenodo.23757708) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr), code du modèle MIT |
 | Profondeur du fleuve | [GEBCO Bathymetric Compilation Group 2026, grille GEBCO 2026](https://doi.org/10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa), données simplifiées | Domaine public |

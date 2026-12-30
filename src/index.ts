@@ -10,6 +10,7 @@ import type { Compared, Curious, Rival } from './curious.ts';
 import { cloudHours, nightAt, nightBlock } from './night.ts';
 import type { NightSky } from './night.ts';
 import { collectRuns, runsOf } from './runs.ts';
+import { AVALANCHE_URL, avalancheBlock, hasAvalanches, parseBulletin } from './avalanche.ts';
 import { MOUNTAINS, SKI_PATH, skiBlock, skiHour, skiMarks, skiSteps } from './ski.ts';
 import type { Ski } from './ski.ts';
 import { NAMES as TRENDS, RUNS_URL, daysOf, fortnightBlock, parseMidnight, readTrend, sapBlock, trendUrl } from './fortnight.ts';
@@ -93,6 +94,7 @@ const readRem = (ctx: Asker) => reuse(ctx, 'rem2', async () => parseRem(new Uint
 declare global { interface Env { STM_KEY?: string } }
 /** La STM permet 10 000 demandes par jour, et chaque centre de Cloudflare a sa copie : 3 minutes, pas moins. */
 const readMetro = (ctx: Asker, key: string | undefined) => (key ? orNull(reuse(ctx, 'metro', async () => parseMetro(await (await download(METRO_URL, 'json', { apiKey: key })).text()), 3 * MINUTE)) : null);
+const readAvalanche = (ctx: Asker) => shared(ctx, 'avalanche', AVALANCHE_URL, 'json', parseBulletin, 30 * MINUTE);
 const readBuoys = (ctx: Asker) => reuse(ctx, 'bouees', async () => parseBuoys(await (await download(buoysUrl(seconds()), 'json')).text()), 60 * MINUTE);
 const readStations = (ctx: Asker) => shared(ctx, 'eau', STATIONS_URL, 'json', parseStations, 15 * MINUTE);
 const readMarine = (ctx: Asker, { official }: Say) => shared(ctx, `maritime/${official}`, MARINE_URL, 'json', (body) => parseMarine(body, official), 15 * MINUTE);
@@ -603,6 +605,11 @@ async function route(request: Request, env: Env, ctx: Asker): Promise<Response> 
   if (pathname.startsWith('/api/pannes/')) {
     const place = placeOf(pathname.slice('/api/pannes/'.length));
     return place ? json(outagesBlock(say, place, (await orNull(readOutages(ctx)))?.data ?? null, seconds()).text, 200, 120) : json({ error: 'Lieu inconnu.' }, 404);
+  }
+  if (pathname.startsWith('/api/avalanches/')) {
+    const place = placeOf(pathname.slice('/api/avalanches/'.length));
+    if (!place || !hasAvalanches(place.at, seconds())) return json({ error: 'Lieu inconnu.' }, 404);
+    return json(avalancheBlock(say, (await orNull(readAvalanche(ctx)))?.data ?? null, seconds()).text, 200, 120);
   }
   if (pathname.startsWith('/api/metro/')) {
     const place = placeOf(pathname.slice('/api/metro/'.length));
