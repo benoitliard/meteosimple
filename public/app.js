@@ -115,7 +115,9 @@ document.addEventListener('pointerdown', (event) => { if (input && !event.target
 const LAST = 'ici';
 const last = () => { try { return localStorage.getItem(LAST); } catch { return null; } };
 const OUTSIDE = tr('Ta position est hors du Québec. Cherche un lieu par son nom.');
-const position = () => new Promise((resolve, reject) => { navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 15_000, maximumAge: 600_000 }); });
+let granted = false; // l'appareil a déjà répondu à cette page : il peut répondre encore sans rien demander
+const position = () => new Promise((resolve, reject) => { navigator.geolocation.getCurrentPosition((found) => { granted = true; resolve(found); }, reject, { timeout: 15_000, maximumAge: 60_000 }); });
+const allowed = async () => granted || (await navigator.permissions?.query({ name: 'geolocation' }))?.state === 'granted';
 /** Lieu le plus proche de l'appareil, ou null hors du Québec. */
 async function nearest() {
   const { coords: { longitude, latitude } } = await position();
@@ -125,13 +127,32 @@ async function nearest() {
   try { localStorage.setItem(LAST, found.slug); } catch { /* cet appareil refuse : la prochaine visite repart de l'estimation */ }
   return found.slug;
 }
+// Page d'un lieu ouverte comme « ma position » : elle suit l'appareil. Un lieu choisi par son nom ne bouge jamais.
+const FOLLOW = 'suivi';
+const follow = (slug) => { try { sessionStorage.setItem(FOLLOW, slug); } catch { /* la page garde son lieu */ } };
+const followed = () => { try { return sessionStorage.getItem(FOLLOW); } catch { return null; } };
+let moveHere = null; // l'accueil change de lieu sur place
+let checking = false;
+/** Au retour, passe au lieu où l'appareil se trouve maintenant. Ne demande jamais la permission. */
+async function catchUp() {
+  const { slug } = document.querySelector('main').dataset;
+  if (checking || !navigator.geolocation || !(moveHere || (slug && slug === followed()))) return;
+  checking = true;
+  try {
+    if (!await allowed()) return;
+    const now = await nearest();
+    if (input?.value) return; // une recherche est commencée
+    if (moveHere) await moveHere(now);
+    else if (now && now !== slug) { follow(now); location.replace(`${base}/${now}`); }
+  } catch (error) { console.warn('Position au retour :', error); } finally { checking = false; }
+}
 if (locate && navigator.geolocation) {
   locate.hidden = false;
   locate.addEventListener('click', async () => {
     state.textContent = tr('Recherche de ta position…');
     try {
       const slug = await nearest();
-      if (slug) location.href = `${base}/${slug}`;
+      if (slug) { follow(slug); location.href = `${base}/${slug}`; }
       else state.textContent = OUTSIDE;
     } catch ({ code }) {
       state.textContent = code === 1 ? tr('Position refusée. Cherche ta ville par son nom.') : code ? tr('Position introuvable. Cherche ta ville par son nom.') : tr('La liste des lieux est indisponible pour le moment. Réessaie plus tard.');
@@ -266,7 +287,17 @@ if (here) {
     if (exact) $('here-exact').hidden = true;
     label(text, exact);
   };
-  const allowed = async () => (await navigator.permissions?.query({ name: 'geolocation' }))?.state === 'granted';
+  moveHere = async (slug) => {
+    if (!slug) { if (last()) $('here-how').textContent = tr('Ta dernière position connue.'); return; } // hors du Québec
+    const moved = slug !== here.dataset.slug;
+    await show(slug, tr('Selon la position de ton appareil.'), true);
+    if (moved) scrollTo(0, 0); // un autre lieu : son nom doit se voir
+  };
+  // « Ici » ouvre la page du lieu, qui suit alors l'appareil elle aussi.
+  document.addEventListener('click', ({ target }) => {
+    const { known } = here.dataset;
+    if (known && target.closest?.('a')?.pathname === `${base}/${known}`) follow(known);
+  });
   (async () => {
     // Sans permission déjà donnée, rien n'est demandé à l'arrivée.
     if (navigator.geolocation && await allowed().catch(() => false)) {
@@ -559,8 +590,13 @@ document.addEventListener('visibilitychange', () => {
     reading = true;
     if (away()) { history.scrollRestoration = 'manual'; scrollTo(0, 0); }
     location.reload();
-  } else memory((store) => store.removeItem(LEFT));
+  } else {
+    memory((store) => store.removeItem(LEFT));
+    catchUp();
+  }
 });
+// Page relue après une absence : l'accueil cherche déjà sa position, la page d'un lieu le fait ici.
+if (!here && performance.getEntriesByType('navigation')[0]?.type === 'reload') catchUp();
 
 // Caméras de Québec 511 : la vidéo joue dans la page, une à la fois. Sans ce fichier, le lien ouvre Québec 511.
 let playing = null;
