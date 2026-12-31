@@ -439,5 +439,6 @@ export const TEXTS = {
   'carte de la FCMQ': ['FCMQ map', 'mapa de la FCMQ', 'خريطة FCMQ'],
   'Sur un téléphone, elle mène à une application payante.': ['On a phone, it leads to a paid app.', 'En un teléfono, lleva a una aplicación de pago.', 'على الهاتف، تقود إلى تطبيق مدفوع.'],
   'Source : AQréseau+, gouvernement du Québec, tracés simplifiés, licence CC-BY 4.0.': ['Source: AQréseau+, Government of Québec, simplified routes, CC-BY 4.0 licence.', 'Fuente: AQréseau+, Gobierno de Quebec, trazados simplificados, licencia CC-BY 4.0.', 'المصدر: AQréseau+، حكومة كيبك، خطوط مبسّطة، رخصة CC-BY 4.0.'],
+  'L’estimation pour la patinoire est indisponible pour le moment.': ['The rink estimate is unavailable right now.', 'La estimación para la pista de hielo no está disponible por ahora.', 'تقدير حلبة الجليد غير متاح حاليًا.'],
   'L’estimation de la coulée est indisponible pour le moment.': ['The sap flow estimate is unavailable right now.', 'La estimación del flujo de savia no está disponible por ahora.', 'تقدير تدفّق النسغ غير متاح حاليًا.'],
 };

@@ -165,7 +165,7 @@ if (locate && navigator.geolocation) {
 const ROUNDS = [2_500, 6_000, 30_000]; // ms d'attente au serveur
 const patient = (round) => ({ headers: { 'x-attendre': String(ROUNDS[round]) }, cache: 'reload', signal: AbortSignal.timeout(ROUNDS[round] + 10_000) });
 // Ces éléments ne dépendent d'aucune source, ou se remplissent seuls : ils restent en place.
-const STAY = '.search, .title, .intro, .whole, h1, h2, #quatorze, #derniers, #soir, #coulee, #printemps, #curieux, #cartes, #ski, #avalanches, #pannes, #metro, #maree, #bouees, #autour, :has(> #carte)';
+const STAY = '.search, .title, .intro, .whole, h1, h2, #quatorze, #derniers, #soir, #coulee, #printemps, #curieux, #patinoire, #cartes, #ski, #avalanches, #pannes, #metro, #maree, #bouees, #autour, :has(> #carte)';
 /** Remplace les enfants de `live` par ceux de `next`, sauf STAY, sans changer l'ordre. Un élément pareil reste en place, ouvert s'il l'était. */
 function merge(live, next) {
   const stay = [...live.children].filter((child) => child.matches(STAY));
@@ -490,12 +490,12 @@ async function showSigns(box) {
 /* Grand écran : les dernières sections vont dans la colonne qui a de la place. Au téléphone, il n'y a qu'une colonne. */
 const WIDE = matchMedia('(min-width: 1000px)'); // comme dans style.css
 /** Hauteur habituelle, en pixels, des sections qui se remplissent plus tard. */
-const ROOM = { cartes: 900, quatorze: 600, derniers: 1200, ski: 600, avalanches: 420, pannes: 300, metro: 420, soir: 930, coulee: 540, printemps: 500, curieux: 1130 };
+const ROOM = { cartes: 900, quatorze: 600, derniers: 1200, ski: 600, avalanches: 420, pannes: 300, metro: 420, soir: 930, coulee: 540, printemps: 500, curieux: 1130, patinoire: 1300 };
 /** Essaie tous les partages et garde le plus égal. `late` : la page est déjà lue, alors rien ne bouge si une de ces sections est à l'écran ou au-dessus. */
 function share(late = false) {
   const [left, right] = document.querySelectorAll('.place:not([hidden]) > .side');
   if (!WIDE.matches || !right) return;
-  const free = ['soir', 'coulee', 'printemps', 'derniers', 'curieux'].map($).filter(Boolean);
+  const free = ['soir', 'coulee', 'printemps', 'derniers', 'curieux', 'patinoire'].map($).filter(Boolean);
   if (late && free.some((section) => section.getBoundingClientRect().top < innerHeight)) return;
   const height = (section) => Math.max(ROOM[section.id] ?? 0, section.offsetHeight) + 16;
   const fixed = (side) => [...side.children].filter((child) => !free.includes(child)).reduce((sum, child) => sum + height(child), 0);
@@ -516,6 +516,7 @@ function watchSections() {
   later('past', 'derniers', tr('Les derniers jours sont indisponibles pour le moment.'));
   later('night', 'soir', tr('Le ciel de cette nuit est indisponible pour le moment.'));
   later('sap', 'coulee', tr('L’estimation de la coulée est indisponible pour le moment.'));
+  later('rink', 'patinoire', tr('L’estimation pour la patinoire est indisponible pour le moment.'));
   later('outages', 'pannes', tr('Impossible de vérifier les pannes pour le moment.'));
   later('transit', 'metro', tr('Impossible de vérifier l’état du REM pour le moment.'));
   later('slopes', 'ski', tr('La météo des montagnes est indisponible pour le moment.'));

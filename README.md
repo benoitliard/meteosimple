@@ -23,6 +23,7 @@ En ligne : **[meteosimple.org](https://meteosimple.org)**
 - **Langues autochtones, à l'essai :** `/atj` (atikamekw) et `/iu` (inuktitut) traduisent une trentaine de mots chacun, tirés de sources libres. Personne qui parle la langue ne les a encore relus : corrige-les dans `public/drafts.js` ou par une [issue](https://github.com/benoitliard/meteosimple/issues/new). Le cri et l'innu attendent des mots qu'on a le droit d'utiliser.
 - **Motoneige :** du 1er décembre au 15 avril, un onglet de la carte montre les sentiers Trans-Québec, régionaux et locaux, avec leur numéro et leur club. Le site ne sait pas s'ils sont ouverts : un lien mène à la carte de la FCMQ.
 - **Coulée des érables :** une section estime les jours de coulée d'ici 7 jours, selon le gel de la nuit et la chaleur du jour. C'est notre estimation, pas une mesure. Elle se cache si aucun jour du bulletin n'atteint 1 °C.
+- **Patinoire :** de la mi-novembre à la fin de mars, une section donne les bons soirs pour arroser, les meilleures heures d'ici 24 heures et la tendance jusqu'à 14 jours. C'est notre estimation, pas une mesure.
 - **Printemps :** du 15 mars au 30 juin, une section et un onglet de la carte disent quand treize fleurs et animaux paraissent près d'ici. C'est une moyenne de 2021 à 2026, par demi-mois et par case d'environ 55 km : aucun lieu précis.
 - **Séismes :** onglet « Séismes » de la carte, 30 derniers jours au Québec et autour, selon Séismes Canada. Les dynamitages et les événements miniers y ont leur couleur. Le navigateur lit la liste directement à la source, seulement à l'ouverture de l'onglet.
 - **Pannes d'électricité :** pannes en cours à moins de 15 km et onglet « Pannes » de la carte : clients touchés, début, retour prévu et cause, selon Hydro-Québec. Un avertissement paraît dans les villes qui ont leur propre réseau. Une liste de plus d'une heure n'est pas montrée.
@@ -97,7 +98,7 @@ Un Worker Cloudflare lit les sources, en garde une copie partagée et rend les p
 | `src/index.ts` | Adresses du site et lecture des sources |
 | `src/source.ts` | Copie partagée : une source est lue une fois, puis servie à tous |
 | `src/pages.ts` | Pages HTML |
-| `src/weather.ts`, `fortnight.ts`, `observed.ts`, `history.ts`, `curious.ts`, `radar.ts`, `wind.ts`, `sky.ts`, `snow.ts`, `roads.ts`, `energy.ts`, `outages.ts`, `water.ts`, `sea.ts`, `fire.ts`, `moon.ts`, `night.ts`, `ski.ts`, `runs.ts`, `avalanche.ts` | Un fichier par sujet |
+| `src/weather.ts`, `fortnight.ts`, `observed.ts`, `history.ts`, `curious.ts`, `radar.ts`, `wind.ts`, `sky.ts`, `snow.ts`, `roads.ts`, `energy.ts`, `outages.ts`, `water.ts`, `sea.ts`, `fire.ts`, `moon.ts`, `night.ts`, `ski.ts`, `runs.ts`, `avalanche.ts`, `rink.ts` | Un fichier par sujet |
 | `src/chart.ts` | Graphiques en SVG |
 | `src/mcp.ts` | Serveur MCP |
 | `src/lang.ts`, `texts.ts`, `labels.ts` | Langues : heures et nombres, phrases, libellés du ciel et des routes |
@@ -168,6 +169,7 @@ En local, remplace `--remote` par `--local`. Les mesures à l'heure restent un a
 | Observations d'oiseaux | [EOD – eBird Observation Dataset](https://doi.org/10.15468/aomfnb), Cornell Lab of Ornithology, par GBIF, données simplifiées | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr) |
 | Fond de carte | [Natural Earth](https://www.naturalearthdata.com) | Domaine public |
 | Sentiers de motoneige | [AQréseau+](https://www.donneesquebec.ca/recherche/dataset/adresses-quebec), gouvernement du Québec, licence CC-BY 4.0, tracés simplifiés par `scripts/trails.js` |
+| Patinoire | Seuils d'après [CAA-Québec](https://www.caaquebec.com/fr/a-la-maison/conseils/capsules-conseils/conseil/show/sujet/patinoire-residentielle-a-vous-de-jouer/) et la [Ville de Mirabel](https://mirabel.ca/uploads/3._Culture_loisirs/3.1_Sports_loisirs/3.1.4_Arenas_et_patinoires/2021/Savez-vous_que_patinoires_ext_Mirabel.pdf) |
 | Coulée des érables | Seuils d'après Skinner, Chabot et DeGaetano, 2010 |
 | Rivage du Québec | Adapté de Statistique Canada, [Limites des provinces, 2021](https://www12.statcan.gc.ca/census-recensement/2021/geo/sip-pis/boundary-limites/index2021-fra.cfm?year=21), par `scripts/land.py`. Ce n'est pas une approbation de sa part | [Licence ouverte de Statistique Canada](https://www.statcan.gc.ca/fr/reference/licence) |
 | Carte interactive | [MapLibre GL JS](https://maplibre.org) | [BSD-3-Clause](public/maplibre-LICENSE.txt) |

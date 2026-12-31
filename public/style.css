@@ -489,7 +489,8 @@ select.bird { min-height: 44px; margin: 12px 0 0; font-weight: 700; }
   .place:not(.river) #printemps { order: 8; }
   .place:not(.river) #derniers { order: 9; }
   .place:not(.river) #curieux { order: 10; }
-  .place:not(.river) #autour { order: 11; }
+  .place:not(.river) #patinoire { order: 11; }
+  .place:not(.river) #autour { order: 12; }
 }
 
 #surge > :first-child { margin-top: 12px; }
